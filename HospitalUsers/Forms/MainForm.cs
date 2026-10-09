@@ -1,31 +1,43 @@
 using HospitalUsers.Models;
+using HospitalUsers.Data;
+using HospitalUsers.Services;
 
 namespace HospitalUsers.Forms;
 
-public sealed class MainForm : AppForm
+public partial class MainForm : AppForm
 {
-    public MainForm(User user) : base("Hồ sơ cá nhân")
+    private User? currentUser;
+
+    public MainForm()
     {
-        Content.Controls.Add(TextLabel("Xin chào, " + user.FullName, 40, 44, 690, 90, 23, bold: true));
-        Content.Controls.Add(TextLabel("Hồ sơ nhân viên", 40, 146, 690, 36, 15, bold: true));
+        InitializeComponent();
+        btnDangXuat.Click += (_, _) => Close();
+        btnQuanTri.Click += (_, _) => OpenAdmin();
+    }
+
+    public MainForm(User user) : this()
+    {
+        currentUser = user;
+        lblGreeting.Text = "Xin chào, " + user.FullName;
         string role = user.RequestedRole switch { "Doctor" => "Bác sĩ", "Nurse" => "Điều dưỡng", "Edge_Engineer" => "Kỹ sư hệ thống", _ => "Chưa chọn" };
-        (string, string)[] rows = [
-            ("Mã nhân viên", user.StaffId), ("Email nội bộ", user.Email),
-            ("Số điện thoại", user.Phone ?? "Chưa cập nhật"), ("Khoa / Phòng", user.Department ?? "Không thuộc khoa"),
-            ("Vai trò đề nghị", role), ("Ngày tạo (giờ máy chủ)", user.CreatedAt.ToString("dd/MM/yyyy HH:mm")),
-            ("Đăng nhập gần nhất (giờ máy chủ)", user.LastLogin?.ToString("dd/MM/yyyy HH:mm") ?? "Chưa có")];
-        int y = 202;
-        foreach (var (label, value) in rows)
-        {
-            Content.Controls.Add(TextLabel(label, 40, y, 295, 35, 10, Muted));
-            Content.Controls.Add(TextLabel(value, 340, y, 405, 42, 10, bold: true));
-            y += 48;
-        }
-        Content.Controls.Add(TextLabel("Quyền truy cập dữ liệu giám sát: chưa được cấp.\nVai trò đề nghị chỉ là thông tin hồ sơ; ứng dụng này chưa kết nối luồng CSI.", 40, 550, 700, 60, 10, Muted));
-        var logout = ActionButton("Đăng xuất", "btnDangXuat", 40, 624, 200);
-        logout.Click += (_, _) => Close();
-        Content.Controls.Add(logout);
-        AcceptButton = logout;
-        CancelButton = logout;
+        Label[] values = [lblValue0, lblValue1, lblValue2, lblValue3, lblValue4, lblValue5, lblValue6, lblValue7];
+        string[] data = [user.StaffId, user.Email, user.Phone ?? "Chưa cập nhật", user.Department ?? "Không thuộc khoa", role,
+            user.IsAdmin ? "Quản trị viên" : user.ApprovalStatus == "APPROVED" ? "Đã duyệt: " + (user.ApprovedRole ?? "") :
+                user.ApprovalStatus == "REJECTED" ? "Đã từ chối" : "Đang chờ admin duyệt",
+            user.CreatedAt.ToString("dd/MM/yyyy HH:mm"), user.LastLogin?.ToString("dd/MM/yyyy HH:mm") ?? "Chưa có"];
+        for (int i = 0; i < values.Length; i++) values[i].Text = data[i];
+        lblValue5.ForeColor = user.IsAdmin || user.ApprovalStatus == "APPROVED" ? Color.FromArgb(24, 114, 76) : Color.FromArgb(169, 110, 22);
+        lblAccessNotice.Text = user.IsAdmin ? "Quyền quản trị dùng để duyệt yêu cầu tài khoản trong bài tập." :
+            user.ApprovalStatus == "APPROVED" ? "Vai trò đã được admin duyệt. Ứng dụng chưa kết nối dữ liệu bệnh nhân hoặc luồng CSI." :
+            "Quyền truy cập luồng dữ liệu chưa được cấp. Hãy liên hệ admin bệnh viện.";
+        btnQuanTri.Visible = user.IsAdmin;
+    }
+
+    private void OpenAdmin()
+    {
+        if (currentUser is not { IsAdmin: true }) return;
+        using var form = new AdminForm(currentUser, new AdminService(new UserRepository(
+            () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? "")));
+        form.ShowDialog(this);
     }
 }

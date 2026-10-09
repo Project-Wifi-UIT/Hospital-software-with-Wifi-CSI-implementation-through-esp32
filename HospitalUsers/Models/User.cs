@@ -2,7 +2,8 @@ namespace HospitalUsers.Models;
 
 public sealed record User(int UserId, string StaffId, string FullName, string Email,
     string? Department, string? RequestedRole, string? Phone, bool Consent,
-    DateTime CreatedAt, DateTime? LastLogin, string Salt, string PasswordHash);
+    DateTime CreatedAt, DateTime? LastLogin, string Salt, string PasswordHash,
+    bool IsAdmin = false, string ApprovalStatus = "PENDING", string? ApprovedRole = null);
 
 public sealed record Registration(string StaffId, string FullName, string Email,
     string? Department, string? RequestedRole, string Phone, string Password,

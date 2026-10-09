@@ -14,6 +14,16 @@
    DongYBaoMat và chỉ mục duy nhất cho email. Dữ liệu hiện có được giữ nguyên.
    Nếu có email trùng, giao dịch bị hủy; cần xử lý dữ liệu trùng trước khi chạy lại.
 
+   Tạo tài khoản nhân viên trong ứng dụng. Sau đó bật Admin đầu tiên trên Ubuntu
+   bằng đúng mã nhân viên vừa đăng ký:
+
+   ```bash
+   sudo bash ~/hospital-server/promote-admin.sh BV-1024
+   ```
+
+   Đây cần mật khẩu Ubuntu cục bộ. Biểu mẫu đăng ký không cho chọn Admin.
+   Quyền Admin chỉ mở màn hình duyệt trong bài tập, không cấp quyền dữ liệu CSI.
+
 2. Trên Windows, chạy trong PowerShell:
 
    ```powershell
@@ -37,6 +47,30 @@ sẽ hiện hướng dẫn cấu hình khi đăng nhập. Dùng Start-App.ps1 đ
 
 ## Các màn hình
 
+### Chỉnh giao diện bằng Windows Forms Designer
+
+Cả năm form (`AppForm`, `LoginForm`, `RegisterForm`, `MainForm`, `AdminForm`)
+đã tách thành ba file: `.cs` chứa xử lý nghiệp vụ và sự kiện, `.Designer.cs`
+chứa điều khiển và `InitializeComponent()`, `.resx` dành cho tài nguyên giao diện.
+Các file được nhóm dưới form trong Solution Explorer bằng `DependentUpon`.
+
+1. Mở `HospitalUsers/HospitalUsers.csproj` trong Visual Studio hỗ trợ .NET 10,
+   có workload **.NET desktop development**.
+2. Build project trước, chọn `LoginForm.cs` hoặc form cần sửa trong Solution Explorer,
+   rồi chọn **View Designer** (Shift+F7). F7 chuyển lại mã xử lý.
+3. Sửa thanh giới thiệu và khung nội dung chung trong `AppForm`; các form còn lại
+   kế thừa khung này. Sửa vị trí, màu, font và TabIndex của từng màn hình trong Designer.
+4. Thêm xử lý nghiệp vụ trong file `.cs`. Không chỉnh tay phần Designer trong lúc
+   trình thiết kế đang mở để tránh ghi đè thay đổi.
+
+Giao diện dùng nền xanh nhạt, khung nội dung trắng, tiêu đề xanh đậm và nút xanh
+theo hướng bố cục trong tài liệu Nhóm 1. Đăng ký chia hai cột; hồ sơ tách thông tin
+khỏi thông báo quyền truy cập để tránh chồng chữ. Không có chức năng OTP hay
+quên mật khẩu vì ứng dụng chưa có dịch vụ gửi mã và khôi phục mật khẩu.
+
+Đã kiểm tra build và bộ self-test của ứng dụng; chưa kiểm tra thao tác kéo thả
+trong Visual Studio hay kết nối cơ sở dữ liệu Ubuntu ở lần cập nhật giao diện này.
+
 - Đăng nhập bằng mã nhân viên hoặc email nội bộ.
 - Đăng ký với họ tên, mã BV-, email, điện thoại, khoa, vai trò đề nghị, mật khẩu,
   xác nhận mật khẩu và cam kết bảo mật.
@@ -55,12 +89,15 @@ thật, không có OTP giả. Danh sách khoa hiện là danh sách minh họa.
   hash 32 byte, mã hóa Base64, so sánh FixedTimeEquals.
 - UserRepository: toàn bộ SQL có tham số và thao tác bất đồng bộ.
 - AuthService: đăng ký/đăng nhập, lỗi chung khi thông tin xác thực không đúng.
+- AdminService/AdminForm: liệt kê tài khoản đang chờ, chỉ duyệt đúng vai trò đã
+  đăng ký hoặc từ chối yêu cầu, ghi nhật ký quyết định.
 
 Không lưu mật khẩu nguyên văn trong Users. Tài khoản hospital_app không có quyền
-quản trị, xóa người dùng hoặc sửa schema. Quyền cập nhật chỉ dành cho lần đăng nhập.
-Đây là kiến trúc trực tiếp của bài 2.2, không phải kiến trúc triển khai bệnh viện.
-Tài khoản SQL chung có thể đọc bảng Users nên ứng dụng thật cần chuyển truy vấn
-và xác thực sang server, như tài liệu yêu cầu cho đồ án.
+SQL sysadmin, xóa người dùng hoặc sửa schema. Tài khoản này có quyền cập nhật
+trạng thái duyệt để giao diện Admin hoạt động. Vì các client chia sẻ đăng nhập SQL
+trong kiến trúc trực tiếp của bài tập, kiểm tra Admin trên giao diện chỉ là minh họa
+trên lớp, không phải ranh giới bảo mật cho bệnh viện thật. Đồ án cần chuyển phê
+duyệt và phân quyền lên tầng server.
 
 Kết nối SQL dùng TLS trong SSH tunnel. TrustServerCertificate=True chỉ dành cho
 SQL Server cục bộ qua tunnel đã xác minh SSH host key, không phải mẫu TLS cho
@@ -73,14 +110,13 @@ dotnet build 'D:\Doc\[Network Programming]\BaiTap2.2\HospitalUsers\HospitalUsers
 dotnet 'D:\Doc\[Network Programming]\BaiTap2.2\HospitalUsers\bin\Debug\net10.0-windows\HospitalUsers.dll' --self-test 'D:\Doc\[Network Programming]\BaiTap2.2\test-output'
 ```
 
-Self-test dùng kho dữ liệu trong bộ nhớ cho các luồng tài khoản và một kết nối
+Self-test dùng kho dữ liệu trong bộ nhớ cho các luồng tài khoản/admin và một kết nối
 SQL bị từ chối thật để kiểm tra khôi phục giao diện. Không coi đó là bằng chứng
-đã chạy đủ tám ca tích hợp trên SQL Server. Kết quả và ảnh giao diện nằm trong
+đã chạy đủ các ca tích hợp trên SQL Server. Kết quả và ảnh giao diện nằm trong
 test-output; ảnh dùng dữ liệu giả. Xem REPORT.md để biết những phần chưa xác minh.
 
 ## Sao lưu và nộp bài
 
 Trên Ubuntu: `sudo bash ~/hospital-server/backup-sql.sh`.
 Backup còn ở cùng PC, nên sao chép ra ổ ngoài. Không đưa .bak hoặc thông tin
-đăng nhập vào Git. Source đã có .gitignore. Chưa tạo repository hoặc đẩy mã nguồn
-lên Git vì chưa có repository đích; báo cáo cần bổ sung link trước khi nộp.
+đăng nhập vào Git. Source đã có .gitignore.

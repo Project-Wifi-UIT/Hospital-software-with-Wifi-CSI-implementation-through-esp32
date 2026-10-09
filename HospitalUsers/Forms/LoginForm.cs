@@ -2,44 +2,19 @@ using HospitalUsers.Services;
 
 namespace HospitalUsers.Forms;
 
-public sealed class LoginForm : AppForm
+public partial class LoginForm : AppForm
 {
     private readonly AuthService service;
-    private readonly TextBox txtTenDangNhap;
-    private readonly TextBox txtMatKhau;
-    private readonly Label lblLoiTaiKhoan;
-    private readonly Label lblLoiMatKhau;
-    private readonly Label lblThongBao;
-    private readonly Button btnDangNhap;
-    private readonly Button btnDangKy;
-    private readonly Button btnThoat;
-    private readonly CheckBox chkHienMatKhau;
     private bool busy;
 
-    public LoginForm(AuthService auth) : base("Đăng nhập")
+    public LoginForm() : this(new AuthService(new HospitalUsers.Data.UserRepository(
+        () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
+
+    public LoginForm(AuthService auth)
     {
         service = auth;
-        Content.Controls.Add(TextLabel("Đăng nhập", 80, 65, 590, 54, 26, bold: true));
-        Content.Controls.Add(TextLabel("Truy cập hồ sơ nhân viên bệnh viện", 80, 127, 590, 30, 11, Muted));
-        Content.Controls.Add(TextLabel("Email nội bộ / Mã nhân viên *", 80, 191, 590, 26, bold: true));
-        txtTenDangNhap = Input("txtTenDangNhap", 80, 223, 570, 100);
-        txtTenDangNhap.PlaceholderText = "BV-1024 hoặc ten@hospitalX.vn";
-        lblLoiTaiKhoan = ErrorLabel(80, 255, 570);
-        Content.Controls.Add(TextLabel("Mật khẩu *", 80, 304, 570, 26, bold: true));
-        txtMatKhau = Input("txtMatKhau", 80, 336, 570, 64, true);
-        lblLoiMatKhau = ErrorLabel(80, 369, 570);
-        chkHienMatKhau = new CheckBox { Name = "chkHienMatKhau", Text = "Hiện mật khẩu", Location = new Point(80, 410), AutoSize = true };
+        InitializeComponent();
         chkHienMatKhau.CheckedChanged += (_, _) => txtMatKhau.UseSystemPasswordChar = !chkHienMatKhau.Checked;
-        btnDangNhap = ActionButton("Đăng nhập", "btnDangNhap", 80, 451, 570);
-        btnDangKy = ActionButton("Đăng ký tài khoản mới", "btnDangKy", 80, 507, 405, false);
-        btnThoat = ActionButton("Thoát", "btnThoat", 500, 507, 150, false);
-        lblThongBao = ErrorLabel(80, 567, 570, 68);
-        Content.Controls.AddRange([txtTenDangNhap, lblLoiTaiKhoan, txtMatKhau, lblLoiMatKhau,
-            chkHienMatKhau, btnDangNhap, btnDangKy, btnThoat, lblThongBao]);
-        Control[] order = [txtTenDangNhap, txtMatKhau, chkHienMatKhau, btnDangNhap, btnDangKy, btnThoat];
-        for (int i = 0; i < order.Length; i++) order[i].TabIndex = i;
-        AcceptButton = btnDangNhap;
-        CancelButton = btnThoat;
         btnDangNhap.Click += async (_, _) => await SubmitAsync();
         btnThoat.Click += (_, _) => Close();
         btnDangKy.Click += (_, _) => OpenRegistration();

@@ -61,6 +61,21 @@ internal static class SelfTest
         Check(PasswordHasher.Verify(r.Password, h1.Salt, h1.Hash) && !PasswordHasher.Verify("wrong", h1.Salt, h1.Hash), "PBKDF2 verification accepts correct password only");
         Check(!PasswordHasher.Verify(r.Password, "bad", "bad"), "Malformed stored hash is handled without crashing");
 
+        var adminService = new AdminService(repo);
+        var nonAdminLoad = await adminService.LoadPendingAsync(login.User!);
+        Check(nonAdminLoad.Users is null && nonAdminLoad.Error is not null, "Non-admin cannot load approval queue");
+        var nonAdminDecision = await adminService.DecideAsync(login.User!, 2, "APPROVED", "Doctor");
+        Check(!nonAdminDecision.Success, "Non-admin cannot approve accounts");
+        var admin = login.User! with { IsAdmin = true, UserId = 99 };
+        var queue = await adminService.LoadPendingAsync(admin);
+        Check(queue.Users?.Count == 1 && queue.Users[0].ApprovalStatus == "PENDING", "Admin sees pending registration");
+        Check(!(await adminService.DecideAsync(admin, 1, "APPROVED", "Admin")).Success, "Admin cannot grant unrequested Admin role");
+        Check(!(await adminService.DecideAsync(admin, 1, "APPROVED", "Doctor")).Success, "Admin cannot replace staff's requested role");
+        Check((await adminService.DecideAsync(admin, 1, "APPROVED", "Nurse")).Success, "Admin can approve a permitted requested role");
+        Check(repo.Stored!.ApprovalStatus == "APPROVED" && repo.Stored.ApprovedRole == "Nurse" && repo.ApprovalAudits == 1,
+            "Approval updates account and records an audit entry");
+        Check((await adminService.LoadPendingAsync(admin)).Users?.Count == 0, "Approved account leaves pending queue");
+
         using (var loginForm = new LoginForm(auth)) Capture(loginForm, output, "login.png");
         using (var register = new RegisterForm(auth)) Capture(register, output, "register.png");
         using (var register = new RegisterForm(auth))
@@ -68,7 +83,9 @@ internal static class SelfTest
             register.ShowValidationForTest();
             Capture(register, output, "register-errors.png");
         }
-        using (var main = new MainForm(login.User!)) Capture(main, output, "main.png");
+        using (var main = new MainForm(admin)) Capture(main, output, "main-admin.png");
+        using (var adminForm = new AdminForm(admin, adminService)) Capture(adminForm, output, "admin-approvals.png");
+        using (var main = new MainForm(login.User!)) Capture(main, output, "main-staff.png");
 
         // Exercise a real SQL connection refusal through the actual form handler.
         var offline = new AuthService(new UserRepository(() => "Server=tcp:127.0.0.1,1;Database=QuanLyNguoiDung;User ID=offline_test;Password=Unused!12345;Encrypt=True;TrustServerCertificate=True;Connect Timeout=1;ConnectRetryCount=0;"));
@@ -98,6 +115,7 @@ internal static class SelfTest
         public int Calls;
         public User? Stored;
         public bool ForceInsertRace;
+        public int ApprovalAudits;
         public Task<bool> ExistsAsync(string staffId, string email)
         {
             Calls++;
@@ -107,7 +125,8 @@ internal static class SelfTest
         {
             Calls++;
             if (ForceInsertRace) throw new DuplicateUserException();
-            Stored = new(1, r.StaffId, r.FullName, r.Email, r.Department, r.RequestedRole, r.Phone, r.Consent, DateTime.Now, null, salt, hash);
+            Stored = new(1, r.StaffId, r.FullName, r.Email, r.Department, r.RequestedRole, r.Phone, r.Consent, DateTime.Now, null, salt, hash,
+                ApprovalStatus: "PENDING");
             return Task.CompletedTask;
         }
         public Task<User?> FindAsync(string identifier)
@@ -116,5 +135,15 @@ internal static class SelfTest
             return Task.FromResult(Stored is not null && (Stored.StaffId == identifier || string.Equals(Stored.Email, identifier, StringComparison.OrdinalIgnoreCase)) ? Stored : null);
         }
         public Task<DateTime> UpdateLastLoginAsync(int userId) => Task.FromResult(DateTime.Now);
+        public Task<IReadOnlyList<User>> GetPendingUsersAsync() => Task.FromResult<IReadOnlyList<User>>(
+            Stored is { ApprovalStatus: "PENDING", IsAdmin: false } ? [Stored] : []);
+        public Task<bool> DecideRequestAsync(int staffUserId, int adminUserId, string decision, string? approvedRole)
+        {
+            if (Stored?.UserId != staffUserId || Stored.IsAdmin || Stored.ApprovalStatus != "PENDING" ||
+                (decision == "APPROVED" && Stored.RequestedRole != approvedRole)) return Task.FromResult(false);
+            Stored = Stored with { ApprovalStatus = decision, ApprovedRole = approvedRole };
+            ApprovalAudits++;
+            return Task.FromResult(true);
+        }
     }
 }

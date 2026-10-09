@@ -27,6 +27,7 @@ màu xanh-trắng, khu vực giới thiệu bên trái và đăng ký hai cột.
 | Regex điện thoại có ký tự \| trong nhóm | `0[35789][0-9]{8}` | Loại bỏ ký tự \| không phải số |
 | Email VARCHAR(255), mẫu có hospital.vn / hospitalX.vn | Email NVARCHAR(100), tên miền hospitalX.vn | Giữ độ dài schema bài 2.2; chọn tên miền trong quy tắc và AC |
 | Hình có Khoa và Phòng, phần mô tả có department_id và role | Một trường Khoa/Phòng và một trường Vai trò đề nghị | Theo danh mục trường, tránh suy đoán danh sách phòng |
+| Cần Admin duyệt vai trò | Admin được bật ngoài biểu mẫu từ Ubuntu; duyệt/từ chối ở AdminForm và có audit log | Người đăng ký không thể chọn quyền Admin |
 | Ảnh bệnh viện và màn hình web | Thanh bên đơn sắc và điều khiển WinForms | Bố cục gốc được giữ về cấu trúc; không dùng ảnh chụp làm giao diện |
 
 Khoa không chọn được lưu NULL và hiển thị “Không thuộc khoa”. Họ tên được chuẩn hóa
@@ -43,7 +44,7 @@ Hai lần băm cùng mật khẩu tạo salt/hash khác nhau đã được kiể
 ## Kết quả kiểm thử hiện có
 
 Build .NET 10: thành công, 0 lỗi và 0 cảnh báo tại lần kiểm tra.
-19 kiểm tra tự động: đạt; bao gồm Unicode, email/phone sai, độ dài và nội dung
+27 kiểm tra tự động: đạt; bao gồm quyền Admin, duyệt/từ chối, Unicode, email/phone sai, độ dài và nội dung
 mật khẩu, không truy vấn khi dữ liệu sai, trùng đăng ký, hash, email login,
 thông báo xác thực chung, và lỗi SQL thật trong giao diện.
 
@@ -57,16 +58,26 @@ thông báo xác thực chung, và lỗi SQL thật trong giao diện.
 | 6 | Sai mật khẩu | Thông báo chung đạt tự động; cần xác nhận bằng tài khoản SQL thật |
 | 7 | Tên không tồn tại | Thông báo giống ca 6 đạt tự động |
 | 8 | Dừng SQL Server rồi đăng nhập | Đã thử kết nối SQL thật bị từ chối và xác nhận nút bật lại, mật khẩu xóa, lỗi thân thiện; chưa dừng container thật |
+| 9 | Nhân viên cố tải hàng chờ Admin | Đạt tự động: bị từ chối |
+| 10 | Admin duyệt hoặc từ chối yêu cầu | Đạt tự động trong kho kiểm thử; SQL thật chờ migration |
+| 11 | Không cho đổi yêu cầu Nurse thành Doctor | Đạt tự động trong dịch vụ và có điều kiện kiểm tra trong câu lệnh cập nhật SQL |
 
 Ảnh chạy giao diện với dữ liệu kiểm thử được tạo trong test-output/login.png,
 register.png, register-errors.png, main.png và connection-error.png. Đây không phải
 ảnh chứng minh đăng nhập bằng bản ghi thật trên Ubuntu.
 
+AdminForm yêu cầu trường IsAdmin được bật ngoài biểu mẫu. Vì đây là bài thực hành
+Windows Forms kết nối trực tiếp SQL Server bằng một tài khoản DB dùng chung, quyền
+Admin chỉ bảo vệ luồng giao diện. Bản này chưa phải ranh giới bảo mật cho bệnh viện;
+đồ án cần đưa quyền duyệt lên server, như phần hướng dẫn kiến trúc bài 2.2 yêu cầu.
+
 ## Việc còn lại trước khi nộp
 
-1. Chạy migration bằng sudo trên Ubuntu, kiểm tra đủ bốn cột mở rộng và UNIQUE email.
-2. Chạy Start-App.ps1, tạo tài khoản thử và hoàn tất tám ca với SQL Server thật.
-3. Dùng `sudo docker stop hospital-sql` cho ca 8 rồi khởi động lại bằng
+1. Chạy migration bằng sudo trên Ubuntu, kiểm tra các cột hồ sơ/Admin và UNIQUE email.
+2. Tạo tài khoản nhân viên, bật Admin đầu tiên bằng `promote-admin.sh`, đăng nhập lại,
+   rồi xác minh AdminForm với SQL Server thật.
+3. Chạy Start-App.ps1 và hoàn tất các ca với SQL Server thật.
+4. Dùng `sudo docker stop hospital-sql` cho ca 8 rồi khởi động lại bằng
    `sudo docker start hospital-sql`; ghi lại kết quả thực tế, không đổi cấu hình ứng dụng.
-4. Thay ảnh kiểm thử bằng ảnh quy trình thật nếu cần và bổ sung link Git.
-5. Kiểm tra Tab/Enter, chuyển form, Hủy, Thoát, Đăng xuất, không để lộ mật khẩu.
+5. Thay ảnh kiểm thử bằng ảnh quy trình thật nếu cần và bổ sung link Git.
+6. Kiểm tra Tab/Enter, chuyển form, Hủy, Thoát, Đăng xuất, không để lộ mật khẩu.

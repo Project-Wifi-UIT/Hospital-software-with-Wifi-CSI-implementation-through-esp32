@@ -10,6 +10,8 @@ public interface IUserRepository
     Task AddAsync(Registration registration, string salt, string hash);
     Task<User?> FindAsync(string identifier);
     Task<DateTime> UpdateLastLoginAsync(int userId);
+    Task<IReadOnlyList<User>> GetPendingUsersAsync();
+    Task<bool> DecideRequestAsync(int staffUserId, int adminUserId, string decision, string? approvedRole);
 }
 
 public sealed class DuplicateUserException : Exception;
@@ -64,7 +66,8 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
         await using var connection = Connection();
         using var cmd = Command(connection, """
             SELECT UserId, TenDangNhap, HoTen, Email, KhoaPhong, VaiTroDeNghi,
-                   SoDienThoai, DongYBaoMat, NgayTao, LanDangNhapCuoi, Salt, MatKhauBam
+                   SoDienThoai, DongYBaoMat, NgayTao, LanDangNhapCuoi, Salt, MatKhauBam,
+                   IsAdmin, ApprovalStatus, ApprovedRole
             FROM dbo.Users WHERE TenDangNhap=@identifier OR Email=@identifier
             """);
         cmd.Parameters.Add("@identifier", SqlDbType.NVarChar, 100).Value = identifier;
@@ -75,7 +78,8 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
             reader.IsDBNull(3) ? "" : reader.GetString(3),
             reader.IsDBNull(4) ? null : reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5),
             reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetBoolean(7),
-            reader.GetDateTime(8), reader.IsDBNull(9) ? null : reader.GetDateTime(9), reader.GetString(10), reader.GetString(11));
+            reader.GetDateTime(8), reader.IsDBNull(9) ? null : reader.GetDateTime(9), reader.GetString(10), reader.GetString(11),
+            reader.GetBoolean(12), reader.GetString(13), reader.IsDBNull(14) ? null : reader.GetString(14));
     }
 
     public async Task<DateTime> UpdateLastLoginAsync(int userId)
@@ -88,5 +92,60 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
         cmd.Parameters.Add("@id", SqlDbType.Int).Value = userId;
         await connection.OpenAsync();
         return (DateTime)(await cmd.ExecuteScalarAsync() ?? throw new InvalidOperationException());
+    }
+
+    public async Task<IReadOnlyList<User>> GetPendingUsersAsync()
+    {
+        await using var connection = Connection();
+        using var cmd = Command(connection, """
+            SELECT UserId, TenDangNhap, HoTen, Email, KhoaPhong, VaiTroDeNghi,
+                   SoDienThoai, DongYBaoMat, NgayTao, LanDangNhapCuoi, Salt,
+                   MatKhauBam, IsAdmin, ApprovalStatus, ApprovedRole
+            FROM dbo.Users WHERE ApprovalStatus='PENDING' AND IsAdmin=0
+            ORDER BY NgayTao, UserId
+            """);
+        await connection.OpenAsync();
+        var users = new List<User>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            users.Add(new User(reader.GetInt32(0), reader.GetString(1), reader.GetString(2),
+                reader.IsDBNull(3) ? "" : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.GetBoolean(7), reader.GetDateTime(8), reader.IsDBNull(9) ? null : reader.GetDateTime(9),
+                "", "", reader.GetBoolean(12), reader.GetString(13), reader.IsDBNull(14) ? null : reader.GetString(14)));
+        return users;
+    }
+
+    public async Task<bool> DecideRequestAsync(int staffUserId, int adminUserId, string decision, string? approvedRole)
+    {
+        await using var connection = Connection();
+        await connection.OpenAsync();
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
+        using var update = new SqlCommand("""
+            UPDATE dbo.Users
+            SET ApprovalStatus=@decision,
+                ApprovedRole=CASE WHEN @decision='APPROVED' THEN @role ELSE NULL END,
+                ApprovedAt=SYSDATETIME(), ApprovedBy=@admin
+            WHERE UserId=@target AND ApprovalStatus='PENDING' AND IsAdmin=0
+              AND (@decision='REJECTED' OR VaiTroDeNghi=@role)
+              AND EXISTS (SELECT 1 FROM dbo.Users WHERE UserId=@admin AND IsAdmin=1)
+            """, connection, transaction) { CommandTimeout = 10 };
+        update.Parameters.Add("@decision", SqlDbType.VarChar, 20).Value = decision;
+        update.Parameters.Add("@role", SqlDbType.VarChar, 20).Value = (object?)approvedRole ?? DBNull.Value;
+        update.Parameters.Add("@admin", SqlDbType.Int).Value = adminUserId;
+        update.Parameters.Add("@target", SqlDbType.Int).Value = staffUserId;
+        int changed = await update.ExecuteNonQueryAsync();
+        if (changed != 1) { await transaction.RollbackAsync(); return false; }
+        using var audit = new SqlCommand("""
+            INSERT dbo.ApprovalAudit (AdminUserId, StaffUserId, Decision, ApprovedRole, ActionAt)
+            VALUES (@admin, @target, @decision, @role, SYSDATETIME())
+            """, connection, transaction) { CommandTimeout = 10 };
+        audit.Parameters.Add("@admin", SqlDbType.Int).Value = adminUserId;
+        audit.Parameters.Add("@target", SqlDbType.Int).Value = staffUserId;
+        audit.Parameters.Add("@decision", SqlDbType.VarChar, 20).Value = decision;
+        audit.Parameters.Add("@role", SqlDbType.VarChar, 20).Value = (object?)approvedRole ?? DBNull.Value;
+        await audit.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
+        return true;
     }
 }

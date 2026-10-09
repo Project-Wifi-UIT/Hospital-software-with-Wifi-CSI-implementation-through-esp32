@@ -1,0 +1,494 @@
+[
+  {
+    "file": "HospitalUsers/Program.cs",
+    "start": 1,
+    "end": 8,
+    "title": "Khai báo lớp khởi chạy"
+  },
+  {
+    "file": "HospitalUsers/Program.cs",
+    "start": 9,
+    "end": 18,
+    "title": "Khởi tạo Windows Forms và chế độ kiểm thử"
+  },
+  {
+    "file": "HospitalUsers/Program.cs",
+    "start": 19,
+    "end": 22,
+    "title": "Lắp ghép kho dữ liệu và dịch vụ"
+  },
+  {
+    "file": "HospitalUsers/Models/User.cs",
+    "start": 1,
+    "end": 7,
+    "title": "Dữ liệu tài khoản"
+  },
+  {
+    "file": "HospitalUsers/Models/User.cs",
+    "start": 8,
+    "end": 11,
+    "title": "Dữ liệu đăng ký"
+  },
+  {
+    "file": "HospitalUsers/Models/User.cs",
+    "start": 12,
+    "end": 13,
+    "title": "Kết quả thao tác"
+  },
+  {
+    "file": "HospitalUsers/Services/Validation.cs",
+    "start": 1,
+    "end": 17,
+    "title": "Danh mục và hàm kiểm tra cơ bản"
+  },
+  {
+    "file": "HospitalUsers/Services/Validation.cs",
+    "start": 18,
+    "end": 28,
+    "title": "Kiểm tra thông tin hồ sơ"
+  },
+  {
+    "file": "HospitalUsers/Services/Validation.cs",
+    "start": 29,
+    "end": 45,
+    "title": "Kiểm tra mật khẩu và cam kết"
+  },
+  {
+    "file": "HospitalUsers/Services/Validation.cs",
+    "start": 46,
+    "end": 54,
+    "title": "Kiểm tra đăng nhập"
+  },
+  {
+    "file": "HospitalUsers/Services/Validation.cs",
+    "start": 55,
+    "end": 58,
+    "title": "Bỏ dấu để so sánh nội dung"
+  },
+  {
+    "file": "HospitalUsers/Security/PasswordHasher.cs",
+    "start": 1,
+    "end": 7,
+    "title": "Tham số băm"
+  },
+  {
+    "file": "HospitalUsers/Security/PasswordHasher.cs",
+    "start": 8,
+    "end": 14,
+    "title": "Tạo salt và hash"
+  },
+  {
+    "file": "HospitalUsers/Security/PasswordHasher.cs",
+    "start": 15,
+    "end": 27,
+    "title": "Xác minh hash"
+  },
+  {
+    "file": "HospitalUsers/Services/AuthService.cs",
+    "start": 1,
+    "end": 16,
+    "title": "Thông báo chung và hash giả"
+  },
+  {
+    "file": "HospitalUsers/Services/AuthService.cs",
+    "start": 17,
+    "end": 33,
+    "title": "Luồng đăng ký"
+  },
+  {
+    "file": "HospitalUsers/Services/AuthService.cs",
+    "start": 34,
+    "end": 49,
+    "title": "Luồng đăng nhập"
+  },
+  {
+    "file": "HospitalUsers/Services/AuthService.cs",
+    "start": 50,
+    "end": 57,
+    "title": "Ánh xạ ngoại lệ thành lỗi giao diện"
+  },
+  {
+    "file": "HospitalUsers/Services/AdminService.cs",
+    "start": 1,
+    "end": 8,
+    "title": "Phụ thuộc và phạm vi lớp"
+  },
+  {
+    "file": "HospitalUsers/Services/AdminService.cs",
+    "start": 9,
+    "end": 15,
+    "title": "Tải danh sách chờ"
+  },
+  {
+    "file": "HospitalUsers/Services/AdminService.cs",
+    "start": 16,
+    "end": 33,
+    "title": "Kiểm tra quyết định"
+  },
+  {
+    "file": "HospitalUsers/Services/AdminService.cs",
+    "start": 34,
+    "end": 40,
+    "title": "Thông báo lỗi quản trị"
+  },
+  {
+    "file": "HospitalUsers/Data/UserRepository.cs",
+    "start": 1,
+    "end": 16,
+    "title": "Hợp đồng truy cập dữ liệu"
+  },
+  {
+    "file": "HospitalUsers/Data/UserRepository.cs",
+    "start": 17,
+    "end": 21,
+    "title": "Ngoại lệ và chuỗi kết nối"
+  },
+  {
+    "file": "HospitalUsers/Data/UserRepository.cs",
+    "start": 22,
+    "end": 31,
+    "title": "Tạo kết nối và câu lệnh"
+  },
+  {
+    "file": "HospitalUsers/Data/UserRepository.cs",
+    "start": 32,
+    "end": 41,
+    "title": "Kiểm tra tài khoản trùng"
+  },
+  {
+    "file": "HospitalUsers/Data/UserRepository.cs",
+    "start": 42,
+    "end": 63,
+    "title": "Thêm người dùng"
+  },
+  {
+    "file": "HospitalUsers/Data/UserRepository.cs",
+    "start": 64,
+    "end": 84,
+    "title": "Tìm người dùng và ánh xạ cột"
+  },
+  {
+    "file": "HospitalUsers/Data/UserRepository.cs",
+    "start": 85,
+    "end": 96,
+    "title": "Ghi thời gian đăng nhập từ server"
+  },
+  {
+    "file": "HospitalUsers/Data/UserRepository.cs",
+    "start": 97,
+    "end": 118,
+    "title": "Tải các tài khoản chờ"
+  },
+  {
+    "file": "HospitalUsers/Data/UserRepository.cs",
+    "start": 119,
+    "end": 151,
+    "title": "Duyệt và ghi audit trong một giao dịch"
+  },
+  {
+    "file": "HospitalUsers/Forms/AppForm.cs",
+    "start": 1,
+    "end": 10,
+    "title": "Màu sắc và vùng nội dung"
+  },
+  {
+    "file": "HospitalUsers/Forms/AppForm.cs",
+    "start": 11,
+    "end": 22,
+    "title": "Cấu hình cửa sổ"
+  },
+  {
+    "file": "HospitalUsers/Forms/AppForm.cs",
+    "start": 23,
+    "end": 36,
+    "title": "Thanh bên và panel chính"
+  },
+  {
+    "file": "HospitalUsers/Forms/AppForm.cs",
+    "start": 37,
+    "end": 40,
+    "title": "Tạo nhãn văn bản"
+  },
+  {
+    "file": "HospitalUsers/Forms/AppForm.cs",
+    "start": 41,
+    "end": 45,
+    "title": "Tạo nút thao tác"
+  },
+  {
+    "file": "HospitalUsers/Forms/AppForm.cs",
+    "start": 46,
+    "end": 48,
+    "title": "Tạo nhãn lỗi"
+  },
+  {
+    "file": "HospitalUsers/Forms/AppForm.cs",
+    "start": 49,
+    "end": 52,
+    "title": "Tạo ô nhập"
+  },
+  {
+    "file": "HospitalUsers/Forms/LoginForm.cs",
+    "start": 1,
+    "end": 18,
+    "title": "Thành viên của form"
+  },
+  {
+    "file": "HospitalUsers/Forms/LoginForm.cs",
+    "start": 19,
+    "end": 30,
+    "title": "Dựng ô đăng nhập"
+  },
+  {
+    "file": "HospitalUsers/Forms/LoginForm.cs",
+    "start": 31,
+    "end": 41,
+    "title": "Các nút và lựa chọn hiện mật khẩu"
+  },
+  {
+    "file": "HospitalUsers/Forms/LoginForm.cs",
+    "start": 42,
+    "end": 48,
+    "title": "Liên kết phím và sự kiện"
+  },
+  {
+    "file": "HospitalUsers/Forms/LoginForm.cs",
+    "start": 49,
+    "end": 75,
+    "title": "Gửi yêu cầu đăng nhập"
+  },
+  {
+    "file": "HospitalUsers/Forms/LoginForm.cs",
+    "start": 76,
+    "end": 91,
+    "title": "Mở màn hình đăng ký"
+  },
+  {
+    "file": "HospitalUsers/Forms/LoginForm.cs",
+    "start": 92,
+    "end": 100,
+    "title": "Trạng thái đang xử lý"
+  },
+  {
+    "file": "HospitalUsers/Forms/LoginForm.cs",
+    "start": 101,
+    "end": 109,
+    "title": "Các điểm vào dành cho kiểm thử"
+  },
+  {
+    "file": "HospitalUsers/Forms/RegisterForm.cs",
+    "start": 1,
+    "end": 17,
+    "title": "Kho điều khiển và trạng thái"
+  },
+  {
+    "file": "HospitalUsers/Forms/RegisterForm.cs",
+    "start": 18,
+    "end": 41,
+    "title": "Dựng các trường đăng ký"
+  },
+  {
+    "file": "HospitalUsers/Forms/RegisterForm.cs",
+    "start": 42,
+    "end": 63,
+    "title": "Thứ tự Tab và sự kiện kiểm tra"
+  },
+  {
+    "file": "HospitalUsers/Forms/RegisterForm.cs",
+    "start": 64,
+    "end": 71,
+    "title": "Hàm tạo ô văn bản"
+  },
+  {
+    "file": "HospitalUsers/Forms/RegisterForm.cs",
+    "start": 72,
+    "end": 81,
+    "title": "Hàm tạo danh sách chọn"
+  },
+  {
+    "file": "HospitalUsers/Forms/RegisterForm.cs",
+    "start": 82,
+    "end": 91,
+    "title": "Đọc dữ liệu thành đối tượng"
+  },
+  {
+    "file": "HospitalUsers/Forms/RegisterForm.cs",
+    "start": 92,
+    "end": 124,
+    "title": "Gửi yêu cầu và phục hồi giao diện"
+  },
+  {
+    "file": "HospitalUsers/Forms/RegisterForm.cs",
+    "start": 125,
+    "end": 129,
+    "title": "Hiển thị lỗi cho ảnh kiểm thử"
+  },
+  {
+    "file": "HospitalUsers/Forms/MainForm.cs",
+    "start": 1,
+    "end": 8,
+    "title": "Các lớp được sử dụng"
+  },
+  {
+    "file": "HospitalUsers/Forms/MainForm.cs",
+    "start": 9,
+    "end": 21,
+    "title": "Dữ liệu hiển thị trong hồ sơ"
+  },
+  {
+    "file": "HospitalUsers/Forms/MainForm.cs",
+    "start": 22,
+    "end": 34,
+    "title": "Đưa các trường lên giao diện"
+  },
+  {
+    "file": "HospitalUsers/Forms/MainForm.cs",
+    "start": 35,
+    "end": 48,
+    "title": "Đăng xuất và mở quản trị"
+  },
+  {
+    "file": "HospitalUsers/Forms/AdminForm.cs",
+    "start": 1,
+    "end": 16,
+    "title": "Điều khiển quản trị"
+  },
+  {
+    "file": "HospitalUsers/Forms/AdminForm.cs",
+    "start": 17,
+    "end": 42,
+    "title": "Dựng bảng danh sách"
+  },
+  {
+    "file": "HospitalUsers/Forms/AdminForm.cs",
+    "start": 43,
+    "end": 54,
+    "title": "Chọn vai trò và nút xử lý"
+  },
+  {
+    "file": "HospitalUsers/Forms/AdminForm.cs",
+    "start": 55,
+    "end": 63,
+    "title": "Sự kiện của form"
+  },
+  {
+    "file": "HospitalUsers/Forms/AdminForm.cs",
+    "start": 64,
+    "end": 78,
+    "title": "Nạp hàng chờ từ dịch vụ"
+  },
+  {
+    "file": "HospitalUsers/Forms/AdminForm.cs",
+    "start": 79,
+    "end": 100,
+    "title": "Duyệt hoặc từ chối một hàng"
+  },
+  {
+    "file": "HospitalUsers/Forms/AdminForm.cs",
+    "start": 101,
+    "end": 110,
+    "title": "Khóa thao tác và điểm vào kiểm thử"
+  },
+  {
+    "file": "HospitalUsers/Diagnostics/SelfTest.cs",
+    "start": 1,
+    "end": 10,
+    "title": "Các lớp phục vụ kiểm thử"
+  },
+  {
+    "file": "HospitalUsers/Diagnostics/SelfTest.cs",
+    "start": 11,
+    "end": 24,
+    "title": "Vòng lặp giao diện cho kiểm thử"
+  },
+  {
+    "file": "HospitalUsers/Diagnostics/SelfTest.cs",
+    "start": 25,
+    "end": 63,
+    "title": "Kiểm tra đăng ký và mật khẩu"
+  },
+  {
+    "file": "HospitalUsers/Diagnostics/SelfTest.cs",
+    "start": 64,
+    "end": 78,
+    "title": "Kiểm tra quyền và quyết định admin"
+  },
+  {
+    "file": "HospitalUsers/Diagnostics/SelfTest.cs",
+    "start": 79,
+    "end": 89,
+    "title": "Chụp các trạng thái giao diện"
+  },
+  {
+    "file": "HospitalUsers/Diagnostics/SelfTest.cs",
+    "start": 90,
+    "end": 101,
+    "title": "Kết nối SQL thất bại thật"
+  },
+  {
+    "file": "HospitalUsers/Diagnostics/SelfTest.cs",
+    "start": 102,
+    "end": 112,
+    "title": "Hàm chụp form"
+  },
+  {
+    "file": "HospitalUsers/Diagnostics/SelfTest.cs",
+    "start": 113,
+    "end": 149,
+    "title": "Kho dữ liệu trong bộ nhớ"
+  },
+  {
+    "file": "database/002-profile.sql",
+    "start": 1,
+    "end": 9,
+    "title": "Thiết lập phiên làm việc"
+  },
+  {
+    "file": "database/002-profile.sql",
+    "start": 10,
+    "end": 11,
+    "title": "Chọn database và mở giao dịch"
+  },
+  {
+    "file": "database/002-profile.sql",
+    "start": 12,
+    "end": 19,
+    "title": "Thêm các trường hồ sơ"
+  },
+  {
+    "file": "database/002-profile.sql",
+    "start": 20,
+    "end": 29,
+    "title": "Thêm trường quản trị"
+  },
+  {
+    "file": "database/002-profile.sql",
+    "start": 30,
+    "end": 32,
+    "title": "Chia batch và tạo UNIQUE email"
+  },
+  {
+    "file": "database/002-profile.sql",
+    "start": 33,
+    "end": 41,
+    "title": "Giới hạn vai trò và trạng thái"
+  },
+  {
+    "file": "database/002-profile.sql",
+    "start": 42,
+    "end": 52,
+    "title": "Tạo bảng nhật ký phê duyệt"
+  },
+  {
+    "file": "database/002-profile.sql",
+    "start": 53,
+    "end": 54,
+    "title": "Chỉ mục truy vấn hàng chờ"
+  },
+  {
+    "file": "database/002-profile.sql",
+    "start": 55,
+    "end": 59,
+    "title": "Hoàn tất và cấp quyền"
+  }
+]
