@@ -1,0 +1,12 @@
+namespace HospitalUsers.Models;
+
+public sealed record User(int UserId, string StaffId, string FullName, string Email,
+    string? Department, string? RequestedRole, string? Phone, bool Consent,
+    DateTime CreatedAt, DateTime? LastLogin, string Salt, string PasswordHash);
+
+public sealed record Registration(string StaffId, string FullName, string Email,
+    string? Department, string? RequestedRole, string Phone, string Password,
+    string Confirmation, bool Consent);
+
+public sealed record OperationResult(bool Success, string Message,
+    IReadOnlyDictionary<string, string>? Errors = null, User? User = null);

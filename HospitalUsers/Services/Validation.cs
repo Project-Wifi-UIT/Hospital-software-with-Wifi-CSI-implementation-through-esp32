@@ -1,0 +1,58 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using HospitalUsers.Models;
+
+namespace HospitalUsers.Services;
+
+public static class Validation
+{
+    public static readonly string[] Roles = ["Doctor", "Nurse", "Edge_Engineer"];
+    public static readonly string[] Departments = ["Cấp cứu", "Nội tổng hợp", "Ngoại tổng hợp", "Hồi sức", "CNTT"];
+    public static string EmailDomain => "hospitalX.vn";
+    public static bool IsStaffId(string value) => Regex.IsMatch(value, @"\ABV-[A-Z0-9]{4,7}\z");
+    public static bool IsEmail(string value) => value.Length <= 100 &&
+        Regex.IsMatch(value, @"\A[A-Z0-9_%+-]+(?:\.[A-Z0-9_%+-]+)*@hospitalX\.vn\z", RegexOptions.IgnoreCase);
+    public static string NormalizeName(string name) => Regex.Replace(name.Trim().Normalize(), @"\s+", " ");
+
+    public static Dictionary<string, string> Register(Registration input)
+    {
+        var errors = new Dictionary<string, string>();
+        if (!IsStaffId(input.StaffId.Trim())) errors["StaffId"] = "Nhập BV- và 4–7 chữ in hoa hoặc số (ví dụ BV-1024).";
+        string name = NormalizeName(input.FullName);
+        if (name.Length is < 2 or > 50 || !Regex.IsMatch(name, @"\A[\p{L}\p{M}]+(?: [\p{L}\p{M}]+)*\z"))
+            errors["FullName"] = "Họ tên từ 2–50 ký tự, chỉ gồm chữ cái và khoảng trắng.";
+        if (!IsEmail(input.Email.Trim())) errors["Email"] = "Nhập email nội bộ dạng ten@hospitalX.vn (tối đa 100 ký tự).";
+        if (input.Department is not null && !Departments.Contains(input.Department)) errors["Department"] = "Vui lòng chọn khoa trong danh sách.";
+        if (input.RequestedRole is null || !Roles.Contains(input.RequestedRole)) errors["Role"] = "Vui lòng chọn vai trò công tác.";
+        if (!Regex.IsMatch(input.Phone.Trim(), @"\A0[35789][0-9]{8}\z")) errors["Phone"] = "Nhập 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.";
+        string p = input.Password;
+        if (p.Length is < 12 or > 64 || !p.Any(char.IsUpper) || !p.Any(char.IsLower) ||
+            !p.Any(char.IsDigit) || !p.Any(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c)))
+            errors["Password"] = "Mật khẩu 12–64 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.";
+        else
+        {
+            string foldedPassword = Fold(p);
+            string localEmail = input.Email.Trim().Split('@')[0];
+            if ((localEmail.Length > 0 && foldedPassword.Contains(Fold(localEmail))) ||
+                name.Split(' ').Where(x => x.Length >= 2).Any(x => foldedPassword.Contains(Fold(x))))
+                errors["Password"] = "Mật khẩu không được chứa tên hoặc phần tên email.";
+        }
+        if (p != input.Confirmation) errors["Confirmation"] = "Mật khẩu xác nhận không khớp.";
+        if (!input.Consent) errors["Consent"] = "Bạn cần đồng ý cam kết bảo mật trước khi đăng ký.";
+        return errors;
+    }
+
+    public static Dictionary<string, string> Login(string identifier, string password)
+    {
+        var errors = new Dictionary<string, string>();
+        if (!IsStaffId(identifier.Trim()) && !IsEmail(identifier.Trim()))
+            errors["Identifier"] = "Nhập mã nhân viên BV-xxxx hoặc email @hospitalX.vn.";
+        if (password.Length is < 8 or > 64) errors["Password"] = "Vui lòng nhập mật khẩu từ 8–64 ký tự.";
+        return errors;
+    }
+
+    private static string Fold(string value) => new string(value.Normalize(NormalizationForm.FormD)
+        .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+        .ToArray()).Replace('đ', 'd').Replace('Đ', 'D').ToLowerInvariant();
+}
