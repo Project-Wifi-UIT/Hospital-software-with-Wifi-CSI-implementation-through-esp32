@@ -1,0 +1,120 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using HospitalUsers.Models;
+
+namespace HospitalUsers.Services;
+
+public sealed class HospitalApiClient : IAuthService, IAdminService, IDisposable
+{
+    public const string Unavailable = "Không thể kết nối máy chủ bệnh viện. Hãy kiểm tra Internet và thử lại.";
+    private readonly HttpClient http;
+    private string? token;
+
+    public HospitalApiClient(string baseUrl)
+    {
+        var uri = new Uri(baseUrl, UriKind.Absolute);
+        if (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback))
+            throw new ArgumentException("API requires HTTPS (HTTP allowed only on loopback for tests).");
+        if (uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0)
+            throw new ArgumentException("Use an API base URL without credentials, query, or fragment.");
+        http = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(15) };
+    }
+
+    public async Task<OperationResult> RegisterAsync(Registration input)
+    {
+        var errors = Validation.Register(input);
+        if (errors.Count > 0) return new(false, "Vui lòng kiểm tra các ô được đánh dấu.", errors);
+        return await AuthRequestAsync("api/auth/register", input, false);
+    }
+
+    public async Task<OperationResult> LoginAsync(string identifier, string password)
+    {
+        var errors = Validation.Login(identifier, password);
+        if (errors.Count > 0) return new(false, "Vui lòng kiểm tra thông tin đăng nhập.", errors);
+        token = null;
+        return await AuthRequestAsync("api/auth/login", new LoginRequest(identifier, password), true);
+    }
+
+    private async Task<OperationResult> AuthRequestAsync<T>(string path, T body, bool login)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync(path, body);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                return new(false, "Bạn thao tác quá nhanh. Vui lòng chờ một phút rồi thử lại.");
+            if ((int)response.StatusCode >= 500) return new(false, Unavailable);
+            var result = await response.Content.ReadFromJsonAsync<ApiResult>();
+            if (result is null) return new(false, Unavailable);
+            if (result.Success && !response.IsSuccessStatusCode) return new(false, Unavailable);
+            if (login && result.Success)
+            {
+                if (result.User is null || string.IsNullOrWhiteSpace(result.AccessToken)) return new(false, Unavailable);
+                token = result.AccessToken;
+            }
+            return new(result.Success, result.Message, result.Errors, result.User?.ToUser());
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
+    }
+
+    public async Task<User?> GetProfileAsync()
+    {
+        using var response = await SendAsync(HttpMethod.Get, "api/me");
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<ApiResult>())?.User?.ToUser();
+    }
+
+    public async Task<(IReadOnlyList<User>? Users, string? Error)> LoadPendingAsync(User admin)
+    {
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Get, "api/admin/pending");
+            if (!response.IsSuccessStatusCode) return (null, ErrorFor(response.StatusCode));
+            var result = await response.Content.ReadFromJsonAsync<PendingResponse>();
+            return result is { Success: true, Users: not null }
+                ? (result.Users.Select(x => x.ToUser()).ToArray(), null) : (null, result?.Message ?? Unavailable);
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return (null, Unavailable); }
+    }
+
+    public async Task<(bool Success, string Message)> DecideAsync(User admin, int staffUserId, string decision, string? approvedRole)
+    {
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Post, $"api/admin/users/{staffUserId}/decision",
+                new DecisionRequest(decision, approvedRole));
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+                return (false, ErrorFor(response.StatusCode));
+            if ((int)response.StatusCode >= 500) return (false, Unavailable);
+            var result = await response.Content.ReadFromJsonAsync<ApiResult>();
+            return (result?.Success ?? false, result?.Message ?? Unavailable);
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return (false, Unavailable); }
+    }
+
+    public async Task LogoutAsync()
+    {
+        try { using var response = await SendAsync(HttpMethod.Post, "api/auth/logout"); }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { }
+        finally { token = null; }
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, DecisionRequest? body = null)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        return await http.SendAsync(request);
+    }
+
+    private static bool IsNetworkFailure(Exception ex) => ex is HttpRequestException or TaskCanceledException
+        or System.Text.Json.JsonException or System.IO.IOException;
+    private static string ErrorFor(HttpStatusCode status) => status switch
+    {
+        HttpStatusCode.Unauthorized => "Phiên đăng nhập đã hết hạn. Vui lòng đăng xuất và đăng nhập lại.",
+        HttpStatusCode.Forbidden => "Tài khoản này không có quyền quản trị.",
+        HttpStatusCode.TooManyRequests => "Bạn thao tác quá nhanh. Vui lòng chờ một phút rồi thử lại.",
+        _ => Unavailable
+    };
+    public void Dispose() { token = null; http.Dispose(); }
+}

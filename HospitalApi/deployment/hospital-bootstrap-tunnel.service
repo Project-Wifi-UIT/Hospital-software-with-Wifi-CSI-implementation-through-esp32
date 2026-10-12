@@ -1,0 +1,13 @@
+[Unit]
+Description=Hospital API public HTTPS tunnel (temporary address)
+After=network-online.target hospital-api.service
+Wants=hospital-api.service
+
+[Service]
+ExecStart=/home/khim/hospital-public-bootstrap/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:18081
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

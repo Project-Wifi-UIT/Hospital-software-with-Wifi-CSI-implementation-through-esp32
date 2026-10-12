@@ -1,4 +1,9 @@
+param([switch]$UseLegacyDatabase)
 $ErrorActionPreference = 'Stop'
+if (-not $UseLegacyDatabase -and ($env:HOSPITAL_API_URL -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'api-url.local.txt')))) {
+    & (Join-Path $PSScriptRoot 'Start-InternetApp.ps1')
+    return
+}
 $project = Join-Path $PSScriptRoot 'HospitalUsers\HospitalUsers.csproj'
 
 & dotnet build $project --nologo -v quiet
@@ -23,11 +28,14 @@ if (-not $connected) {
 # The secret is held only in this process and inherited by the application.
 $quotedPassword = $passwordLine.Substring(12).Replace('"', '""')
 $previousConnection = $env:HOSPITAL_DB_CONNECTION
+$previousApi = $env:HOSPITAL_API_URL
 try {
+    $env:HOSPITAL_API_URL = $null
     $env:HOSPITAL_DB_CONNECTION = 'Server=tcp:127.0.0.1,11433;Database=QuanLyNguoiDung;User ID=hospital_app;Password="' + $quotedPassword + '";Encrypt=True;TrustServerCertificate=True;Connect Timeout=5;'
     Write-Host 'Opening the application. Passwords are not printed or saved on the laptop.'
     & dotnet run --no-build --project $project
 } finally {
     $env:HOSPITAL_DB_CONNECTION = $previousConnection
+    $env:HOSPITAL_API_URL = $previousApi
     $configLines = $passwordLine = $quotedPassword = $null
 }

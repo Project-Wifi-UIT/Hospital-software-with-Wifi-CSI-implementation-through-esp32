@@ -96,6 +96,26 @@ internal static class SelfTest
             "Real connection failure: login button re-enabled, password cleared, friendly error shown");
         Capture(failedForm, output, "connection-error.png");
         failedForm.Close();
+        using var offlineApi = new HospitalApiClient("http://127.0.0.1:1");
+        using var apiFailedForm = new LoginForm(offlineApi);
+        apiFailedForm.Show();
+        await apiFailedForm.TestSubmitAsync("BV-T123", r.Password);
+        Check(apiFailedForm.ReadyAfterFailure && apiFailedForm.StatusText == HospitalApiClient.Unavailable,
+            "API connection failure restores the login button and clears the password");
+        Capture(apiFailedForm, output, "api-connection-error.png");
+        apiFailedForm.Close();
+        var publicTestUrl = Environment.GetEnvironmentVariable("HOSPITAL_TEST_API_URL");
+        if (!string.IsNullOrWhiteSpace(publicTestUrl))
+        {
+            using var api = new HospitalApiClient(publicTestUrl);
+            using var publicForm = new LoginForm(api);
+            publicForm.Show();
+            await publicForm.TestSubmitAsync("BV-Z999999", "Wrong!987654");
+            Check(publicForm.ReadyAfterFailure && publicForm.StatusText == AuthService.InvalidCredentials,
+                "WinForms handler receives the public HTTPS API login error and remains usable");
+            Capture(publicForm, output, "api-public-login.png");
+            publicForm.Close();
+        }
         results.Add("Live database migration, live registration, and SQL service-stop test are pending; these checks do not claim those results.");
     }
 

@@ -1,0 +1,13 @@
+[Unit]
+Description=Hospital registration and approval API
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /home/khim/hospital-api/start-api.py
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target

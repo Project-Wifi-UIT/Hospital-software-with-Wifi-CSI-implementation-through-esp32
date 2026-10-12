@@ -4,7 +4,7 @@ using Microsoft.Data.SqlClient;
 
 namespace HospitalUsers.Services;
 
-public sealed class AdminService(IUserRepository repository)
+public sealed class AdminService(IUserRepository repository) : IAdminService
 {
     public async Task<(IReadOnlyList<User>? Users, string? Error)> LoadPendingAsync(User admin)
     {

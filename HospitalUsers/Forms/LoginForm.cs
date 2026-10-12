@@ -4,13 +4,13 @@ namespace HospitalUsers.Forms;
 
 public partial class LoginForm : AppForm
 {
-    private readonly AuthService service;
+    private readonly IAuthService service;
     private bool busy;
 
     public LoginForm() : this(new AuthService(new HospitalUsers.Data.UserRepository(
         () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
 
-    public LoginForm(AuthService auth)
+    public LoginForm(IAuthService auth)
     {
         service = auth;
         InitializeComponent();
@@ -43,7 +43,8 @@ public partial class LoginForm : AppForm
         txtMatKhau.Clear();
         chkHienMatKhau.Checked = false;
         Hide();
-        using (var main = new MainForm(result.User!)) main.ShowDialog();
+        using (var main = new MainForm(result.User!, service as IAdminService)) main.ShowDialog();
+        await service.LogoutAsync();
         Show();
         txtMatKhau.Focus();
     }

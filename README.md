@@ -2,6 +2,31 @@
 
 Ứng dụng C# Windows Forms, .NET 10, Microsoft.Data.SqlClient 7.1.1 và SQL Server 2022 trên Ubuntu.
 
+## Chạy qua Internet (API mới)
+
+API ASP.NET Core đã triển khai trên Ubuntu và được công khai qua HTTPS với sự
+chấp thuận của chủ dự án. WinForms gọi API cho đăng ký, đăng nhập, hồ sơ và duyệt
+tài khoản; quyền Admin được kiểm tra trên server bằng dữ liệu SQL Server.
+
+Trên laptop này, `Start-App.ps1` tự dùng API khi có `api-url.local.txt`. Hoặc chạy:
+
+```powershell
+& 'D:\Doc\[Network Programming]\BaiTap2.2\Start-InternetApp.ps1' -ApiUrl 'https://lodging-celebration-rough-for.trycloudflare.com'
+```
+
+Mật khẩu database nằm trên Ubuntu; client chỉ giữ token đăng nhập trong bộ nhớ.
+Địa chỉ hiện tại là tunnel thử nghiệm, thay đổi khi tunnel khởi động lại. Hướng
+dẫn vận hành, endpoints, giới hạn và kết quả kiểm tra: [HospitalApi/README.md](HospitalApi/README.md).
+Các bước bên dưới mô tả cách kết nối database trực tiếp của bài tập cũ.
+
+## Chế độ Internet qua API
+
+Chạy `Start-InternetApp.ps1` để đăng ký, đăng nhập và duyệt tài khoản qua HTTPS.
+Các truy vấn SQL và kiểm tra quyền Admin chạy trên Ubuntu; máy Windows không
+lấy mật khẩu database. Xem `HospitalApi/README.md` để biết cách vận hành server,
+chỉnh URL, kiểm thử và quản lý Ubuntu từ laptop bằng SSH/VS Code Remote SSH.
+`Start-App.ps1` bên dưới là chế độ SQL trực tiếp cũ dùng cho bài tập.
+
 ## Chạy lần đầu
 
 1. Trên Ubuntu, cập nhật các trường theo thiết kế Nhóm 1:

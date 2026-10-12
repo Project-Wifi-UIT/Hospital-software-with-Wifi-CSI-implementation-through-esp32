@@ -7,6 +7,7 @@ namespace HospitalUsers.Forms;
 public partial class MainForm : AppForm
 {
     private User? currentUser;
+    private IAdminService? adminService;
 
     public MainForm()
     {
@@ -15,9 +16,10 @@ public partial class MainForm : AppForm
         btnQuanTri.Click += (_, _) => OpenAdmin();
     }
 
-    public MainForm(User user) : this()
+    public MainForm(User user, IAdminService? service = null) : this()
     {
         currentUser = user;
+        adminService = service;
         lblGreeting.Text = "Xin chào, " + user.FullName;
         string role = user.RequestedRole switch { "Doctor" => "Bác sĩ", "Nurse" => "Điều dưỡng", "Edge_Engineer" => "Kỹ sư hệ thống", _ => "Chưa chọn" };
         Label[] values = [lblValue0, lblValue1, lblValue2, lblValue3, lblValue4, lblValue5, lblValue6, lblValue7];
@@ -36,7 +38,7 @@ public partial class MainForm : AppForm
     private void OpenAdmin()
     {
         if (currentUser is not { IsAdmin: true }) return;
-        using var form = new AdminForm(currentUser, new AdminService(new UserRepository(
+        using var form = new AdminForm(currentUser, adminService ?? new AdminService(new UserRepository(
             () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? "")));
         form.ShowDialog(this);
     }

@@ -6,3 +6,4 @@ appsettings.local.json
 *.env
 *.bak
 test-output/
+api-url.local.txt

@@ -6,13 +6,13 @@ namespace HospitalUsers.Forms;
 public partial class AdminForm : AppForm
 {
     private readonly User admin;
-    private readonly AdminService service;
+    private readonly IAdminService service;
 
     public AdminForm() : this(new User(0, "", "", "", null, null, null, false,
         DateTime.Now, null, "", ""), new AdminService(new HospitalUsers.Data.UserRepository(
             () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
 
-    public AdminForm(User admin, AdminService service)
+    public AdminForm(User admin, IAdminService service)
     {
         this.admin = admin;
         this.service = service;

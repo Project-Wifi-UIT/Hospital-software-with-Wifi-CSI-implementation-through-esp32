@@ -16,6 +16,20 @@ internal static class Program
             Diagnostics.SelfTest.Run(args[1]);
             return;
         }
+        var apiUrl = Environment.GetEnvironmentVariable("HOSPITAL_API_URL");
+        if (!string.IsNullOrWhiteSpace(apiUrl))
+        {
+            try
+            {
+                using var api = new HospitalApiClient(apiUrl);
+                Application.Run(new LoginForm(api));
+            }
+            catch (Exception ex) when (ex is ArgumentException or UriFormatException)
+            {
+                MessageBox.Show("Địa chỉ máy chủ không hợp lệ. Hãy kiểm tra HOSPITAL_API_URL (yêu cầu HTTPS).", "Cấu hình máy chủ");
+            }
+            return;
+        }
         var repository = new UserRepository(() => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? "");
         Application.Run(new LoginForm(new AuthService(repository)));
     }

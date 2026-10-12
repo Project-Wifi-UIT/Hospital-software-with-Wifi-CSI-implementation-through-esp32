@@ -5,7 +5,7 @@ namespace HospitalUsers.Forms;
 
 public partial class RegisterForm : AppForm
 {
-    private readonly AuthService service;
+    private readonly IAuthService service;
     private readonly Dictionary<string, Control> fields = new();
     private readonly Dictionary<string, Label> errors = new();
     private bool busy;
@@ -14,7 +14,7 @@ public partial class RegisterForm : AppForm
     public RegisterForm() : this(new AuthService(new HospitalUsers.Data.UserRepository(
         () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
 
-    public RegisterForm(AuthService auth)
+    public RegisterForm(IAuthService auth)
     {
         service = auth;
         InitializeComponent();

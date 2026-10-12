@@ -5,8 +5,9 @@ using Microsoft.Data.SqlClient;
 
 namespace HospitalUsers.Services;
 
-public sealed class AuthService(IUserRepository repository)
+public sealed class AuthService(IUserRepository repository) : IAuthService
 {
+    public Task LogoutAsync() => Task.CompletedTask;
     public const string InvalidCredentials = "Mã nhân viên/Email hoặc mật khẩu không chính xác.";
     public const string ConnectionError = "Không thể kết nối cơ sở dữ liệu. Vui lòng kiểm tra máy chủ và kết nối SSH rồi thử lại.";
     private const string Duplicate = "Mã nhân viên hoặc email đã được sử dụng.";
