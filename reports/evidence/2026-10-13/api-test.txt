@@ -1,0 +1,52 @@
+PASS: Health endpoint works
+PASS: Profile requires authentication
+PASS: Registration waits for email OTP before creating an account
+PASS: Registration OTP cannot be redirected to another address
+PASS: OTP code is never included in API response
+PASS: Incorrect OTP is rejected
+PASS: Correct OTP creates the pending registration
+PASS: Email verification does not grant roles or admin
+PASS: Registration stores a salted password hash
+PASS: Registration OTP cannot be replayed
+PASS: Duplicate account is rejected
+PASS: Null registration fields are safely rejected
+PASS: Wrong password and unknown account use the same error
+PASS: Password alone issues no session and does not update last login
+PASS: Login delivery form must use the stored account email
+PASS: Login OTP cannot be used as a recovery OTP
+PASS: Password plus OTP creates a session and updates login time
+PASS: Public login response excludes password hash and salt
+PASS: OTP-authenticated employee can read own profile
+PASS: OTP-authenticated staff cannot read admin queue
+PASS: Client cannot forge admin identity
+PASS: Admin requires OTP and can read pending queue
+PASS: Admin role cannot be granted by approval
+PASS: An unrequested role cannot be granted
+PASS: Admin manually approves the requested role with audit
+PASS: Removing admin flag revokes existing admin authority
+PASS: Recovery request does not reveal account existence
+PASS: Unknown account does not cause a real email send
+PASS: Decoy recovery cannot grant password reset
+PASS: Recovery OTP grants only password reset, not login
+PASS: Reset token cannot be used as a session
+PASS: Weak reset password is rejected without consuming the reset grant
+PASS: Verified recovery changes the password
+PASS: Password reset revokes previous sessions
+PASS: Reset grant cannot be replayed
+PASS: Old password no longer authenticates
+PASS: WinForms API client recognizes the email delivery step
+PASS: WinForms API client recognizes OTP entry step
+PASS: WinForms API client completes password plus OTP login
+PASS: Client reads approved profile after OTP
+PASS: Client-side admin flag cannot bypass server
+PASS: Client logout clears and revokes its session
+PASS: Database outage is a safe 503
+PASS: Missing SMTP fails closed instead of bypassing OTP
+PASS: OTP resend cooldown is enforced
+PASS: Resend invalidates the previous challenge
+PASS: Five wrong attempts invalidate the challenge
+PASS: OTP expires after five minutes
+PASS: Delivery and reset grants expire
+PASS: Session expiry remains enforced
+PASS: Authentication rate limiting remains enforced
+51 OTP/API checks passed.

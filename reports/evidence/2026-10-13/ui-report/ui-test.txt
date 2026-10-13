@@ -1,0 +1,32 @@
+UTC: 2026-10-13T15:31:36.0591534+00:00
+WinForms dialog-key dispatch and real controls; isolated SQL database.
+PASS: Register Tab reaches txtMaNhanVien (active=txtMaNhanVien)
+PASS: Register Tab reaches txtEmail (active=txtEmail)
+PASS: Register Tab reaches txtSoDienThoai (active=txtSoDienThoai)
+PASS: Register Tab reaches cboKhoaPhong (active=cboKhoaPhong)
+PASS: Register Tab reaches cboVaiTro (active=cboVaiTro)
+PASS: Register Tab reaches txtMatKhau (active=txtMatKhau)
+PASS: Register Tab reaches txtXacNhanMatKhau (active=txtXacNhanMatKhau)
+PASS: Register Tab reaches chkDongYBaoMat (active=chkDongYBaoMat)
+PASS: Register Tab reaches lnkThoaThuan (active=lnkThoaThuan)
+PASS: Register Tab reaches btnDangKy (active=btnDangKy)
+PASS: Register Tab reaches btnHuy (active=btnHuy)
+BT03 active=txtXacNhanMatKhau; confirmationError=Mật khẩu xác nhận không khớp.; status=Vui lòng kiểm tra các ô được đánh dấu.
+PASS: BT03 Enter rejects mismatch, focuses confirmation and creates no SQL row
+PASS: BT04 Enter rejects missing name, focuses name and creates no SQL row
+PASS: Login Tab reaches txtMatKhau
+PASS: Login Tab reaches chkHienMatKhau
+PASS: Login Tab reaches btnQuenMatKhau
+PASS: Login Tab reaches btnDangNhap
+PASS: Login Tab reaches btnDangKy
+PASS: Login Tab reaches btnThoat
+PASS: BT01 Login to Register to Login via Enter creates SQL account and prefills identifier
+PASS: Main Tab cycles to logout for non-admin account
+PASS: BT05 Enter authenticates SQL account, opens Main, then Enter logs out to Login
+PASS: Register Escape returns to Login
+Synthetic fixture account: BV-U33AE6B
+PASS: BT08 baseline login succeeds before stopping isolated SQL Server
+UTC SQL stopped: 2026-10-13T15:31:51.8049730+00:00
+PASS: BT08 stopped SQL service: actual LoginForm reports connection error, clears password, re-enables login without crash
+PASS: BT08 recovery: same account authenticates after SQL service restarts
+UTC SQL recovered: 2026-10-13T15:31:57.2392878+00:00

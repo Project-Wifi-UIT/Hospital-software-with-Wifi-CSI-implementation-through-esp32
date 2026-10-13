@@ -171,3 +171,15 @@ Publish a self-contained Windows x64 ZIP with `./Publish-Client.ps1 -ApiUrl http
 Friends extract the full ZIP and open `HospitalUsers.exe`; no SDK is required. The Ubuntu API must be available. Edit `hospital-client.json` beside the executable when the server address changes.
 
 See [the Git/PR/release workflow](CONTRIBUTING.md) and [the tester instructions](docs/CLIENT-QUICKSTART.txt). Release artifacts are generated under ignored `artifacts/`. CI and a PR template are included; configure GitHub branch protection separately.
+
+## Bản nộp Bài tập 2.2 - NT106.R14
+
+Nhánh nộp do nhóm xác nhận: [feature/hospital-internet-api](https://github.com/25520840-code/Networking-Lab/tree/feature/hospital-internet-api).
+Mã nguồn đã kiểm thử: [c99f2b5](https://github.com/25520840-code/Networking-Lab/commit/c99f2b51434db26f1a47fc616720731ae2daf6a6).
+
+[Báo cáo tiếng Việt (PDF)](output/pdf/BaoCao_BaiTap2_2_QuanLyNguoiDung_VI.pdf)
+và [log, ảnh, phạm vi và cách chạy lại](reports/evidence/2026-10-13/README.md).
+Ngày 13/10/2026: 28 kiểm tra WinForms, 51 API/OTP, 10 SQL và 26 UI/SQL cô lập đạt.
+Đã kiểm tra Tab/Enter/Escape, chuyển Login/Register/Main, dừng SQL thử và đăng nhập
+sau khi khôi phục. Sửa focus về ô lỗi trong RegisterForm. Không dừng SQL chính.
+Đây là các bộ có phạm vi chồng lặp, không phải 115 yêu cầu độc lập.

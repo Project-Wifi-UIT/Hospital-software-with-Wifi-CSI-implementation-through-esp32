@@ -1,0 +1,15 @@
+UTC: 2026-10-13T13:28:05.5167065+00:00
+Synthetic SQL test account: BV-QD05C9E
+PASS: BT01 registration inserts into real Ubuntu SQL Server
+PASS: SQL SELECT confirms Unicode profile and salted PBKDF2 hash
+PASS: BT02 duplicate registration rejected by service
+PASS: Real SQL UNIQUE constraint rejects duplicate even when service precheck is bypassed
+PASS: BT03 mismatch rejected and no SQL row created
+PASS: BT04 missing name rejected and no SQL row created
+PASS: BT05 SQL login returns correct profile and persists LastLogin
+PASS: BT06 actual LoginForm rejects wrong password, clears field and re-enables button
+PASS: BT07 unknown SQL account produces identical LoginForm error
+PASS: Two SQL accounts with same password have different salts and hashes
+Synthetic second account: BV-SD05C9E
+BT08 service-stop test NOT RUN: Ubuntu sudo requires interactive authentication. Separate connection-refusal UI test remains available.
+Test accounts remain PENDING with no admin permission; generated password was not logged or retained.

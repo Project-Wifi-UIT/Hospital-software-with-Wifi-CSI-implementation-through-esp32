@@ -1,5 +1,11 @@
 # Báo cáo triển khai Bài tập 2.2 - Nhóm 1
 
+> Ghi chú ngày 13/10/2026: nội dung bên dưới là bản nháp lịch sử ngày 09/10.
+> Bản nộp cập nhật là [PDF tiếng Việt](output/pdf/BaoCao_BaiTap2_2_QuanLyNguoiDung_VI.pdf),
+> cùng [bằng chứng kiểm thử](reports/evidence/2026-10-13/README.md).
+> Nhánh nộp: `feature/hospital-internet-api`; không dùng các trạng thái “chưa triển khai”
+> trong bản nháp cũ để xác định trạng thái OTP và kiểm thử hiện tại.
+
 Trạng thái: bản nháp kỹ thuật, chưa phải báo cáo đã hoàn tất tất cả kiểm thử tích hợp.
 Ngày: 09/10/2026 (Asia/Saigon).
 Link Git: chưa cung cấp. Không điền link giả.
