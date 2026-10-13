@@ -18,6 +18,11 @@ public partial class RegisterForm : AppForm
     {
         service = auth;
         InitializeComponent();
+        lnkThoaThuan.LinkClicked += (_, _) =>
+        {
+            using var agreement = new ConfidentialityForm();
+            agreement.ShowDialog(this);
+        };
         fields["FullName"] = txtHoTen;
         errors["FullName"] = lblErrorFullName;
         fields["StaffId"] = txtMaNhanVien;
@@ -74,6 +79,8 @@ public partial class RegisterForm : AppForm
         btnDangKy.Text = "Đang xử lý...";
         UseWaitCursor = true;
         var result = await service.RegisterAsync(input);
+        if (service is IOtpAuthService otp && (result.DeliveryTicket is not null || result.ChallengeId is not null))
+            result = OtpForm.Complete(this, otp, result, input.Email);
         busy = false;
         foreach (var control in fields.Values) control.Enabled = true;
         btnDangKy.Enabled = btnHuy.Enabled = true;
@@ -91,7 +98,7 @@ public partial class RegisterForm : AppForm
         {
             foreach (var item in result.Errors) errors[item.Key].Text = item.Value;
             var first = fields.FirstOrDefault(x => result.Errors.ContainsKey(x.Key));
-            first.Value?.Focus();
+            if (first.Value is not null) ActiveControl = first.Value;
         }
     }
 

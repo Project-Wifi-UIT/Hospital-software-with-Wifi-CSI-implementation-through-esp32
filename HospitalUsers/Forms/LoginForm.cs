@@ -18,6 +18,11 @@ public partial class LoginForm : AppForm
         btnDangNhap.Click += async (_, _) => await SubmitAsync();
         btnThoat.Click += (_, _) => Close();
         btnDangKy.Click += (_, _) => OpenRegistration();
+        btnQuenMatKhau.Click += (_, _) =>
+        {
+            if (service is not IOtpAuthService otp) { lblThongBao.Text = "Khôi phục mật khẩu cần chế độ Internet API."; return; }
+            txtMatKhau.Clear(); using var recovery = new ForgotPasswordForm(otp, txtTenDangNhap.Text); recovery.ShowDialog(this);
+        };
         FormClosing += (_, e) => { if (busy) e.Cancel = true; };
     }
 
@@ -27,6 +32,9 @@ public partial class LoginForm : AppForm
         lblLoiTaiKhoan.Text = lblLoiMatKhau.Text = lblThongBao.Text = "";
         SetBusy(true);
         var result = await service.LoginAsync(txtTenDangNhap.Text, txtMatKhau.Text);
+        txtMatKhau.Clear();
+        if (service is IOtpAuthService otp && (result.DeliveryTicket is not null || result.ChallengeId is not null))
+            result = OtpForm.Complete(this, otp, result);
         SetBusy(false);
         if (!result.Success)
         {
@@ -68,7 +76,7 @@ public partial class LoginForm : AppForm
     private void SetBusy(bool value)
     {
         busy = value;
-        foreach (Control c in new Control[] { txtTenDangNhap, txtMatKhau, chkHienMatKhau, btnDangNhap, btnDangKy, btnThoat }) c.Enabled = !value;
+        foreach (Control c in new Control[] { txtTenDangNhap, txtMatKhau, chkHienMatKhau, btnDangNhap, btnDangKy, btnThoat, btnQuenMatKhau }) c.Enabled = !value;
         btnDangNhap.Text = value ? "Đang xử lý..." : "Đăng nhập";
         lblThongBao.ForeColor = Red;
         UseWaitCursor = value;

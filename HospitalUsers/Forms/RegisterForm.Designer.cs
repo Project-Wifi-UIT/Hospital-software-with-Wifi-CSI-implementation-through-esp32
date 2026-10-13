@@ -33,6 +33,7 @@ partial class RegisterForm
     private Label lblErrorConfirmation = null!;
     private Label lblDoManhMatKhau = null!;
     private CheckBox chkDongYBaoMat = null!;
+    private LinkLabel lnkThoaThuan = null!;
     private Label lblErrorConsent = null!;
     private Button btnDangKy = null!;
     private Button btnHuy = null!;
@@ -150,7 +151,7 @@ partial class RegisterForm
         lblEmail.Size = new Size(342, 25);
         lblEmail.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         lblEmail.ForeColor = Color.FromArgb(21, 49, 89);
-        lblEmail.Text = "Email nội bộ *";
+        lblEmail.Text = "Email nhận OTP *";
         lblEmail.AutoSize = false;
         lblEmail.TabStop = false;
         Content.Controls.Add(lblEmail);
@@ -351,12 +352,21 @@ partial class RegisterForm
         chkDongYBaoMat = new CheckBox();
         chkDongYBaoMat.Name = "chkDongYBaoMat";
         chkDongYBaoMat.Location = new Point(48, 643);
-        chkDongYBaoMat.Size = new Size(710, 28);
+        chkDongYBaoMat.Size = new Size(450, 28);
         chkDongYBaoMat.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
         chkDongYBaoMat.ForeColor = Color.FromArgb(21, 49, 89);
-        chkDongYBaoMat.Text = "Tôi đồng ý cam kết bảo mật thông tin nhân viên và dữ liệu y tế.";
+        chkDongYBaoMat.Text = "Tôi đã đọc và đồng ý thỏa thuận bảo mật.";
         chkDongYBaoMat.TabIndex = 8;
         Content.Controls.Add(chkDongYBaoMat);
+        lnkThoaThuan = new LinkLabel();
+        lnkThoaThuan.Name = "lnkThoaThuan";
+        lnkThoaThuan.Text = "Đọc thỏa thuận bảo mật";
+        lnkThoaThuan.Location = new Point(510, 643);
+        lnkThoaThuan.Size = new Size(248, 28);
+        lnkThoaThuan.Font = new Font("Segoe UI", 9F);
+        lnkThoaThuan.TextAlign = ContentAlignment.MiddleLeft;
+        lnkThoaThuan.TabIndex = 9;
+        Content.Controls.Add(lnkThoaThuan);
         lblErrorConsent = new Label();
         lblErrorConsent.Name = "lblErrorConsent";
         lblErrorConsent.Location = new Point(48, 674);
@@ -380,7 +390,7 @@ partial class RegisterForm
         btnDangKy.BackColor = Color.White;
         btnDangKy.Cursor = Cursors.Hand;
         btnDangKy.UseVisualStyleBackColor = false;
-        btnDangKy.TabIndex = 9;
+        btnDangKy.TabIndex = 10;
         btnDangKy.BackColor = Color.FromArgb(0, 108, 239);
         btnDangKy.ForeColor = Color.White;
         btnDangKy.FlatAppearance.BorderSize = 0;
@@ -398,7 +408,7 @@ partial class RegisterForm
         btnHuy.BackColor = Color.White;
         btnHuy.Cursor = Cursors.Hand;
         btnHuy.UseVisualStyleBackColor = false;
-        btnHuy.TabIndex = 10;
+        btnHuy.TabIndex = 11;
         btnHuy.ForeColor = Color.FromArgb(0, 108, 239);
         Content.Controls.Add(btnHuy);
         lblThongBao = new Label();

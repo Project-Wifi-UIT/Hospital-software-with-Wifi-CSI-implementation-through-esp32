@@ -11,7 +11,7 @@ if (-not [Uri]::TryCreate($ApiUrl, [UriKind]::Absolute, [ref]$uri) -or $uri.Sche
     throw 'Specify your HTTPS API address: .\Start-InternetApp.ps1 -ApiUrl https://your-api-address'
 }
 $project = Join-Path $PSScriptRoot 'HospitalUsers\HospitalUsers.csproj'
-& dotnet build $project --nologo -v quiet
+& dotnet build $project -c Release --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Build failed. Install the .NET 10 SDK, then retry.' }
 $previousApi = $env:HOSPITAL_API_URL
 $previousDatabase = $env:HOSPITAL_DB_CONNECTION
@@ -19,7 +19,7 @@ try {
     $env:HOSPITAL_API_URL = $ApiUrl
     $env:HOSPITAL_DB_CONNECTION = $null
     Write-Host "Connecting to hospital API: $ApiUrl"
-    & dotnet run --no-build --project $project
+    & dotnet run --no-build -c Release --project $project
 } finally {
     $env:HOSPITAL_API_URL = $previousApi
     $env:HOSPITAL_DB_CONNECTION = $previousDatabase

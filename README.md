@@ -4,6 +4,26 @@
 
 ## Chạy qua Internet (API mới)
 
+### Project hypothesis: manual approval and verified identity
+
+User-proposed hypothesis:
+
+> Unlike Google, to improve security and information getting leaked, unauthorized access from many unwanted person, we using a registration by hand type as the admin will be the one who can allowed those who in the software
+
+In this project, “registration by hand” means that an administrator manually
+reviews employee registrations and approves their requested roles. Email OTP
+verification confirms mailbox access; it does not prove hospital employment or
+grant a role. Pending employees can view their own account status, while admin
+approval controls their role. This is a proposed design rationale, not evidence
+of a security comparison with Google or a guarantee that data cannot leak.
+
+Login, registration, and password recovery in the new API use email OTP. The
+separate **Nơi nhận mã OTP** form asks for the account's registered hospital
+email (Gmail is also allowed for this demo), followed by a six-digit code form.
+Forgot password requires OTP and a new strong password, then revokes old sessions.
+Email credentials stay in Ubuntu's private configuration. SMTP setup and the
+password-reset migration must be completed before deploying this OTP update.
+
 API ASP.NET Core đã triển khai trên Ubuntu và được công khai qua HTTPS với sự
 chấp thuận của chủ dự án. WinForms gọi API cho đăng ký, đăng nhập, hồ sơ và duyệt
 tài khoản; quyền Admin được kiểm tra trên server bằng dữ liệu SQL Server.
@@ -145,3 +165,9 @@ test-output; ảnh dùng dữ liệu giả. Xem REPORT.md để biết những p
 Trên Ubuntu: `sudo bash ~/hospital-server/backup-sql.sh`.
 Backup còn ở cùng PC, nên sao chép ra ổ ngoài. Không đưa .bak hoặc thông tin
 đăng nhập vào Git. Source đã có .gitignore.
+# Windows test releases and team contributions
+
+Publish a self-contained Windows x64 ZIP with `./Publish-Client.ps1 -ApiUrl https://your-api-address -Version 0.1.0`.
+Friends extract the full ZIP and open `HospitalUsers.exe`; no SDK is required. The Ubuntu API must be available. Edit `hospital-client.json` beside the executable when the server address changes.
+
+See [the Git/PR/release workflow](CONTRIBUTING.md) and [the tester instructions](docs/CLIENT-QUICKSTART.txt). Release artifacts are generated under ignored `artifacts/`. CI and a PR template are included; configure GitHub branch protection separately.

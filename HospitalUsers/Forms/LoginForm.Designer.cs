@@ -18,6 +18,7 @@ partial class LoginForm
     private Button btnDangKy = null!;
     private Button btnThoat = null!;
     private Label lblThongBao = null!;
+    private Button btnQuenMatKhau = null!;
 
     protected override void Dispose(bool disposing)
     {
@@ -120,12 +121,25 @@ partial class LoginForm
         chkHienMatKhau = new CheckBox();
         chkHienMatKhau.Name = "chkHienMatKhau";
         chkHienMatKhau.Location = new Point(100, 474);
-        chkHienMatKhau.Size = new Size(606, 30);
+        chkHienMatKhau.Size = new Size(280, 30);
         chkHienMatKhau.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
         chkHienMatKhau.ForeColor = Color.FromArgb(21, 49, 89);
         chkHienMatKhau.Text = "Hiện mật khẩu";
         chkHienMatKhau.TabIndex = 2;
         Content.Controls.Add(chkHienMatKhau);
+        btnQuenMatKhau = new Button();
+        btnQuenMatKhau.Name = "btnQuenMatKhau";
+        btnQuenMatKhau.Text = "Quên mật khẩu?";
+        btnQuenMatKhau.Location = new Point(466,474);
+        btnQuenMatKhau.Size = new Size(240,32);
+        btnQuenMatKhau.Font = new Font("Segoe UI",10F);
+        btnQuenMatKhau.FlatStyle = FlatStyle.Flat;
+        btnQuenMatKhau.FlatAppearance.BorderSize = 0;
+        btnQuenMatKhau.BackColor = Color.White;
+        btnQuenMatKhau.ForeColor = Color.FromArgb(0,108,239);
+        btnQuenMatKhau.Cursor = Cursors.Hand;
+        btnQuenMatKhau.TabIndex = 3;
+        Content.Controls.Add(btnQuenMatKhau);
         btnDangNhap = new Button();
         btnDangNhap.Name = "btnDangNhap";
         btnDangNhap.Location = new Point(100, 530);
@@ -139,7 +153,7 @@ partial class LoginForm
         btnDangNhap.BackColor = Color.White;
         btnDangNhap.Cursor = Cursors.Hand;
         btnDangNhap.UseVisualStyleBackColor = false;
-        btnDangNhap.TabIndex = 3;
+        btnDangNhap.TabIndex = 4;
         btnDangNhap.BackColor = Color.FromArgb(0, 108, 239);
         btnDangNhap.ForeColor = Color.White;
         btnDangNhap.FlatAppearance.BorderSize = 0;
@@ -168,7 +182,7 @@ partial class LoginForm
         btnDangKy.BackColor = Color.White;
         btnDangKy.Cursor = Cursors.Hand;
         btnDangKy.UseVisualStyleBackColor = false;
-        btnDangKy.TabIndex = 4;
+        btnDangKy.TabIndex = 5;
         btnDangKy.ForeColor = Color.FromArgb(0, 108, 239);
         Content.Controls.Add(btnDangKy);
         btnThoat = new Button();
@@ -184,7 +198,7 @@ partial class LoginForm
         btnThoat.BackColor = Color.White;
         btnThoat.Cursor = Cursors.Hand;
         btnThoat.UseVisualStyleBackColor = false;
-        btnThoat.TabIndex = 5;
+        btnThoat.TabIndex = 6;
         btnThoat.ForeColor = Color.FromArgb(0, 108, 239);
         Content.Controls.Add(btnThoat);
         lblThongBao = new Label();

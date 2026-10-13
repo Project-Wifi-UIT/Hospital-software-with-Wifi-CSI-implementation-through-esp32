@@ -5,7 +5,7 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
-public sealed class HospitalApiClient : IAuthService, IAdminService, IDisposable
+public sealed class HospitalApiClient : IOtpAuthService, IAdminService, IDisposable
 {
     public const string Unavailable = "Không thể kết nối máy chủ bệnh viện. Hãy kiểm tra Internet và thử lại.";
     private readonly HttpClient http;
@@ -47,16 +47,21 @@ public sealed class HospitalApiClient : IAuthService, IAdminService, IDisposable
             var result = await response.Content.ReadFromJsonAsync<ApiResult>();
             if (result is null) return new(false, Unavailable);
             if (result.Success && !response.IsSuccessStatusCode) return new(false, Unavailable);
-            if (login && result.Success)
+            if (login && result.Success && result.ChallengeId is null && result.DeliveryTicket is null)
             {
                 if (result.User is null || string.IsNullOrWhiteSpace(result.AccessToken)) return new(false, Unavailable);
                 token = result.AccessToken;
             }
-            return new(result.Success, result.Message, result.Errors, result.User?.ToUser());
+            return new(result.Success && result.ChallengeId is null && result.DeliveryTicket is null, result.Message, result.Errors, result.User?.ToUser(), result.ChallengeId, result.OtpPurpose, result.ExpiresAt, result.RecoveryToken, result.DeliveryTicket);
         }
         catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
     }
 
+    public Task<OperationResult> SendOtpAsync(string ticket, string email) => AuthRequestAsync("api/auth/otp/send", new OtpDeliveryRequest(ticket, email), false);
+    public Task<OperationResult> VerifyOtpAsync(string id, string code, string purpose) => AuthRequestAsync("api/auth/otp/verify", new OtpRequest(id, code, purpose), purpose == "login");
+    public Task<OperationResult> ResendOtpAsync(string id) => AuthRequestAsync("api/auth/otp/resend", new ResendRequest(id), false);
+    public Task<OperationResult> BeginRecoveryAsync(string identifier) => AuthRequestAsync("api/auth/forgot-password", new RecoveryRequest(identifier), false);
+    public Task<OperationResult> ResetPasswordAsync(string ticket, string password, string confirmation) => AuthRequestAsync("api/auth/reset-password", new PasswordResetRequest(ticket, password, confirmation), false);
     public async Task<User?> GetProfileAsync()
     {
         using var response = await SendAsync(HttpMethod.Get, "api/me");

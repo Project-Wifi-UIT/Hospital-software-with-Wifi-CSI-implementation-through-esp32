@@ -34,6 +34,19 @@ public sealed class AuthService(IUserRepository repository) : IAuthService
 
     public async Task<OperationResult> LoginAsync(string identifier, string password)
     {
+        var verified = await VerifyCredentialsAsync(identifier, password);
+        if (!verified.Success) return verified;
+        try
+        {
+            var lastLogin = await repository.UpdateLastLoginAsync(verified.User!.UserId);
+            return new(true, "Đăng nhập thành công.", User: verified.User with { LastLogin = lastLogin, Salt = "", PasswordHash = "" });
+        }
+        catch (Exception ex) { return Failure(ex); }
+    }
+
+    // Server-side password check only. Login timestamps/sessions wait for OTP.
+    public async Task<OperationResult> VerifyCredentialsAsync(string identifier, string password)
+    {
         var errors = Validation.Login(identifier, password);
         if (errors.Count > 0) return new(false, "Vui lòng kiểm tra thông tin đăng nhập.", errors);
         try
@@ -41,9 +54,7 @@ public sealed class AuthService(IUserRepository repository) : IAuthService
             var user = await repository.FindAsync(identifier.Trim());
             bool verified = await Task.Run(() => PasswordHasher.Verify(password, user?.Salt ?? DummySalt, user?.PasswordHash ?? DummyHash));
             if (user is null || !verified) return new(false, InvalidCredentials);
-            var lastLogin = await repository.UpdateLastLoginAsync(user.UserId);
-            // Hashes and salts are never passed to the profile screen.
-            return new(true, "Đăng nhập thành công.", User: user with { LastLogin = lastLogin, Salt = "", PasswordHash = "" });
+            return new(true, "Đã xác thực mật khẩu.", User: user);
         }
         catch (Exception ex) { return Failure(ex); }
     }

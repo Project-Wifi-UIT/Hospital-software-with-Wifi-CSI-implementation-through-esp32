@@ -7,9 +7,9 @@ public sealed class SessionStore(TimeProvider clock)
 {
     private readonly Dictionary<string, Session> sessions = new();
     private readonly object gate = new();
-    public sealed record Session(string StaffId, DateTimeOffset ExpiresAt);
+    public sealed record Session(string StaffId, DateTimeOffset ExpiresAt, string? CredentialVersion = null);
 
-    public (string Token, DateTimeOffset ExpiresAt)? Create(string staffId)
+    public (string Token, DateTimeOffset ExpiresAt)? Create(string staffId, string? credentialVersion = null)
     {
         lock (gate)
         {
@@ -18,7 +18,7 @@ public sealed class SessionStore(TimeProvider clock)
             if (sessions.Count >= 10000) return null;
             string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var expiry = clock.GetUtcNow().AddHours(8);
-            sessions[Digest(token)] = new(staffId, expiry);
+            sessions[Digest(token)] = new(staffId, expiry, credentialVersion);
             return (token, expiry);
         }
     }
@@ -39,6 +39,11 @@ public sealed class SessionStore(TimeProvider clock)
     {
         if (token is null || token.Length != 64) return;
         lock (gate) sessions.Remove(Digest(token));
+    }
+    public void RevokeUser(string staffId)
+    {
+        lock (gate)
+            foreach (var key in sessions.Where(x => x.Value.StaffId == staffId).Select(x => x.Key).ToArray()) sessions.Remove(key);
     }
     private static string Digest(string token) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
 }

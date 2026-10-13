@@ -1,0 +1,27 @@
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
+USE [QuanLyNguoiDung];
+GO
+CREATE OR ALTER PROCEDURE dbo.ResetUserPassword
+    @UserId INT,
+    @ExpectedHash NVARCHAR(64),
+    @Salt NVARCHAR(32),
+    @Hash NVARCHAR(64)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET ANSI_NULLS ON;
+    SET QUOTED_IDENTIFIER ON;
+    SET ANSI_PADDING ON;
+    SET ANSI_WARNINGS ON;
+    SET CONCAT_NULL_YIELDS_NULL ON;
+    SET ARITHABORT ON;
+    SET NUMERIC_ROUNDABORT OFF;
+    UPDATE dbo.Users SET Salt=@Salt, MatKhauBam=@Hash
+    WHERE UserId=@UserId AND MatKhauBam=@ExpectedHash;
+    SELECT @@ROWCOUNT;
+END;
+GO
+GRANT EXECUTE ON dbo.ResetUserPassword TO hospital_app;
+GO

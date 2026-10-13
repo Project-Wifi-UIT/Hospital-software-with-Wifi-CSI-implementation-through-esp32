@@ -10,4 +10,6 @@ public sealed record Registration(string StaffId, string FullName, string Email,
     string Confirmation, bool Consent);
 
 public sealed record OperationResult(bool Success, string Message,
-    IReadOnlyDictionary<string, string>? Errors = null, User? User = null);
+    IReadOnlyDictionary<string, string>? Errors = null, User? User = null,
+    string? ChallengeId = null, string? OtpPurpose = null, DateTimeOffset? ExpiresAt = null,
+    string? RecoveryToken = null, string? DeliveryTicket = null);

@@ -77,6 +77,9 @@ internal static class SelfTest
         Check((await adminService.LoadPendingAsync(admin)).Users?.Count == 0, "Approved account leaves pending queue");
 
         using (var loginForm = new LoginForm(auth)) Capture(loginForm, output, "login.png");
+        using (var delivery = new OtpDeliveryForm()) Capture(delivery, output, "otp-delivery.png");
+        using (var otp = new OtpForm()) Capture(otp, output, "otp-code.png");
+        using (var recovery = new ForgotPasswordForm()) Capture(recovery, output, "forgot-password.png");
         using (var register = new RegisterForm(auth)) Capture(register, output, "register.png");
         using (var register = new RegisterForm(auth))
         {
@@ -132,6 +135,12 @@ internal static class SelfTest
 
     private sealed class MemoryRepository : IUserRepository
     {
+        public Task<bool> ResetPasswordAsync(int userId, string expectedHash, string salt, string hash)
+        {
+            if (Stored?.UserId != userId || Stored.PasswordHash != expectedHash) return Task.FromResult(false);
+            Stored = Stored with { Salt = salt, PasswordHash = hash };
+            return Task.FromResult(true);
+        }
         public int Calls;
         public User? Stored;
         public bool ForceInsertRace;

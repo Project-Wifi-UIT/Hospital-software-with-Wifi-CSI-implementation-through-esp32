@@ -1,0 +1,37 @@
+THỎA THUẬN BẢO MẬT THÔNG TIN BỆNH VIỆN
+Phiên bản: 1.0 — Ngày ban hành bản dự thảo: 13/10/2026
+
+Phạm vi: tài khoản nhân viên trong ứng dụng đồ án quản lý bệnh viện.
+Đây là bản dự thảo phục vụ học tập. Đơn vị vận hành cần xác định tên bệnh viện, đầu mối liên hệ và phê duyệt nội dung trước khi áp dụng thực tế.
+
+1. MỤC ĐÍCH
+Tôi cam kết sử dụng tài khoản đúng nhiệm vụ được giao và giữ bí mật thông tin mà tôi được phép tiếp cận trong hệ thống. Việc đồng ý thỏa thuận không tự cấp vai trò, quyền quản trị hoặc quyền xem hồ sơ bệnh nhân.
+
+2. THÔNG TIN CẦN BẢO VỆ
+Thông tin cần bảo vệ gồm dữ liệu nhận dạng và liên hệ của nhân viên, bệnh nhân; thông tin giấy tờ tùy thân; hồ sơ sức khỏe, kết quả xét nghiệm, lịch hẹn; dữ liệu giám sát; thông tin tài khoản, mã xác thực và cấu hình bảo mật. Nghĩa vụ bảo mật áp dụng cả khi thông tin được xem trên màn hình, tải xuống, in hoặc trao đổi trong công việc.
+
+3. TRUY CẬP ĐÚNG THẨM QUYỀN
+Tôi chỉ truy cập dữ liệu cần thiết cho nhiệm vụ và trong phạm vi được cấp. Tôi không tự khai báo hoặc sửa yêu cầu mạng để nâng quyền, xem hồ sơ người khác, vượt phạm vi khoa/phòng hay bỏ qua quy trình xác minh. Khi quyền hạn không phù hợp, tôi liên hệ quản trị viên thay vì sử dụng tài khoản của người khác.
+
+4. BẢO VỆ TÀI KHOẢN
+Tôi không chia sẻ mật khẩu, OTP hoặc phiên đăng nhập; không cho người khác dùng tài khoản của mình. Tôi khóa màn hình khi rời thiết bị và đăng xuất khi dùng xong trên máy dùng chung. Tôi không nhập mã xác thực theo yêu cầu của người tự xưng là hỗ trợ kỹ thuật. Khi nghi ngờ tài khoản bị sử dụng trái phép, tôi báo ngay cho đầu mối phụ trách và thực hiện quy trình khôi phục tài khoản.
+
+5. SAO CHÉP VÀ CHIA SẺ
+Tôi không tự ý gửi dữ liệu bệnh viện qua email cá nhân, mạng xã hội, dịch vụ lưu trữ hoặc công cụ bên ngoài; không chụp ảnh, xuất hoặc sao chép dữ liệu ngoài phạm vi được cho phép. Việc chia sẻ phục vụ công việc phải dùng kênh được đơn vị vận hành chấp thuận và chỉ gồm dữ liệu cần thiết. Dữ liệu thật không được đưa vào mã nguồn, repository, báo cáo học tập hoặc bộ dữ liệu thử nghiệm.
+
+6. THÔNG TIN TÀI KHOẢN VÀ NHẬT KÝ
+Ứng dụng sử dụng thông tin được cung cấp để quản lý tài khoản, xác thực và xử lý yêu cầu cấp quyền. Các thao tác có thể được ghi nhận để kiểm tra và truy vết theo chức năng đã triển khai. Tôi không xóa, làm sai lệch hoặc tìm cách né tránh nhật ký. Mật khẩu nguyên văn và OTP không được đưa vào nhật ký hay báo cáo sự cố.
+
+7. BÁO CÁO SỰ CỐ VÀ THAY ĐỔI CÔNG VIỆC
+Khi phát hiện gửi nhầm dữ liệu, truy cập bất thường, thiết bị thất lạc hoặc sai phạm quyền truy cập, tôi báo sớm cho quản trị viên được đơn vị chỉ định. Tôi cung cấp thời điểm, chức năng và mô tả sự cố; không phát tán thêm dữ liệu nhạy cảm để minh họa. Khi thay đổi công việc hoặc chấm dứt quyền sử dụng, tôi tuân thủ việc thu hồi quyền và xử lý các bản sao dữ liệu theo hướng dẫn của đơn vị.
+
+8. GIỚI HẠN CỦA THỎA THUẬN
+Thỏa thuận này không thay thế sự đồng ý điều trị, sự đồng ý của bệnh nhân cho nghiên cứu, hoặc thông báo riêng về việc xử lý dữ liệu cá nhân. Không suy ra rằng bệnh nhân đồng ý chia sẻ mọi hồ sơ chỉ vì một nhân viên chấp nhận thỏa thuận. Việc truy cập khẩn cấp, nếu được triển khai, vẫn phải theo quy trình có phạm vi và kiểm tra riêng.
+
+9. LIÊN HỆ VÀ XỬ LÝ VI PHẠM
+Trong bản đồ án, người dùng liên hệ quản trị viên phụ trách cấp tài khoản của nhóm. Trước khi triển khai tại bệnh viện, đơn vị vận hành phải công bố đầu mối hỗ trợ/bảo vệ dữ liệu và quy trình tiếp nhận phản ánh. Quyền sử dụng có thể bị tạm dừng để kiểm tra khi có dấu hiệu vi phạm; việc xử lý tiếp theo thuộc quy trình được đơn vị phê duyệt.
+
+10. XÁC NHẬN
+Tôi đã đọc, hiểu và đồng ý thực hiện thỏa thuận bảo mật này khi sử dụng tài khoản nhân viên. Tôi hiểu rằng tài khoản và quyền truy cập vẫn chịu sự kiểm tra, phê duyệt của người có thẩm quyền.
+
+Để xác nhận, quay lại biểu mẫu đăng ký và tự chọn ô “Tôi đã đọc và đồng ý thỏa thuận bảo mật”. Mở hoặc đóng tài liệu không tự động đánh dấu đồng ý.

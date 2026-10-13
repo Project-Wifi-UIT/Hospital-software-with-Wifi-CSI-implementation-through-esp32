@@ -6,11 +6,18 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <PropertyGroup Condition="'ClientDistribution' == 'true'">
+    <DefineConstants>$(DefineConstants);CLIENT_DISTRIBUTION</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Update="Forms\AppForm.cs;Forms\LoginForm.cs;Forms\RegisterForm.cs;Forms\MainForm.cs;Forms\AdminForm.cs">
+    <EmbeddedResource Include="Policies\ThoaThuanBaoMatBenhVien.txt" LogicalName="HospitalUsers.Policies.ThoaThuanBaoMatBenhVien.txt" />
+    <Compile Update="Forms\ConfidentialityForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="Forms\AppForm.cs;Forms\LoginForm.cs;Forms\RegisterForm.cs;Forms\MainForm.cs;Forms\AdminForm.cs;Forms\OtpDeliveryForm.cs;Forms\OtpForm.cs;Forms\ForgotPasswordForm.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Update="Forms\*.Designer.cs">

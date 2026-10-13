@@ -7,3 +7,8 @@ appsettings.local.json
 *.bak
 test-output/
 api-url.local.txt
+artifacts/
+hospital-client.json
+*.pfx
+*.p12
+tmp/

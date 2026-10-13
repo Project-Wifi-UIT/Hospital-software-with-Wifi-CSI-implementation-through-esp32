@@ -12,6 +12,7 @@ public interface IUserRepository
     Task<DateTime> UpdateLastLoginAsync(int userId);
     Task<IReadOnlyList<User>> GetPendingUsersAsync();
     Task<bool> DecideRequestAsync(int staffUserId, int adminUserId, string decision, string? approvedRole);
+    Task<bool> ResetPasswordAsync(int userId, string expectedHash, string salt, string hash);
 }
 
 public sealed class DuplicateUserException : Exception;
@@ -19,6 +20,24 @@ public sealed class ConfigurationException : Exception;
 
 public sealed class UserRepository(Func<string> connectionString) : IUserRepository
 {
+    public async Task<bool> CanResetPasswordAsync()
+    {
+        await using var connection = Connection();
+        using var cmd = Command(connection, "SELECT CASE WHEN OBJECT_ID(N'dbo.ResetUserPassword', N'P') IS NOT NULL AND HAS_PERMS_BY_NAME(N'dbo.ResetUserPassword', N'OBJECT', N'EXECUTE')=1 THEN 1 ELSE 0 END");
+        await connection.OpenAsync();
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
+    }
+    public async Task<bool> ResetPasswordAsync(int userId, string expectedHash, string salt, string hash)
+    {
+        await using var connection = Connection();
+        using var cmd = Command(connection, "EXEC dbo.ResetUserPassword @UserId=@id, @ExpectedHash=@expected, @Salt=@salt, @Hash=@hash");
+        cmd.Parameters.Add("@id", SqlDbType.Int).Value = userId;
+        cmd.Parameters.Add("@expected", SqlDbType.NVarChar, 64).Value = expectedHash;
+        cmd.Parameters.Add("@salt", SqlDbType.NVarChar, 32).Value = salt;
+        cmd.Parameters.Add("@hash", SqlDbType.NVarChar, 64).Value = hash;
+        await connection.OpenAsync();
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
+    }
     private SqlConnection Connection()
     {
         string value = connectionString();

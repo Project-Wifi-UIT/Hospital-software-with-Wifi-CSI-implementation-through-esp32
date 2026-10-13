@@ -1,0 +1,146 @@
+using System.Reflection;
+using HospitalUsers.Data;
+using HospitalUsers.Forms;
+using HospitalUsers.Services;
+
+namespace HospitalUsers.Diagnostics;
+
+internal static class UiWorkflowTest
+{
+    internal static void Run(string output)
+    {
+        Directory.CreateDirectory(output);
+        using var host = new Form { ShowInTaskbar = false, Opacity = 0 };
+        host.Shown += async (_, _) =>
+        {
+            var log = new List<string> { "UTC: " + DateTimeOffset.UtcNow.ToString("O"), "WinForms dialog-key dispatch and real controls; isolated SQL database." };
+            try { await Execute(output, log); }
+            catch (Exception ex) { log.Add("FAIL: " + ex.Message); Environment.ExitCode = 1; }
+            finally { File.WriteAllLines(Path.Combine(output, "ui-test.txt"), log); host.Close(); }
+        };
+        Application.Run(host);
+    }
+    private static T C<T>(Control form, string name) where T : Control => form.Controls.Find(name, true).SingleOrDefault() as T ?? throw new InvalidOperationException("Missing control " + name + "; disposed=" + form.IsDisposed);
+    private static void Key(Form form, Keys key) => typeof(Form).GetMethod("ProcessDialogKey", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(form, [key]);
+    private static async Task Until(Func<bool> ready)
+    {
+        var end = DateTime.UtcNow.AddSeconds(20);
+        while (!ready()) { if (DateTime.UtcNow > end) throw new TimeoutException("UI state did not arrive."); await Task.Delay(50); }
+    }
+    private static void Capture(Form form, string path)
+    {
+        form.Refresh(); using var bitmap = new Bitmap(form.Width, form.Height);
+        form.DrawToBitmap(bitmap, new Rectangle(0, 0, form.Width, form.Height)); bitmap.Save(path);
+    }
+    private static async Task Execute(string output, List<string> log)
+    {
+        void Check(bool ok, string name) { if (!ok) throw new InvalidOperationException(name); log.Add("PASS: " + name); }
+        var repo = new UserRepository(() => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? "");
+        var auth = new AuthService(repo);
+        string id = "BV-U" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        string password = "Verify!" + Guid.NewGuid().ToString("N") + "Az";
+        void Fill(RegisterForm form)
+        {
+            C<TextBox>(form,"txtHoTen").Text="Kiểm Thử Giao Diện";
+            C<TextBox>(form,"txtMaNhanVien").Text=id;
+            C<TextBox>(form,"txtEmail").Text=id.ToLowerInvariant()+"@hospitalX.vn";
+            C<TextBox>(form,"txtSoDienThoai").Text="0912345678";
+            C<ComboBox>(form,"cboKhoaPhong").SelectedIndex=1;
+            C<ComboBox>(form,"cboVaiTro").SelectedIndex=2;
+            C<TextBox>(form,"txtMatKhau").Text=password;
+            C<TextBox>(form,"txtXacNhanMatKhau").Text=password;
+            C<CheckBox>(form,"chkDongYBaoMat").Checked=true;
+        }
+        using (var form = new RegisterForm(auth))
+        {
+            form.Show(); form.Activate(); await Task.Delay(150); Fill(form);
+            string[] order=["txtHoTen","txtMaNhanVien","txtEmail","txtSoDienThoai","cboKhoaPhong","cboVaiTro","txtMatKhau","txtXacNhanMatKhau","chkDongYBaoMat","lnkThoaThuan","btnDangKy","btnHuy"];
+            C<Control>(form,order[0]).Focus();
+            for(int i=1;i<order.Length;i++) { Key(form,Keys.Tab); Check(C<Control>(form,order[i]).Focused,"Register Tab reaches " + order[i] + " (active=" + form.ActiveControl?.Name + ")"); }
+            C<TextBox>(form,"txtXacNhanMatKhau").Text="mismatch";
+            form.ActiveControl=C<TextBox>(form,"txtXacNhanMatKhau"); await Task.Delay(100); Key(form,Keys.Enter);
+            await Until(()=>C<Button>(form,"btnDangKy").Enabled);
+            await Task.Delay(100);
+            log.Add("BT03 active="+form.ActiveControl?.Name+"; confirmationError="+C<Label>(form,"lblErrorConfirmation").Text+"; status="+C<Label>(form,"lblThongBao").Text);
+            Check(C<TextBox>(form,"txtXacNhanMatKhau").Focused && C<Label>(form,"lblErrorConfirmation").Text.Length>0 && await repo.FindAsync(id) is null,"BT03 Enter rejects mismatch, focuses confirmation and creates no SQL row");
+            Capture(form,Path.Combine(output,"ui-mismatch.png"));
+            Fill(form); C<TextBox>(form,"txtHoTen").Text=""; form.ActiveControl=C<TextBox>(form,"txtXacNhanMatKhau"); await Task.Delay(100); Key(form,Keys.Enter);
+            await Until(()=>C<Button>(form,"btnDangKy").Enabled);
+            Check(C<TextBox>(form,"txtHoTen").Focused && C<Label>(form,"lblErrorFullName").Text.Length>0 && await repo.FindAsync(id) is null,"BT04 Enter rejects missing name, focuses name and creates no SQL row");
+            Capture(form,Path.Combine(output,"ui-required.png")); form.Close();
+        }
+        using var login = new LoginForm(auth); login.Show(); login.Activate(); await Task.Delay(150);
+        string[] loginOrder=["txtTenDangNhap","txtMatKhau","chkHienMatKhau","btnQuenMatKhau","btnDangNhap","btnDangKy","btnThoat"];
+        C<Control>(login,loginOrder[0]).Focus();
+        for(int i=1;i<loginOrder.Length;i++) { Key(login,Keys.Tab); Check(C<Control>(login,loginOrder[i]).Focused,"Login Tab reaches " + loginOrder[i]); }
+        Exception? timerError=null; bool registerSeen=false;
+        using var timer = new System.Windows.Forms.Timer { Interval=100 };
+        timer.Tick += (_,_) =>
+        {
+            var form=Application.OpenForms.OfType<RegisterForm>().FirstOrDefault();
+            if(form is null) return; timer.Stop();
+            try { registerSeen=true; Fill(form); C<TextBox>(form,"txtXacNhanMatKhau").Focus(); Key(form,Keys.Enter); }
+            catch(Exception ex) { timerError=ex; form.Close(); }
+        };
+        timer.Start();
+        C<Button>(login,"btnDangKy").PerformClick();
+        if(timerError is not null) throw timerError;
+        Check(registerSeen && login.Visible && C<TextBox>(login,"txtTenDangNhap").Text==id && await repo.FindAsync(id) is not null,"BT01 Login to Register to Login via Enter creates SQL account and prefills identifier");
+        bool mainSeen=false, logoutSeen=false;
+        using var mainTimer = new System.Windows.Forms.Timer { Interval=100 };
+        mainTimer.Tick += (_,_) =>
+        {
+            var main=Application.OpenForms.OfType<MainForm>().FirstOrDefault(); if(main is null) return; mainTimer.Stop();
+            try
+            {
+                mainSeen=C<Label>(main,"lblGreeting").Text.Contains("Kiểm Thử Giao Diện");
+                C<Button>(main,"btnDangXuat").Focus(); Key(main,Keys.Tab);
+                Check(C<Button>(main,"btnDangXuat").Focused,"Main Tab cycles to logout for non-admin account");
+                Capture(main,Path.Combine(output,"ui-main.png")); main.FormClosed += (_,_) => logoutSeen=true; Key(main,Keys.Enter);
+            }
+            catch(Exception ex) { timerError=ex; main.Close(); }
+        };
+        C<TextBox>(login,"txtMatKhau").Text=password; C<TextBox>(login,"txtMatKhau").Focus(); mainTimer.Start(); Key(login,Keys.Enter);
+        await Until(()=>mainSeen && logoutSeen && login.Visible || timerError is not null);
+        if(timerError is not null) throw timerError;
+        Check(mainSeen && logoutSeen && C<TextBox>(login,"txtMatKhau").Text.Length==0,"BT05 Enter authenticates SQL account, opens Main, then Enter logs out to Login");
+        using var cancelTimer=new System.Windows.Forms.Timer { Interval=100 };
+        cancelTimer.Tick+=(_,_)=>{ var f=Application.OpenForms.OfType<RegisterForm>().FirstOrDefault(); if(f is null)return; cancelTimer.Stop(); Key(f,Keys.Escape); };
+        cancelTimer.Start(); C<Button>(login,"btnDangKy").PerformClick();
+        Check(login.Visible,"Register Escape returns to Login");
+        log.Add("Synthetic fixture account: " + id); login.Close();
+        try
+        {
+            Check((await auth.LoginAsync(id,password)).Success,"BT08 baseline login succeeds before stopping isolated SQL Server");
+            await Fixture("printf stop > /home/khim/hospital-sql-test/control");
+            await State("stopped");
+            log.Add("UTC SQL stopped: " + DateTimeOffset.UtcNow.ToString("O"));
+            using var failed=new LoginForm(auth); failed.Show();
+            await failed.TestSubmitAsync(id,password);
+            Check(failed.ReadyAfterFailure && failed.StatusText==AuthService.ConnectionError,"BT08 stopped SQL service: actual LoginForm reports connection error, clears password, re-enables login without crash");
+            Capture(failed,Path.Combine(output,"sql-stopped.png")); failed.Close();
+        }
+        finally { await Fixture("printf start > /home/khim/hospital-sql-test/control"); }
+        await State("ready");
+        Check((await auth.LoginAsync(id,password)).Success,"BT08 recovery: same account authenticates after SQL service restarts");
+        log.Add("UTC SQL recovered: " + DateTimeOffset.UtcNow.ToString("O"));
+    }
+    private static async Task<string> Fixture(string command)
+    {
+        var start=new System.Diagnostics.ProcessStartInfo("ssh.exe") { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true };
+        foreach(var arg in new[]{"-n","-o","BatchMode=yes","-o","ConnectTimeout=10","-o","StrictHostKeyChecking=yes","-o","HostKeyAlias=192.168.1.42","khim@100.125.141.13",command}) start.ArgumentList.Add(arg);
+        using var process=System.Diagnostics.Process.Start(start)!;
+        var stdout=process.StandardOutput.ReadToEndAsync(); var stderr=process.StandardError.ReadToEndAsync();
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try { await process.WaitForExitAsync(timeout.Token); }
+        catch(OperationCanceledException) { process.Kill(true); throw new TimeoutException("SSH fixture control timed out."); }
+        await stderr;
+        if(process.ExitCode!=0) throw new InvalidOperationException("Isolated fixture control failed.");
+        return (await stdout).Trim();
+    }
+    private static async Task State(string expected)
+    {
+        for(int i=0;i<60;i++) { if(await Fixture("cat /home/khim/hospital-sql-test/state")==expected)return; await Task.Delay(1000); }
+        throw new TimeoutException("SQL fixture did not reach " + expected);
+    }
+}

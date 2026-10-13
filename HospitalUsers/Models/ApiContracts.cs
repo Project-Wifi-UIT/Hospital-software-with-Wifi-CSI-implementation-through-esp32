@@ -16,5 +16,11 @@ public sealed record LoginRequest(string? Identifier, string? Password);
 public sealed record DecisionRequest(string? Decision, string? ApprovedRole);
 public sealed record ApiResult(bool Success, string Message,
     IReadOnlyDictionary<string, string>? Errors = null, UserProfile? User = null,
-    string? AccessToken = null, DateTimeOffset? ExpiresAt = null);
+    string? AccessToken = null, DateTimeOffset? ExpiresAt = null,
+    string? ChallengeId = null, string? OtpPurpose = null, string? RecoveryToken = null, string? DeliveryTicket = null);
 public sealed record PendingResponse(bool Success, string Message, IReadOnlyList<UserProfile>? Users = null);
+public sealed record OtpRequest(string? ChallengeId, string? Code, string? Purpose);
+public sealed record ResendRequest(string? ChallengeId);
+public sealed record RecoveryRequest(string? Identifier);
+public sealed record PasswordResetRequest(string? RecoveryToken, string? Password, string? Confirmation);
+public sealed record OtpDeliveryRequest(string? DeliveryTicket, string? Email);

@@ -1,0 +1,29 @@
+HOSPITAL CLIENT — WINDOWS x64 TEST RELEASE
+
+1. Extract the entire ZIP to a folder you can access.
+2. Open HospitalUsers.exe. No Visual Studio or .NET installation is required.
+3. Obtain an authorized test account from the team. Use synthetic data only.
+
+The application connects to the team's Ubuntu API. It does not install a server
+or database. The Ubuntu PC, API and tunnel must be running.
+
+Server address: edit ApiUrl in hospital-client.json beside HospitalUsers.exe.
+Only use the HTTPS address supplied by your team administrator. A temporary
+Cloudflare tunnel can change address. HOSPITAL_API_URL, if set on your computer,
+overrides the file. Do not enter database or SMTP credentials in this file.
+Tailscale deployments require separately authorized access to the private network.
+
+An invalid configuration displays a message and stops startup; it does not
+connect directly to the database. Keep the configuration file with the app.
+
+The registration checkbox links to the hospital confidentiality agreement.
+The release is an unsigned coursework/test build, not a certified hospital product.
+Do not disable Windows security protections to run an untrusted download.
+
+Verify the ZIP's SHA-256 using PowerShell:
+  Get-FileHash -Algorithm SHA256 -LiteralPath 'path-to-downloaded.zip'
+Compare with the checksum supplied through the team's trusted release channel.
+A matching hash checks integrity; it does not replace publisher authentication.
+
+For errors, report the app version (release-info.json), time and steps to reproduce.
+Never send passwords, OTP codes, tokens or real patient records in screenshots.

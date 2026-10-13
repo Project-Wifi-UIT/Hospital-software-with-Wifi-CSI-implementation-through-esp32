@@ -1,0 +1,22 @@
+name: Client and API checks
+on:
+  pull_request:
+  push:
+    branches: [main, dev, feature/hospital-internet-api]
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Windows client
+        run: dotnet build HospitalUsers/HospitalUsers.csproj -c Release
+      - name: Run isolated API smoke tests
+        run: dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release
