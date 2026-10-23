@@ -12,3 +12,26 @@ hospital-client.json
 *.pfx
 *.p12
 tmp/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+
+# Local configuration and secrets
+.env
+.env.*
+appsettings.Development.json
+# Machine-specific API address and generated review/build outputs
+api-url.local.txt
+artifacts/
+test-output/
+tmp/
+output/
+reports/_work/

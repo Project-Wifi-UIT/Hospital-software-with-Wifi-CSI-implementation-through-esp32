@@ -1,3 +1,7 @@
+# Required branch rule
+
+Create a new branch for every new commit that will be pushed. Prepare and validate the complete change, publish one commit on that branch, then integrate it into main. Never amend or force-push a published branch. A fast-forward of main to an already published integration commit does not create another commit.
+
 # Team Git and release workflow
 
 This is the team's proposed engineering workflow, not a certification. Repository rules must also be enabled on GitHub to enforce reviews. The course submission branch is main; keep it runnable. If the lecturer requires dev, integrate features there through PRs, then submit a tested dev-to-main PR. Otherwise use short-lived feature branches directly against main.

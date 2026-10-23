@@ -20,3 +20,7 @@ jobs:
         run: dotnet build HospitalUsers/HospitalUsers.csproj -c Release
       - name: Run isolated API smoke tests
         run: dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release
+      - name: Build UI preview
+        run: dotnet build UI-Preview/HospitalManagement.csproj -c Release
+      - name: Check UI preview interactions
+        run: dotnet run --project UI-Preview/HospitalManagement.csproj -c Release --no-build -- --capture-ui test-output/ui-ci
