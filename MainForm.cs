@@ -62,7 +62,7 @@ public sealed class MainForm : Form
             int margin = U(_host.ClientSize.Width < U(600) ? 16 : 28);
             int width = Math.Max(U(300), Math.Min(max, _host.ClientSize.Width - margin * 2 - SystemInformation.VerticalScrollBarWidth));
             int pad = U(width < U(540) ? 22 : 36);
-            foreach (var grid in _page.Controls.OfType<FieldGrid>()) grid.ForceSingleColumn = ClientSize.Width < U(700);
+            foreach (var grid in _page.Controls.OfType<FieldGrid>()) grid.ForceSingleColumn = ClientSize.Width < U(800);
             _page.Arrange(width - pad * 2);
             int height = _page.NaturalHeight + U(_screen == Screen.Register ? 20 : 40);
             int top = Math.Max(U(18), (_host.ClientSize.Height - height) / 2);
@@ -326,9 +326,11 @@ public sealed class MainForm : Form
         ((Button)AcceptButton!).PerformClick();
         Check(_screen == Screen.Login && !string.IsNullOrWhiteSpace(_status!.Text), "Empty login shows an inline prompt.");
         FillRegistration(); var grid = _page.Controls.OfType<FieldGrid>().Single(); var field = grid.Fields[0];
-        ClientSize = new Size(760, 600); ArrangeShell();
+        ClientSize = new Size(U(760), U(600)); ArrangeShell();
         Check(ReferenceEquals(grid, _page.Controls.OfType<FieldGrid>().Single()) && field.Input.Value == "Nguyễn Văn A", "Resize keeps controls, values and form state.");
         Check(grid.Fields[0].Left == grid.Fields[1].Left, "Narrow registration switches to one column.");
+        ClientSize = new Size(U(1536), U(900)); ArrangeShell();
+        Check(grid.Fields[0].Left != grid.Fields[1].Left && field.Input.Value == "Nguyễn Văn A", "Widening registration restores two columns and retains values.");
         var pass = grid.Fields[^2].Input;
         pass.Controls.OfType<Button>().Single().PerformClick(); Check(!pass.Editor!.UseSystemPasswordChar, "Password visibility can be toggled.");
         pass.Controls.OfType<Button>().Single().PerformClick(); Check(pass.Editor.UseSystemPasswordChar, "Password can be hidden again.");

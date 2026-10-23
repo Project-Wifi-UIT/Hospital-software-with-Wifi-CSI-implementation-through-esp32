@@ -1,0 +1,12 @@
+PASS: Empty login shows an inline prompt.
+PASS: Resize keeps controls, values and form state.
+PASS: Narrow registration switches to one column.
+PASS: Widening registration restores two columns and retains values.
+PASS: Password visibility can be toggled.
+PASS: Password can be hidden again.
+PASS: Sample registration moves to verification.
+PASS: OTP paste distributes six digits and ignores separators.
+PASS: Escape returns to registration and retains data.
+PASS: Preview verification moves to completion with the entered details.
+PASS: Expired OTP presents the resend action.
+PASS: Expired preview code cannot advance until the timer is reset.
