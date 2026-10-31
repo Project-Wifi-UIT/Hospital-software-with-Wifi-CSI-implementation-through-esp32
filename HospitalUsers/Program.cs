@@ -6,6 +6,8 @@ namespace HospitalUsers;
 
 internal static class Program
 {
+    private const string StableApiUrl = "https://api.uitenglishclub.link";
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -51,6 +53,7 @@ internal static class Program
                 return;
             }
         }
+        if (string.IsNullOrWhiteSpace(apiUrl)) apiUrl = StableApiUrl;
         if (!string.IsNullOrWhiteSpace(apiUrl))
         {
             try

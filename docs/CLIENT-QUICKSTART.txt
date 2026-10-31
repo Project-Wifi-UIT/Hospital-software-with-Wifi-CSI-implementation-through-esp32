@@ -7,10 +7,10 @@ HOSPITAL CLIENT — WINDOWS x64 TEST RELEASE
 The application connects to the team's Ubuntu API. It does not install a server
 or database. The Ubuntu PC, API and tunnel must be running.
 
-Server address: edit ApiUrl in hospital-client.json beside HospitalUsers.exe.
-Only use the HTTPS address supplied by your team administrator. A temporary
-Cloudflare tunnel can change address. HOSPITAL_API_URL, if set on your computer,
-overrides the file. Do not enter database or SMTP credentials in this file.
+The default server address is https://api.uitenglishclub.link. To use a local
+or test server, edit ApiUrl in hospital-client.json beside HospitalUsers.exe or
+set HOSPITAL_API_URL on the computer; that explicit configuration overrides the
+default. Do not enter database or SMTP credentials in this file.
 Tailscale deployments require separately authorized access to the private network.
 
 An invalid configuration displays a message and stops startup; it does not

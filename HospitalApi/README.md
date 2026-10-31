@@ -18,8 +18,12 @@ in Internet mode. Alternatively, run in PowerShell:
 
 ```powershell
 Set-Location -LiteralPath 'D:\Doc\[Network Programming]\BaiTap2.2'
-.\Start-InternetApp.ps1 -ApiUrl 'https://lodging-celebration-rough-for.trycloudflare.com'
+.\Start-InternetApp.ps1
 ```
+
+The WinForms client uses the stable public API endpoint
+`https://api.uitenglishclub.link` by default. Pass `-ApiUrl`, set
+`HOSPITAL_API_URL`, or provide `api-url.local.txt` to use a local/test endpoint.
 
 Use your existing employee ID/email and password. Registration creates a pending
 account. A pending employee can sign in and view their own profile. An existing
@@ -27,10 +31,10 @@ admin can open **Quản trị yêu cầu**, select a pending account, select its
 role, and approve or reject it. Profiles display approval changes on the next login.
 The application does not implement patient records or CSI streams.
 
-WinForms chooses API mode when `HOSPITAL_API_URL` is set; otherwise it retains
-the original database mode for the assignment. `Start-App.ps1 -UseLegacyDatabase`
-explicitly selects that older mode; its original LAN address may need updating
-because the home PC's LAN address changed. Use API mode for Internet access.
+WinForms uses the stable API endpoint by default. `Start-App.ps1 -UseLegacyDatabase`
+explicitly selects the original database mode for the assignment; its original
+LAN address may need updating because the home PC's LAN address changed. Use API
+mode for Internet access.
 
 The public root page is an API status page, not a browser version of WinForms.
 WinForms must still run on Windows. Anyone using the public HTTPS API does not
@@ -102,21 +106,14 @@ be running. User-service definitions are supplied in `deployment/` for this
 specific `khim` home directory. The build is self-contained Linux x64, so a
 separate .NET installation is not required on Ubuntu.
 
-## Temporary address
+## Stable public address
 
-Current public address:
-https://lodging-celebration-rough-for.trycloudflare.com
+The supported public API endpoint is:
+https://api.uitenglishclub.link
 
-Quick Tunnel addresses change when cloudflared restarts and have no uptime
-guarantee. This is a public demonstration deployment. A stable deployment needs
-a domain and a named Cloudflare Tunnel. Find the new URL after a tunnel restart:
-
-```bash
-journalctl --user -u hospital-bootstrap-tunnel.service --no-pager -n 100 | grep trycloudflare.com
-```
-
-Update `api-url.local.txt` on Windows or pass the new URL to
-`Start-InternetApp.ps1 -ApiUrl`. That local URL file is ignored by Git.
+For local/test deployments, update `api-url.local.txt` on Windows or pass a
+different HTTPS URL to `Start-InternetApp.ps1 -ApiUrl`. That local URL file is
+ignored by Git.
 
 ## Verification on 2026-10-12
 

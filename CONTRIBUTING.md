@@ -47,7 +47,7 @@ CI runs with read-only repository permissions and no production credentials. Nev
 ## Publish a test executable
 
 ```powershell
-.\Publish-Client.ps1 -ApiUrl https://your-team-api.example -Version 0.1.0
+.\Publish-Client.ps1 -ApiUrl https://api.uitenglishclub.link -Version 0.1.0
 ```
 
 Requires a .NET 10 SDK on the build computer. Produces a self-contained Windows x64 folder, ZIP, SHA-256 sidecar and release-info.json under ignored artifacts/. Test the extracted ZIP on a separate Windows machine. Keep the entire folder together. The included configuration contains only the API address. A release from a dirty checkout is labeled UncommittedChanges=true; use it for internal testing only.

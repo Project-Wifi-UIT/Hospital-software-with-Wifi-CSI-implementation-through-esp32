@@ -37,18 +37,42 @@ Nhóm: Nguyễn Đăng Khiêm (25520840),
 
 Ứng dụng hiện sử dụng **SQL Server**, chạy trên Ubuntu. Tệp PostgreSQL trong `reports/` là tài liệu tham khảo chuyển đổi, không phải database đang chạy của ứng dụng.
 
-#### Chạy ứng dụng
+#### Chạy ứng dụng WinForms
 
-Cài .NET 10 SDK và workload .NET desktop development trên Windows. Chạy các lệnh dưới đây tại thư mục gốc repository (trên laptop: `D:/Project/Hospital App`).
+Cài .NET 10 SDK và workload **.NET desktop development** trên Windows. Từ thư
+mục gốc repository, build và chạy Internet mode bằng các lệnh sau:
 
 ```powershell
-dotnet build HospitalUsers/HospitalUsers.csproj -c Release
-./Start-InternetApp.ps1 -ApiUrl 'https://your-api-host'
+Set-Location -LiteralPath 'D:\path\to\Hospital-software-with-Wifi-CSI-implementation-through-esp32'
+dotnet build .\HospitalUsers\HospitalUsers.csproj -c Release
+.\Start-InternetApp.ps1
 ```
 
-Thay URL bằng địa chỉ HTTPS đang hoạt động của API. API cần database, cấu hình SMTP và các migration tương ứng trên Ubuntu. Xem [hướng dẫn server](HospitalApi/README.md). Mật khẩu database và SMTP thuộc cấu hình riêng trên server. Các địa chỉ tunnel cũ trong tài liệu lịch sử không bảo đảm còn hoạt động.
+`Start-InternetApp.ps1` dùng endpoint ổn định
+`https://api.uitenglishclub.link` nếu không có cấu hình khác. Thứ tự ưu tiên
+là `-ApiUrl`, biến môi trường `HOSPITAL_API_URL`, tệp cục bộ
+`api-url.local.txt`, rồi mới đến endpoint ổn định. Ví dụ chạy với máy chủ
+local/test:
 
-Chế độ SQL trực tiếp dùng cho bài tập: chạy `./Start-App.ps1` theo cấu hình SSH/database của máy. Script này ưu tiên API nếu có `api-url.local.txt`; xem script trước khi chọn chế độ. Không commit cấu hình riêng hay mật khẩu.
+```powershell
+.\Start-InternetApp.ps1 -ApiUrl 'https://localhost:5001'
+$env:HOSPITAL_API_URL = 'https://localhost:5001'
+.\Start-InternetApp.ps1
+```
+
+Không commit `api-url.local.txt`, credentials, SMTP settings, database
+connection strings, hoặc dữ liệu bệnh nhân. Bản phát hành Windows đọc
+`hospital-client.json` cạnh `HospitalUsers.exe`; giá trị `ApiUrl` trong tệp
+này là cấu hình local/test cho bản phát hành và không chứa secrets.
+
+`Start-App.ps1` dành cho chế độ SQL trực tiếp của bài tập. Nếu có
+`HOSPITAL_API_URL` hoặc `api-url.local.txt`, script này tự chuyển sang
+Internet mode; dùng `.\Start-App.ps1 -UseLegacyDatabase` để chọn rõ chế độ
+SQL cũ. Chế độ SQL cần SSH, SQL Server và cấu hình riêng trên máy Ubuntu.
+
+API cần database, cấu hình SMTP và các migration tương ứng trên Ubuntu. Xem
+[hướng dẫn server](HospitalApi/README.md). Các địa chỉ tunnel cũ trong tài liệu
+lịch sử không bảo đảm còn hoạt động.
 
 Trong Visual Studio, mở `HospitalUsers/HospitalUsers.csproj`; chọn form và **View Designer** để sửa giao diện nghiệp vụ.
 
