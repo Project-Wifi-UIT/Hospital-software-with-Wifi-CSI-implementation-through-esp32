@@ -1,6 +1,10 @@
 # Bài tập 2.2 — Quản lý người dùng bệnh viện
 
-NT106.R14 — ThS Lê Minh Khánh Hội. Nhóm: Nguyễn Đăng Khiêm (25520840), Bùi Mạnh Khôi (25520887), Nguyễn Lương Anh Khoa (25520871), Lê Đăng Khoa (25520858).
+NT106.R14 — ThS Lê Minh Khánh Hội. 
+Nhóm: Nguyễn Đăng Khiêm (25520840), 
+      Bùi Mạnh Khôi (25520887), 
+      Nguyễn Lương Anh Khoa (25520871), 
+      Lê Đăng Khoa (25520858).
 
 ## Cấu trúc repository
 
