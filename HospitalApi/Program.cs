@@ -85,28 +85,30 @@ public static class ApiHost
               <meta name="description" content="Public status page for the Hospital API prototype.">
               <title>Hospital API · Status</title>
               <style>
-                :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #081c2e; color: #17324d; }
+                :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #071b2c; color: #17324d; }
                 * { box-sizing: border-box; }
-                body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.25rem; background: radial-gradient(circle at 15% 10%, #2f8fba 0, transparent 34%), linear-gradient(135deg, #081c2e, #12455d 58%, #1b7b78); }
-                main { width: min(100%, 42rem); overflow: hidden; border: 1px solid #ffffff3d; border-radius: 1.5rem; background: #f7fbfd; box-shadow: 0 1.75rem 4rem #020d182e; }
-                .hero { padding: clamp(2rem, 7vw, 4rem); background: linear-gradient(145deg, #ffffff, #eaf5f7); }
-                .brand { display: flex; align-items: center; gap: .8rem; color: #356275; font-size: .82rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-                .mark { display: grid; width: 2.5rem; height: 2.5rem; place-items: center; border-radius: .8rem; background: #0c7480; color: #fff; box-shadow: 0 .5rem 1rem #0c748033; }
+                body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.25rem; background: radial-gradient(circle at 12% 8%, #3c94b6 0, transparent 30%), radial-gradient(circle at 90% 92%, #227d78 0, transparent 30%), linear-gradient(135deg, #071b2c, #103f58 58%, #176b71); }
+                main { width: min(100%, 44rem); overflow: hidden; border: 1px solid #ffffff42; border-radius: 1.6rem; background: #f8fbfc; box-shadow: 0 2rem 5rem #020d1838; }
+                .hero { position: relative; padding: clamp(2rem, 7vw, 4.25rem); background: linear-gradient(145deg, #ffffff 0%, #eff8f8 100%); }
+                .hero::after { position: absolute; right: -5rem; bottom: -7rem; width: 15rem; height: 15rem; border: 1px solid #0c748018; border-radius: 50%; box-shadow: 0 0 0 1.5rem #0c74800b, 0 0 0 3rem #0c748006; content: ""; pointer-events: none; }
+                .brand { display: flex; align-items: center; gap: .8rem; color: #356275; font-size: .8rem; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+                .mark { display: grid; width: 2.7rem; height: 2.7rem; place-items: center; border-radius: .85rem; background: linear-gradient(145deg, #0d8290, #096473); color: #fff; box-shadow: 0 .65rem 1.2rem #0c748033; }
                 .mark svg { width: 1.35rem; height: 1.35rem; }
-                .status { display: inline-flex; align-items: center; gap: .5rem; margin-top: 2.5rem; color: #146c43; font-size: .8rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+                .status { display: inline-flex; align-items: center; gap: .55rem; margin-top: 2.75rem; padding: .45rem .7rem; border: 1px solid #2fb36f38; border-radius: 999px; background: #eaf8f0; color: #146c43; font-size: .76rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
                 .status::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: #2fb36f; box-shadow: 0 0 0 .25rem #2fb36f22; }
-                h1 { max-width: 20ch; margin: .8rem 0 1rem; color: #102e43; font-size: clamp(2.2rem, 8vw, 4.1rem); line-height: .98; letter-spacing: -.05em; }
-                .intro { max-width: 36rem; margin: 0; color: #526b7d; font-size: 1.05rem; line-height: 1.65; }
-                .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 2rem; }
-                button { display: inline-flex; align-items: center; gap: .55rem; padding: .85rem 1.1rem; border: 0; border-radius: .7rem; background: #1769aa; color: #fff; font: inherit; font-weight: 750; cursor: pointer; box-shadow: 0 .5rem 1rem #1769aa2e; }
-                button:hover { background: #0e4f83; }
+                h1 { position: relative; z-index: 1; max-width: 18ch; margin: 1rem 0 1.1rem; color: #102e43; font-size: clamp(2.35rem, 8vw, 4.2rem); line-height: .96; letter-spacing: -.055em; }
+                .intro { position: relative; z-index: 1; max-width: 35rem; margin: 0; color: #526b7d; font-size: 1.04rem; line-height: 1.7; }
+                .actions { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 2.25rem; }
+                button { display: inline-flex; align-items: center; gap: .55rem; padding: .9rem 1.15rem; border: 0; border-radius: .75rem; background: linear-gradient(135deg, #1769aa, #145786); color: #fff; font: inherit; font-weight: 750; cursor: pointer; box-shadow: 0 .65rem 1.15rem #1769aa38; }
+                button:hover { background: linear-gradient(135deg, #1d78bd, #0e4f83); }
                 button:focus-visible, a:focus-visible { outline: .2rem solid #f6b73c; outline-offset: .2rem; }
                 button svg, a svg { width: 1rem; height: 1rem; }
-                .toast { min-height: 1.4rem; margin: 0; color: #146c43; font-size: .9rem; font-weight: 700; }
-                .technical-link { color: #526b7d; font-size: .85rem; font-weight: 650; text-underline-offset: .2rem; }
+                .toast { min-height: 1.4rem; margin: 1.15rem 0 .65rem; color: #146c43; font-size: .9rem; font-weight: 750; }
+                .technical-link { position: relative; z-index: 1; color: #526b7d; font-size: .85rem; font-weight: 650; text-underline-offset: .2rem; }
                 .technical-link:hover { color: #1769aa; }
                 .note { margin: 0; color: #5d7482; font-size: .9rem; }
-                footer { padding: 1.25rem clamp(2rem, 7vw, 4rem); border-top: 1px solid #dbe8ed; color: #607986; font-size: .82rem; line-height: 1.55; }
+                footer { display: flex; align-items: flex-start; gap: .7rem; padding: 1.25rem clamp(2rem, 7vw, 4.25rem); border-top: 1px solid #dbe8ed; color: #607986; font-size: .82rem; line-height: 1.55; }
+                footer::before { flex: 0 0 auto; width: .45rem; height: .45rem; margin-top: .35rem; border-radius: 50%; background: #f0ad3d; content: ""; }
                 @media (prefers-reduced-motion: no-preference) { a { transition: background .2s ease, transform .2s ease; } a:hover { transform: translateY(-2px); } }
               </style>
             </head>
