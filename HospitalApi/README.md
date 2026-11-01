@@ -32,7 +32,9 @@ the original database mode for the assignment. `Start-App.ps1 -UseLegacyDatabase
 explicitly selects that older mode; its original LAN address may need updating
 because the home PC's LAN address changed. Use API mode for Internet access.
 
-The public root page is an API status page, not a browser version of WinForms.
+The public root page is a browser-friendly API status page, not a browser version
+of WinForms. It intentionally shows only service availability, a liveness link,
+and a prototype disclaimer.
 WinForms must still run on Windows. Anyone using the public HTTPS API does not
 need Tailscale; Tailscale remains useful for private server administration.
 

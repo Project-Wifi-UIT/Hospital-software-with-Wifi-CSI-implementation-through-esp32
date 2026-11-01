@@ -82,25 +82,56 @@ public static class ApiHost
             <head>
               <meta charset="utf-8">
               <meta name="viewport" content="width=device-width, initial-scale=1">
-              <title>Hospital API status</title>
+              <meta name="description" content="Public status page for the Hospital API prototype.">
+              <title>Hospital API · Status</title>
               <style>
-                :root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-                body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #eef4f8; color: #17324d; }
-                main { width: min(100% - 2rem, 38rem); box-sizing: border-box; padding: 2.5rem; border: 1px solid #d5e2eb; border-radius: 1.25rem; background: #fff; box-shadow: 0 1rem 2.5rem #17324d18; }
-                .status { display: inline-flex; align-items: center; gap: .5rem; color: #146c43; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+                :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #081c2e; color: #17324d; }
+                * { box-sizing: border-box; }
+                body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.25rem; background: radial-gradient(circle at 15% 10%, #2f8fba 0, transparent 34%), linear-gradient(135deg, #081c2e, #12455d 58%, #1b7b78); }
+                main { width: min(100%, 42rem); overflow: hidden; border: 1px solid #ffffff3d; border-radius: 1.5rem; background: #f7fbfd; box-shadow: 0 1.75rem 4rem #020d182e; }
+                .hero { padding: clamp(2rem, 7vw, 4rem); background: linear-gradient(145deg, #ffffff, #eaf5f7); }
+                .brand { display: flex; align-items: center; gap: .8rem; color: #356275; font-size: .82rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+                .mark { display: grid; width: 2.5rem; height: 2.5rem; place-items: center; border-radius: .8rem; background: #0c7480; color: #fff; box-shadow: 0 .5rem 1rem #0c748033; }
+                .mark svg { width: 1.35rem; height: 1.35rem; }
+                .status { display: inline-flex; align-items: center; gap: .5rem; margin-top: 2.5rem; color: #146c43; font-size: .8rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
                 .status::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: #2fb36f; box-shadow: 0 0 0 .25rem #2fb36f22; }
-                h1 { margin: 1rem 0 .75rem; font-size: clamp(2rem, 7vw, 3rem); line-height: 1.05; }
-                p { margin: 0; color: #526b7d; line-height: 1.6; }
-                a { display: inline-block; margin-top: 1.5rem; padding: .7rem 1rem; border-radius: .6rem; background: #1769aa; color: #fff; font-weight: 650; text-decoration: none; }
-                a:hover, a:focus-visible { background: #0e4f83; }
+                h1 { max-width: 20ch; margin: .8rem 0 1rem; color: #102e43; font-size: clamp(2.2rem, 8vw, 4.1rem); line-height: .98; letter-spacing: -.05em; }
+                .intro { max-width: 36rem; margin: 0; color: #526b7d; font-size: 1.05rem; line-height: 1.65; }
+                .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 2rem; }
+                a { display: inline-flex; align-items: center; gap: .55rem; padding: .85rem 1.1rem; border-radius: .7rem; background: #1769aa; color: #fff; font-weight: 750; text-decoration: none; box-shadow: 0 .5rem 1rem #1769aa2e; }
+                a:hover { background: #0e4f83; }
+                a:focus-visible { outline: .2rem solid #f6b73c; outline-offset: .2rem; }
+                a svg { width: 1rem; height: 1rem; }
+                .note { margin: 0; color: #5d7482; font-size: .9rem; }
+                footer { padding: 1.25rem clamp(2rem, 7vw, 4rem); border-top: 1px solid #dbe8ed; color: #607986; font-size: .82rem; line-height: 1.55; }
+                @media (prefers-reduced-motion: no-preference) { a { transition: background .2s ease, transform .2s ease; } a:hover { transform: translateY(-2px); } }
               </style>
             </head>
             <body>
               <main>
-                <div class="status">Online</div>
-                <h1>Hospital API is ready.</h1>
-                <p>This service is available for the Windows hospital application. Use the health check below to verify basic connectivity.</p>
-                <a href="/health">View health check</a>
+                <section class="hero">
+                  <div class="brand">
+                    <span class="mark" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 3v18M3 12h18" />
+                      </svg>
+                    </span>
+                    Hospital API
+                  </div>
+                  <div class="status">Online and responding</div>
+                  <h1>A calm, clear sign that the service is here.</h1>
+                  <p class="intro">The API is available for the Windows hospital application. Check the liveness endpoint whenever you need a simple connectivity signal.</p>
+                  <div class="actions">
+                    <a href="/health">
+                      Check health
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" />
+                      </svg>
+                    </a>
+                    <p class="note">No sign-in is needed for this check.</p>
+                  </div>
+                </section>
+                <footer>This is a prototype service status page. It does not display patient information or operational diagnostics.</footer>
               </main>
             </body>
             </html>
