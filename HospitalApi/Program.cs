@@ -76,7 +76,35 @@ public static class ApiHost
         });
         app.UseRateLimiter();
 
-        app.MapGet("/", () => Results.Content("<!doctype html><html><meta charset=utf-8><title>Hospital API</title><h1>Hospital API is online</h1><p>Use the Windows hospital application to sign in.</p></html>", "text/html"));
+        app.MapGet("/", () => Results.Content("""
+            <!doctype html>
+            <html lang="en">
+            <head>
+              <meta charset="utf-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Hospital API status</title>
+              <style>
+                :root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+                body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #eef4f8; color: #17324d; }
+                main { width: min(100% - 2rem, 38rem); box-sizing: border-box; padding: 2.5rem; border: 1px solid #d5e2eb; border-radius: 1.25rem; background: #fff; box-shadow: 0 1rem 2.5rem #17324d18; }
+                .status { display: inline-flex; align-items: center; gap: .5rem; color: #146c43; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+                .status::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: #2fb36f; box-shadow: 0 0 0 .25rem #2fb36f22; }
+                h1 { margin: 1rem 0 .75rem; font-size: clamp(2rem, 7vw, 3rem); line-height: 1.05; }
+                p { margin: 0; color: #526b7d; line-height: 1.6; }
+                a { display: inline-block; margin-top: 1.5rem; padding: .7rem 1rem; border-radius: .6rem; background: #1769aa; color: #fff; font-weight: 650; text-decoration: none; }
+                a:hover, a:focus-visible { background: #0e4f83; }
+              </style>
+            </head>
+            <body>
+              <main>
+                <div class="status">Online</div>
+                <h1>Hospital API is ready.</h1>
+                <p>This service is available for the Windows hospital application. Use the health check below to verify basic connectivity.</p>
+                <a href="/health">View health check</a>
+              </main>
+            </body>
+            </html>
+            """, "text/html"));
         app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "hospital-api" }));
         static IResult Reply((ApiResult Result, int Status) r) => Results.Json(r.Result, statusCode: r.Status);
         app.MapPost("/api/auth/register", async (Registration input, OtpAuthService otp) => Reply(await otp.BeginRegistration(input))).RequireRateLimiting("auth");

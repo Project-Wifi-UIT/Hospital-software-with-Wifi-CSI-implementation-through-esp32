@@ -35,6 +35,11 @@ async Task<HttpStatusCode> Get(string path,string? token=null)
     if(token is not null) req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
     using var response=await http.SendAsync(req); return response.StatusCode;
 }
+async Task<string> GetBody(string path)
+{
+    using var response=await http.GetAsync(path);
+    return await response.Content.ReadAsStringAsync();
+}
 async Task<ApiResult> Send(ApiResult start,string email)
 {
     var r=await Post("/api/auth/otp/send",new OtpDeliveryRequest(start.DeliveryTicket,email));
@@ -50,6 +55,8 @@ async Task<ApiResult> Login(string id,string password,string email)
     return (await Post("/api/auth/otp/verify",new OtpRequest(challenge.ChallengeId,code,"login"))).Result;
 }
 Check(await Get("/health")==HttpStatusCode.OK,"Health endpoint works");
+var statusPage=await GetBody("/");
+Check(statusPage.Contains("Hospital API is ready.") && statusPage.Contains("href=\"/health\""),"Root status page is friendly and links to health");
 Check(await Get("/api/me")==HttpStatusCode.Unauthorized,"Profile requires authentication");
 var r=new Registration("BV-T123","Nguyễn Minh","tester@hospitalX.vn","Cấp cứu","Nurse","0912345678","Secure!987654","Secure!987654",true);
 var begin=(await Post("/api/auth/register",r)).Result;

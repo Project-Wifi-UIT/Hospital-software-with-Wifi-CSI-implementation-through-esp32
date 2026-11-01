@@ -40,6 +40,7 @@ need Tailscale; Tailscale remains useful for private server administration.
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
+| GET | `/` | Public | Browser-friendly service status page with a link to `/health` |
 | GET | `/health` | Public | Process liveness (does not test database readiness) |
 | POST | `/api/auth/register` | Public, rate limited | Validate and create a pending employee |
 | POST | `/api/auth/login` | Public, rate limited | Authenticate and issue an 8-hour bearer session |
