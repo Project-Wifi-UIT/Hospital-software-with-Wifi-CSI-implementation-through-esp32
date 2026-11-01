@@ -39,6 +39,15 @@ only service availability and a prototype disclaimer.
 WinForms must still run on Windows. Anyone using the public HTTPS API does not
 need Tailscale; Tailscale remains useful for private server administration.
 
+## Public status check
+
+Open the [friendly API status page](https://api.uitenglishclub.link/) to see the
+service name, online state, and an in-page `API is online` notification. For a
+technical connectivity check, use the separate
+[minimal health endpoint](https://api.uitenglishclub.link/health). `/health`
+reports process liveness only; it does not test database readiness and is not a
+clinical-system or patient-care status indicator.
+
 ## Endpoints
 
 | Method | Path | Access | Purpose |
