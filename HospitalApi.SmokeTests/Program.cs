@@ -56,7 +56,9 @@ async Task<ApiResult> Login(string id,string password,string email)
 }
 Check(await Get("/health")==HttpStatusCode.OK,"Health endpoint works");
 var statusPage=await GetBody("/");
-Check(statusPage.Contains("Online and responding") && statusPage.Contains("href=\"/health\"") && statusPage.Contains("prototype service status page"),"Root status page is friendly, safe, and links to health");
+Check(statusPage.Contains("Online and responding") && statusPage.Contains("Show online status") &&
+    statusPage.Contains("API is online and responding.") && statusPage.Contains("Technical health check") &&
+    statusPage.Contains("prototype service status page"),"Root status page has an online notification and discreet health link");
 Check(await Get("/api/me")==HttpStatusCode.Unauthorized,"Profile requires authentication");
 var r=new Registration("BV-T123","Nguyễn Minh","tester@hospitalX.vn","Cấp cứu","Nurse","0912345678","Secure!987654","Secure!987654",true);
 var begin=(await Post("/api/auth/register",r)).Result;

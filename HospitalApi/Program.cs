@@ -98,10 +98,13 @@ public static class ApiHost
                 h1 { max-width: 20ch; margin: .8rem 0 1rem; color: #102e43; font-size: clamp(2.2rem, 8vw, 4.1rem); line-height: .98; letter-spacing: -.05em; }
                 .intro { max-width: 36rem; margin: 0; color: #526b7d; font-size: 1.05rem; line-height: 1.65; }
                 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 2rem; }
-                a { display: inline-flex; align-items: center; gap: .55rem; padding: .85rem 1.1rem; border-radius: .7rem; background: #1769aa; color: #fff; font-weight: 750; text-decoration: none; box-shadow: 0 .5rem 1rem #1769aa2e; }
-                a:hover { background: #0e4f83; }
-                a:focus-visible { outline: .2rem solid #f6b73c; outline-offset: .2rem; }
-                a svg { width: 1rem; height: 1rem; }
+                button { display: inline-flex; align-items: center; gap: .55rem; padding: .85rem 1.1rem; border: 0; border-radius: .7rem; background: #1769aa; color: #fff; font: inherit; font-weight: 750; cursor: pointer; box-shadow: 0 .5rem 1rem #1769aa2e; }
+                button:hover { background: #0e4f83; }
+                button:focus-visible, a:focus-visible { outline: .2rem solid #f6b73c; outline-offset: .2rem; }
+                button svg, a svg { width: 1rem; height: 1rem; }
+                .toast { min-height: 1.4rem; margin: 0; color: #146c43; font-size: .9rem; font-weight: 700; }
+                .technical-link { color: #526b7d; font-size: .85rem; font-weight: 650; text-underline-offset: .2rem; }
+                .technical-link:hover { color: #1769aa; }
                 .note { margin: 0; color: #5d7482; font-size: .9rem; }
                 footer { padding: 1.25rem clamp(2rem, 7vw, 4rem); border-top: 1px solid #dbe8ed; color: #607986; font-size: .82rem; line-height: 1.55; }
                 @media (prefers-reduced-motion: no-preference) { a { transition: background .2s ease, transform .2s ease; } a:hover { transform: translateY(-2px); } }
@@ -122,17 +125,24 @@ public static class ApiHost
                   <h1>A calm, clear sign that the service is here.</h1>
                   <p class="intro">The API is available for the Windows hospital application. Check the liveness endpoint whenever you need a simple connectivity signal.</p>
                   <div class="actions">
-                    <a href="/health">
-                      Check health
+                    <button id="status-button" type="button" aria-controls="status-message">
+                      Show online status
                       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" />
+                        <path d="M8 3v10M3 8h10" />
                       </svg>
-                    </a>
-                    <p class="note">No sign-in is needed for this check.</p>
+                    </button>
+                    <p class="note">No sign-in is needed.</p>
                   </div>
+                  <p id="status-message" class="toast" role="status" aria-live="polite"></p>
+                  <a class="technical-link" href="/health">Technical health check</a>
                 </section>
                 <footer>This is a prototype service status page. It does not display patient information or operational diagnostics.</footer>
               </main>
+              <script>
+                document.getElementById("status-button").addEventListener("click", function () {
+                  document.getElementById("status-message").textContent = "API is online and responding.";
+                });
+              </script>
             </body>
             </html>
             """, "text/html"));
