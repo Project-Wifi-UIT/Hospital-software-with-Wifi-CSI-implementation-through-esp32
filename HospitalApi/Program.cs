@@ -76,8 +76,8 @@ public static class ApiHost
         });
         app.UseRateLimiter();
 
-        app.MapGet("/", () => Results.Content("<!doctype html><html><meta charset=utf-8><title>Hospital API</title><h1>Hospital API is online</h1><p>Use the Windows hospital application to sign in.</p></html>", "text/html"));
-        app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "hospital-api" }));
+        app.MapGet("/", () => Results.Content(StatusPageHtml, "text/html; charset=utf-8"));
+        app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
         static IResult Reply((ApiResult Result, int Status) r) => Results.Json(r.Result, statusCode: r.Status);
         app.MapPost("/api/auth/register", async (Registration input, OtpAuthService otp) => Reply(await otp.BeginRegistration(input))).RequireRateLimiting("auth");
         app.MapPost("/api/auth/login", async (LoginRequest input, OtpAuthService otp) => Reply(await otp.BeginLogin(input))).RequireRateLimiting("auth");
@@ -119,6 +119,58 @@ public static class ApiHost
     }
 
     private const string HospitalApiMessage = "Máy chủ không thể hoàn tất thao tác. Vui lòng thử lại.";
+    private const string StatusPageHtml = """
+        <!doctype html>
+        <html lang="en">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <meta name="color-scheme" content="light">
+          <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'">
+          <title>Hospital API status</title>
+          <style>
+            :root { color-scheme: light; font-family: system-ui, sans-serif; color: #17324d; background: #edf5f8; }
+            * { box-sizing: border-box; }
+            body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; }
+            main { width: min(100%, 42rem); padding: clamp(1.75rem, 5vw, 3.5rem); background: #fff; border: 1px solid #d5e3e8; border-radius: 1.5rem; box-shadow: 0 1rem 3rem #17324d18; }
+            .eyebrow { margin: 0 0 .75rem; color: #26726b; font-size: .8rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+            h1 { margin: 0; color: #102a43; font-size: clamp(2rem, 7vw, 3.25rem); line-height: 1.05; }
+            .summary { margin: 1rem 0 2rem; max-width: 34rem; color: #52697a; font-size: 1.08rem; line-height: 1.6; }
+            .status { display: flex; align-items: center; gap: .75rem; margin: 0; padding: 1rem 1.1rem; border-radius: .9rem; background: #e8f7ef; color: #14633f; font-weight: 700; }
+            .status::before { content: ""; width: .75rem; height: .75rem; flex: 0 0 auto; border-radius: 50%; background: #20a464; }
+            .status[data-state="checking"] { background: #eef4f7; color: #52697a; }
+            .status[data-state="checking"]::before { background: #8aa0ad; }
+            .status[data-state="unavailable"] { background: #fff1ed; color: #9a3e2d; }
+            .status[data-state="unavailable"]::before { background: #d65b43; }
+            footer { margin-top: 2rem; color: #6a7f8e; font-size: .9rem; line-height: 1.5; }
+          </style>
+        </head>
+        <body>
+          <main>
+            <p class="eyebrow">Public service status</p>
+            <h1>Hospital API</h1>
+            <p class="summary">A simple status view for the hospital application. This page reports whether the public API is reachable; it does not display application or database details.</p>
+            <p id="status" class="status" data-state="checking" role="status" aria-live="polite">Checking availability…</p>
+            <footer>For application access, use the hospital desktop application.</footer>
+          </main>
+          <script>
+            fetch("/health", { headers: { "Accept": "application/json" } })
+              .then(response => { if (!response.ok) throw new Error("unavailable"); return response.json(); })
+              .then(data => {
+                const status = document.getElementById("status");
+                const available = data.status === "ok";
+                status.dataset.state = available ? "available" : "unavailable";
+                status.textContent = available ? "API is available" : "API is not available";
+              })
+              .catch(() => {
+                const status = document.getElementById("status");
+                status.dataset.state = "unavailable";
+                status.textContent = "API availability could not be confirmed";
+              });
+          </script>
+        </body>
+        </html>
+        """;
     private static string SafeMessage(string message) => message == AuthService.ConnectionError || message.Contains("Start-App.ps1")
         ? HospitalApiMessage : message;
     private static bool IsServerFailure(string message) => message == AuthService.ConnectionError || message.Contains("Start-App.ps1")

@@ -29,11 +29,11 @@ async Task<(HttpStatusCode Status, ApiResult Result)> Post(string path, object b
     using var response=await http.SendAsync(req);
     return (response.StatusCode,(await response.Content.ReadFromJsonAsync<ApiResult>())!);
 }
-async Task<HttpStatusCode> Get(string path,string? token=null)
+async Task<(HttpStatusCode Status, string Body)> Get(string path,string? token=null)
 {
     using var req=new HttpRequestMessage(HttpMethod.Get,path);
     if(token is not null) req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
-    using var response=await http.SendAsync(req); return response.StatusCode;
+    using var response=await http.SendAsync(req); return (response.StatusCode, await response.Content.ReadAsStringAsync());
 }
 async Task<ApiResult> Send(ApiResult start,string email)
 {
@@ -49,8 +49,11 @@ async Task<ApiResult> Login(string id,string password,string email)
     string code=await inbox.Wait("login",email,previous);
     return (await Post("/api/auth/otp/verify",new OtpRequest(challenge.ChallengeId,code,"login"))).Result;
 }
-Check(await Get("/health")==HttpStatusCode.OK,"Health endpoint works");
-Check(await Get("/api/me")==HttpStatusCode.Unauthorized,"Profile requires authentication");
+var health=await Get("/health");
+Check(health.Status==HttpStatusCode.OK && health.Body.Contains("\"status\":\"ok\"") && !health.Body.Contains("service"),"Health endpoint stays minimal");
+var statusPage=await Get("/");
+Check(statusPage.Status==HttpStatusCode.OK && statusPage.Body.Contains("Public service status") && statusPage.Body.Contains("/health"),"Public status page explains API availability");
+Check((await Get("/api/me")).Status==HttpStatusCode.Unauthorized,"Profile requires authentication");
 var r=new Registration("BV-T123","Nguyễn Minh","tester@hospitalX.vn","Cấp cứu","Nurse","0912345678","Secure!987654","Secure!987654",true);
 var begin=(await Post("/api/auth/register",r)).Result;
 Check(begin.DeliveryTicket is not null && begin.AccessToken is null && repository.Users.Count==1,"Registration waits for email OTP before creating an account");
@@ -80,17 +83,17 @@ string token=login.AccessToken!;
 Check(login.Success && token.Length==64 && repository.Users[1].LastLogin is not null,"Password plus OTP creates a session and updates login time");
 string publicProfile=System.Text.Json.JsonSerializer.Serialize(login);
 Check(!publicProfile.Contains("PasswordHash")&&!publicProfile.Contains("Salt"),"Public login response excludes password hash and salt");
-Check(await Get("/api/me",token)==HttpStatusCode.OK,"OTP-authenticated employee can read own profile");
-Check(await Get("/api/admin/pending",token)==HttpStatusCode.Forbidden,"OTP-authenticated staff cannot read admin queue");
+Check((await Get("/api/me",token)).Status==HttpStatusCode.OK,"OTP-authenticated employee can read own profile");
+Check((await Get("/api/admin/pending",token)).Status==HttpStatusCode.Forbidden,"OTP-authenticated staff cannot read admin queue");
 Check((await Post("/api/admin/users/1/decision",new {decision="APPROVED",approvedRole="Nurse",isAdmin=true},token)).Status==HttpStatusCode.Forbidden,"Client cannot forge admin identity");
 var adminLogin=await Login("BV-A999",MemoryRepository.AdminPassword,"admin@hospitalX.vn");
 string adminToken=adminLogin.AccessToken!;
-Check(await Get("/api/admin/pending",adminToken)==HttpStatusCode.OK,"Admin requires OTP and can read pending queue");
+Check((await Get("/api/admin/pending",adminToken)).Status==HttpStatusCode.OK,"Admin requires OTP and can read pending queue");
 Check((await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Admin"),adminToken)).Status==HttpStatusCode.BadRequest,"Admin role cannot be granted by approval");
 Check(!(await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Doctor"),adminToken)).Result.Success,"An unrequested role cannot be granted");
 Check((await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Nurse"),adminToken)).Result.Success && repository.Audits==1,"Admin manually approves the requested role with audit");
 repository.Users[99]=repository.Users[99] with {IsAdmin=false};
-Check(await Get("/api/admin/pending",adminToken)==HttpStatusCode.Forbidden,"Removing admin flag revokes existing admin authority");
+Check((await Get("/api/admin/pending",adminToken)).Status==HttpStatusCode.Forbidden,"Removing admin flag revokes existing admin authority");
 var recovery=(await Post("/api/auth/forgot-password",new RecoveryRequest(r.StaffId))).Result;
 var missing=(await Post("/api/auth/forgot-password",new RecoveryRequest("BV-Z999"))).Result;
 Check(recovery.Success==missing.Success && recovery.Message==missing.Message && recovery.DeliveryTicket?.Length==missing.DeliveryTicket?.Length,"Recovery request does not reveal account existence");
@@ -102,11 +105,11 @@ var recoveryChallenge=await Send(recovery,r.Email);
 string recoveryCode=await inbox.Wait("recovery",r.Email);
 var verified=(await Post("/api/auth/otp/verify",new OtpRequest(recoveryChallenge.ChallengeId,recoveryCode,"recovery"))).Result;
 Check(verified.RecoveryToken is not null && verified.AccessToken is null,"Recovery OTP grants only password reset, not login");
-Check(await Get("/api/me",verified.RecoveryToken)==HttpStatusCode.Unauthorized,"Reset token cannot be used as a session");
+Check((await Get("/api/me",verified.RecoveryToken)).Status==HttpStatusCode.Unauthorized,"Reset token cannot be used as a session");
 Check((await Post("/api/auth/reset-password",new PasswordResetRequest(verified.RecoveryToken,"weak","weak"))).Status==HttpStatusCode.BadRequest,"Weak reset password is rejected without consuming the reset grant");
 string newPassword="Renewed!987654";
 Check((await Post("/api/auth/reset-password",new PasswordResetRequest(verified.RecoveryToken,newPassword,newPassword))).Result.Success,"Verified recovery changes the password");
-Check(await Get("/api/me",token)==HttpStatusCode.Unauthorized,"Password reset revokes previous sessions");
+Check((await Get("/api/me",token)).Status==HttpStatusCode.Unauthorized,"Password reset revokes previous sessions");
 Check((await Post("/api/auth/reset-password",new PasswordResetRequest(verified.RecoveryToken,newPassword,newPassword))).Status==HttpStatusCode.BadRequest,"Reset grant cannot be replayed");
 Check((await Post("/api/auth/login",new LoginRequest(r.StaffId,r.Password))).Status==HttpStatusCode.Unauthorized,"Old password no longer authenticates");
 clock.Now=clock.Now.AddSeconds(61);
@@ -123,7 +126,7 @@ Check((await client.LoadPendingAsync(repository.Users[1] with {IsAdmin=true})).E
 await client.LogoutAsync();
 Check((await client.LoadPendingAsync(repository.Users[99])).Users is null,"Client logout clears and revokes its session");
 repository.ThrowReads=true;
-Check(await Get("/api/me",adminToken)==HttpStatusCode.ServiceUnavailable,"Database outage is a safe 503");
+Check((await Get("/api/me",adminToken)).Status==HttpStatusCode.ServiceUnavailable,"Database outage is a safe 503");
 repository.ThrowReads=false;
 inbox.Configured=false;
 Check((await Post("/api/auth/login",new LoginRequest(r.StaffId,newPassword))).Status==HttpStatusCode.ServiceUnavailable,"Missing SMTP fails closed instead of bypassing OTP");
