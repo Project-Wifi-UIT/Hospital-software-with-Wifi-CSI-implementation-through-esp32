@@ -6,6 +6,8 @@ namespace HospitalUsers;
 
 internal static class Program
 {
+    private const string StableApiUrl = "https://api.uitenglishclub.link";
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -51,6 +53,9 @@ internal static class Program
                 return;
             }
         }
+        var databaseConnection = Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION");
+        if (string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(databaseConnection))
+            apiUrl = StableApiUrl;
         if (!string.IsNullOrWhiteSpace(apiUrl))
         {
             try
@@ -64,7 +69,7 @@ internal static class Program
             }
             return;
         }
-        var repository = new UserRepository(() => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? "");
+        var repository = new UserRepository(() => databaseConnection ?? "");
         Application.Run(new LoginForm(new AuthService(repository)));
     }
 }
