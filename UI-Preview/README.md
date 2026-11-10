@@ -1,12 +1,12 @@
 # HospitalManagement — Windows Forms UI preview
 
-Project chính: `HospitalManagement.csproj` tại thư mục gốc repository.
+Project xem trước nằm tại `UI-Preview/HospitalManagement.csproj`. Để chạy ứng dụng nghiệp vụ dùng Cloudflare và OTP thật, xem [README chính](../README.md).
 
 ## Mở và chạy
 
 - Mở file `HospitalManagement.csproj` bằng Visual Studio có hỗ trợ .NET 10 và workload .NET desktop development, sau đó nhấn F5.
-- Hoặc mở `bin\Debug\net10.0-windows\HospitalManagement.exe`.
-- Trong terminal tại thư mục gốc repository, dùng `dotnet run --project HospitalManagement.csproj`.
+- Hoặc mở `UI-Preview\bin\Debug\net10.0-windows\HospitalManagement.exe` sau khi build.
+- Trong terminal tại thư mục gốc repository, dùng `dotnet run --project UI-Preview/HospitalManagement.csproj`.
 
 ## Xem luồng giao diện
 
@@ -28,12 +28,11 @@ UI dựng bằng C# trong `MainForm.cs`; controls vẽ bo góc và biểu tượ
 
 ## Kết xuất kiểm tra dành cho phát triển
 
-`dotnet run -- --capture-ui <thư-mục-ảnh>` kết xuất cả 5 màn hình ở bốn kích thước và ghi kết quả kiểm tra điều hướng, giữ dữ liệu, OTP, mật khẩu, bố cục. Chế độ này dùng form ẩn khỏi màn hình và tự thoát khi xong.
+`dotnet run --project UI-Preview/HospitalManagement.csproj -c Release -- --capture-ui test-output/ui-preview` kết xuất cả 5 màn hình ở bốn kích thước và ghi kết quả kiểm tra điều hướng, giữ dữ liệu, OTP, mật khẩu, bố cục. Chế độ này dùng form ẩn khỏi màn hình và tự thoát khi xong.
 
 ## Mã nguồn và học tập
 
-- Nhánh giao diện gốc: `feature/UI`; các thay đổi được phát triển trên nhánh mới.
-- Nhánh nghiệp vụ/API/SQL: [feature/hospital-internet-api](https://github.com/25520840-code/Networking-Lab/tree/feature/hospital-internet-api).
+- Hướng dẫn chạy ứng dụng nghiệp vụ/API/SQL trên `main` nằm trong [tài liệu triển khai](../HospitalApi/README.md).
 - Quy trình mỗi commit được push nằm trên một nhánh mới: [CONTRIBUTING.md](../CONTRIBUTING.md).
 - Phạm vi bài tập và đồ án: [docs/PROJECT-REVIEW.md](../docs/PROJECT-REVIEW.md).
 - Báo cáo bài tập 2.2: [Word](../reports/BaoCao_NT106_R14_Nhom1.docx).

@@ -1,23 +1,25 @@
 # Project review — 23 October 2026
 
+For current setup and deployment commands, see the [project README](../README.md) and [API deployment guide](../HospitalApi/README.md). This review records the October 2026 integration.
+
 ## Source of requirements
 
 Reviewed the local assignment 2.2 requirements, the team design, course project requirements and repository-management material. The local learning guide describes implemented features separately from proposed cryptography/CSI work.
 
 | Deliverable | Requirement | Implementation reference |
 | --- | --- | --- |
-| Assignment 2.2 | Three WinForms screens, direct SQL Server access through a repository, registration/login, salted password hashing, eight tests | feature/hospital-internet-api; stored evidence from 13 October |
-| UI redesign | Five preview states and adaptive layout | feature/UI and its follow-up branches |
+| Assignment 2.2 | Three WinForms screens, direct SQL Server access through a repository, registration/login, salted password hashing, eight tests | `HospitalUsers/` and [October test evidence](../reports/evidence/2026-10-13/README.md) |
+| UI redesign | Five preview states and adaptive layout | `UI-Preview/` |
 | Course project | At least two GUI clients, server database, team-developed network stack, documented ports/messages and multiple connections | Future protocol/integration work; HTTPS API alone is not evidence of a custom network stack |
 | Extended hospital design | Identity, role approval, auditing; proposed CSI and cryptography extensions | Read the learning guide's implemented/proposed labels |
 
 ## Repository findings and changes
 
-- Remote default branch is main. The UI and business/API implementations remain on distinct branches. The current work creates a new branch rather than merging incompatible layouts automatically.
+- Main contains the business application and API alongside a separate UI preview project.
 - Exclude nested bin/obj files from project items so stale build output from other branches cannot cause duplicate assembly attributes.
 - Exclude local API address, generated artifacts, capture output and report scratch files from accidental commits. Existing files remain on disk.
 - Align narrow registration layout with its existing 760-unit test and verify that widening restores two columns without losing input.
-- README uses repository-relative instructions and points to the business branch and final report.
+- The README uses repository-relative instructions and links to the deployment guide and final report.
 - CONTRIBUTING records the requested new-branch-per-pushed-commit rule.
 
 ## Learning materials
@@ -32,6 +34,6 @@ Release build: 0 warnings, 0 errors. Capture: 20 screenshots; 12 interaction che
 
 ## Main integration
 
-The integration/main-20261023 branch combines the existing business/API implementation with the reviewed UI under UI-Preview/. Main retains both histories. Preview and business code remain separate projects; no production configuration is copied. Commands for preview validation now use --project UI-Preview/HospitalManagement.csproj from the repository root.
+On `main`, preview validation uses `--project UI-Preview/HospitalManagement.csproj` from the repository root. The application and API use separate project files.
 
 Integration validation: Windows client and relocated preview Release builds passed. All 51 isolated API/OTP checks and 12 preview checks passed. NuGet reported NU1902/NU1903 advisories for the existing System.Security.Cryptography.Pkcs 10.0.0 dependency (GHSA-2fmv-rv2c-59x7 and GHSA-846f-f764-76mx); dependency remediation is not part of this branch integration. Production SQL and SMTP were not exercised.

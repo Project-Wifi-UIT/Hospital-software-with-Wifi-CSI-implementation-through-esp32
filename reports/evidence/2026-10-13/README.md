@@ -1,7 +1,6 @@
 # Bằng chứng kiểm thử ngày 13/10/2026
 
-Nhánh nộp do nhóm xác nhận: `feature/hospital-internet-api`.
-Mã nguồn: [c99f2b5](https://github.com/25520840-code/Networking-Lab/commit/c99f2b51434db26f1a47fc616720731ae2daf6a6).
+Các kết quả bên dưới ghi nhận lần kiểm thử ngày 13/10/2026. Xem [README](../../../README.md) để chạy phiên bản hiện tại trên `main`.
 
 | Bộ kiểm thử | Kết quả | Phạm vi |
 | --- | --- | --- |

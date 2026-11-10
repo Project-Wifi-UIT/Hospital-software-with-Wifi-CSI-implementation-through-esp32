@@ -26,9 +26,9 @@ Tài liệu này giúp nhóm hiểu hệ thống đang có, giải thích đư�
 
 ### Quy ước quan trọng
 
-**ĐÃ CÓ:** quan sát trong mã nguồn đã kiểm thử tại commit `c99f2b5`. **ĐỀ XUẤT:** thiết kế để nhóm tự phát triển. **BÀI TẬP:** ví dụ học, chưa tích hợp vào phần mềm.
+**ĐÃ CÓ:** chức năng được mô tả trong mã nguồn và bộ kiểm thử của dự án. **ĐỀ XUẤT:** thiết kế để nhóm tự phát triển. **BÀI TẬP:** ví dụ học, chưa tích hợp vào phần mềm.
 
-Kho mã nguồn: [Networking-Lab, nhánh feature/hospital-internet-api](https://github.com/25520840-code/Networking-Lab/tree/feature/hospital-internet-api). Báo cáo kiểm thử đã nộp ở commit `d65428b`. Hướng dẫn này không thay đổi mã nguồn ứng dụng.
+Để chạy phiên bản `main` của repository tổ chức, xem [README](../README.md) và [hướng dẫn triển khai API](../HospitalApi/README.md).
 
 <!-- page -->
 
@@ -80,7 +80,7 @@ Bài tập 2.2:
 WinForms -> AuthService -> UserRepository -> SQL Server
 
 Chế độ Internet:
-WinForms -> HospitalApiClient -> HTTPS -> HospitalApi
+WinForms -> HospitalApiClient -> HTTPS qua Cloudflare Tunnel -> HospitalApi
                                        -> UserRepository -> SQL Server
                                        -> SMTP -> email OTP
 ```
@@ -165,7 +165,7 @@ Không đọc toàn bộ repository từ trên xuống. Chọn một hành độ
 
 ## 5. Giải thích một đoạn code hiện có
 
-Trích phần đầu `LoginForm.SubmitAsync` ở commit `c99f2b5`. Đây là code đang có; phần xử lý thành công/thất bại phía sau được lược bỏ để dễ đọc.
+Ví dụ dưới đây rút gọn phần đầu của `LoginForm.SubmitAsync` trên `main` để tập trung vào luồng OTP.
 
 ```csharp
 if (busy) return;
@@ -325,13 +325,15 @@ Từ thư mục repository trong PowerShell:
 
 ```powershell
 git status
-git switch feature/hospital-internet-api
+git switch main
 git pull --ff-only
 dotnet build HospitalUsers/HospitalUsers.csproj -c Release
 dotnet run --project HospitalApi.SmokeTests -c Release
+curl.exe --fail --show-error https://api.uitenglishclub.link/health
+.\Start-InternetApp.ps1 -ApiUrl 'https://api.uitenglishclub.link'
 ```
 
-Nếu có thay đổi riêng, lưu chúng trước khi đổi nhánh. Lệnh build tạo chương trình; smoke test kiểm tra API bằng môi trường giả. Build đạt không có nghĩa đã kết nối Ubuntu hoặc gửi OTP thật. Chưa có cấu hình riêng thì dùng self-test trước.
+Nếu có thay đổi riêng, lưu chúng trước khi đổi nhánh. Lệnh build tạo chương trình; smoke test kiểm tra API bằng môi trường giả. Build đạt không có nghĩa đã kết nối Ubuntu hoặc gửi OTP thật. Lệnh cuối chạy ứng dụng qua tên miền của nhóm. Dùng tài khoản thử được cấp và hộp thư mà nhóm có quyền sử dụng để kiểm tra OTP.
 
 ### Bước 2 — Chạy một vòng và ghi lại đường đi
 
@@ -626,8 +628,8 @@ Chạy ca dừng DB trên fixture riêng như bộ test đã có. Không dừng 
 
 1. Chạy và kiểm tra từng thành phần trên môi trường phát triển.
 2. Chạy DB và API trên Ubuntu; dùng config riêng ngoài Git.
-3. Thử từ laptop qua đường mạng riêng đã cấu hình của nhóm.
-4. Sau khi kiểm auth/quyền/lỗi mới thử đường Internet phù hợp.
+3. Kiểm tra `http://127.0.0.1:18081/health` trên Ubuntu và cấu hình SQL/SMTP.
+4. Xác nhận Cloudflare Tunnel trỏ `api.uitenglishclub.link` về API, rồi kiểm tra HTTPS và luồng OTP từ Windows. Xem [quy trình triển khai chi tiết](../HospitalApi/README.md#deploy-or-update-the-api-on-ubuntu).
 5. Cấu hình khởi động lại dịch vụ, log đã lọc và sao lưu; thử phục hồi bản sao.
 
 `127.0.0.1` luôn chỉ chính máy đang chạy chương trình. Trên laptop, nó không tự chỉ tới Ubuntu. SSH tunnel tạo đường chuyển tiếp có chủ đích. Tailscale là đường mạng riêng giữa thiết bị được cho phép; địa chỉ đó không tương đương một website công khai.
@@ -639,7 +641,7 @@ HTTPS tunnel của API cũng không tự vận chuyển giao thức TCP tùy ý 
 Ví dụ từ repository sạch, sau khi cập nhật nhánh nền đã thống nhất:
 
 ```powershell
-git switch feature/hospital-internet-api
+git switch main
 git pull --ff-only
 git switch -c feature/patient-record-list
 # sua code, build, chay test, kiem tra diff
@@ -650,7 +652,7 @@ git commit -m "Add own-patient record listing"
 git push -u origin feature/patient-record-list
 ```
 
-`<cac-file-da-kiem-tra>` là chỗ điền tên file, không phải lệnh copy nguyên văn. Mở pull request vào nhánh tích hợp nhóm đã thống nhất; một bạn khác review. Nhánh nộp bài hiện được nhóm chọn là `feature/hospital-internet-api`; không tự đổi sang main.
+`<cac-file-da-kiem-tra>` là chỗ điền tên file, không phải lệnh copy nguyên văn. Mở pull request vào `main` và nhờ một thành viên khác review.
 
 Một PR nên nói: vấn đề gì, hành vi mới, test nào đã chạy, migration/config nào cần. Không commit password, token, SMTP app password, file env hoặc dữ liệu bệnh nhân thật. EXE không thay mã nguồn; bản phát hành nên ghi commit để biết đang chạy phiên bản nào.
 
@@ -693,8 +695,8 @@ Nếu chưa giải thích được một đoạn code được công cụ sinh r
 
 ### Nguồn trong dự án
 
-- [Mã nguồn nền đã kiểm thử c99f2b5](https://github.com/25520840-code/Networking-Lab/commit/c99f2b51434db26f1a47fc616720731ae2daf6a6): Forms, Services, Data, PasswordHasher, HospitalApi và các bộ test.
-- [Báo cáo và bằng chứng d65428b](https://github.com/25520840-code/Networking-Lab/commit/d65428bb3e5dd1f37a3c8e2c2e1b282cd217adf6): kết quả kiểm thử ngày 13/10/2026.
+- [Mã nguồn trên main](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/tree/main) gồm các project Windows Forms, API và bộ kiểm thử.
+- [Bằng chứng kiểm thử ngày 13/10/2026](evidence/2026-10-13/README.md).
 - `reports/Combined-Course-Requirements.md`: đối chiếu hai môn. Một số trạng thái kiểm thử trong bản đối chiếu được viết trước lượt test cuối; dùng evidence ngày 13/10 để xác định kết quả thực tế.
 - `Đồ án môn học.md`, slide 2–3: GUI C#, tối thiểu hai client, DB, giao thức/đa kết nối do nhóm phát triển, Git và báo cáo.
 - `BaiTap2.2_QuanLyNguoiDung.md`: phạm vi SQL Server và quản lý người dùng của bài tập.
