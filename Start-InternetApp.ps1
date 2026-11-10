@@ -5,6 +5,7 @@ if (-not $ApiUrl) {
     $urlFile = Join-Path $PSScriptRoot 'api-url.local.txt'
     if (Test-Path -LiteralPath $urlFile) { $ApiUrl = (Get-Content -LiteralPath $urlFile -Raw).Trim() }
 }
+if (-not $ApiUrl) { $ApiUrl = 'https://api.uitenglishclub.link' }
 $uri = $null
 if (-not [Uri]::TryCreate($ApiUrl, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne 'https' -or
     $uri.UserInfo -or $uri.Query -or $uri.Fragment) {

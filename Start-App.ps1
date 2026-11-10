@@ -1,6 +1,6 @@
 param([switch]$UseLegacyDatabase)
 $ErrorActionPreference = 'Stop'
-if (-not $UseLegacyDatabase -and ($env:HOSPITAL_API_URL -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'api-url.local.txt')))) {
+if (-not $UseLegacyDatabase) {
     & (Join-Path $PSScriptRoot 'Start-InternetApp.ps1')
     return
 }
