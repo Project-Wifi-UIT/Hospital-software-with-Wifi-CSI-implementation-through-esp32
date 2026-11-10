@@ -184,7 +184,7 @@ FHIR là chuẩn biểu diễn/trao đổi tài nguyên y tế, không phải t�
 | Session | Hiện là opaque token trong RAM, TTL 8 giờ; không phải JWT. Restart kết thúc sessions/OTP. Chưa có remember_me/refresh hoặc persistence nhiều server. |
 | Legacy mode | Giữ cho bài 2.2; bản client đồ án cần tách package/cấu hình để không fallback DB hoặc bỏ OTP qua đường legacy. |
 | Dữ liệu giả lập | Gắn nhãn simulator rõ ràng. Không trình bày sự kiện giả lập là kết quả phân loại CSI thật. Các giả thuyết suy ra tư thế/té ngã cần dataset và đánh giá thực nghiệm. |
-| Git và báo cáo | Branch hiện tại `feature/hospital-internet-api`; OTP/reset có thay đổi chưa commit. Repo cá nhân chưa xác nhận là repo organization môn học. Kiểm tra branch main và quy định nộp; không tự merge/push trong phiên đánh giá. |
+| Git và báo cáo | Dùng `main` của repository tổ chức để xem phiên bản hiện tại. Xem [README](../README.md) để chạy ứng dụng và đối chiếu quy định nộp bài. |
 
 ## 9. Đặc tả socket khởi đầu — đề xuất, chưa triển khai
 

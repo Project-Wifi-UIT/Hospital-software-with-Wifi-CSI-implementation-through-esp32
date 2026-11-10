@@ -1,22 +1,10 @@
 # Hospital software with future WiFi CSI integration
 
-This organization repository combines the hospital software from
-`25520840-code/Networking-Lab` with the policy, collaboration, and future
-ESP32 WiFi Channel State Information (CSI) integration work for
-`Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32`.
-The CSI integration is a future workstream; the current hospital application
-does not require an ESP32 device to build or run.
+Use the organization repository’s [main branch](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/tree/main) to build and run the Windows Forms client, ASP.NET Core API, and standalone UI preview. The current application runs independently of the planned ESP32 WiFi Channel State Information (CSI) integration.
 
-The repository preserves the source project's application code, database
-scripts, reports, documentation, and source Git history. Do not commit
-passwords, SMTP credentials, tunnel URLs, or other machine-specific
-configuration.
+Keep database passwords, SMTP credentials, tunnel tokens and local configuration outside Git.
 
-## Source project information
-
-The sections below preserve the original Networking-Lab README information.
-
-### Bài tập 2.2 — Quản lý người dùng bệnh viện
+## Bài tập 2.2 — Quản lý người dùng bệnh viện
 
 NT106.R14 — ThS Lê Minh Khánh Hội. 
 Nhóm: Nguyễn Đăng Khiêm (25520840), 
@@ -39,16 +27,18 @@ Nhóm: Nguyễn Đăng Khiêm (25520840),
 
 #### Chạy ứng dụng
 
-Cài .NET 10 SDK và workload .NET desktop development trên Windows. Chạy các lệnh dưới đây tại thư mục gốc repository (trên laptop: `D:/Project/Hospital App`).
+Cài .NET 10 SDK trên Windows. Nếu dùng Visual Studio, cài thêm workload **.NET desktop development**. Mở PowerShell tại thư mục gốc của nhánh `main` và chạy:
 
 ```powershell
-dotnet build HospitalUsers/HospitalUsers.csproj -c Release
-./Start-InternetApp.ps1 -ApiUrl 'https://your-api-host'
+curl.exe --fail --show-error https://api.uitenglishclub.link/health
+.\Start-InternetApp.ps1 -ApiUrl 'https://api.uitenglishclub.link'
 ```
 
-Thay URL bằng địa chỉ HTTPS đang hoạt động của API. API cần database, cấu hình SMTP và các migration tương ứng trên Ubuntu. Xem [hướng dẫn server](HospitalApi/README.md). Mật khẩu database và SMTP thuộc cấu hình riêng trên server. Các địa chỉ tunnel cũ trong tài liệu lịch sử không bảo đảm còn hoạt động.
+Kết quả health cần có `"status":"ok"`. Script tự build và mở ứng dụng Windows Forms. Nếu không chỉ định URL, launcher dùng cấu hình môi trường hoặc tệp `api-url.local.txt` nếu có, rồi mới dùng tên miền Cloudflare của nhóm. Lệnh trên chỉ định rõ tên miền để ghi đè cấu hình cục bộ. Đăng nhập bằng tài khoản thử được cấp, chọn gửi OTP và nhập mã từ email. Trang chủ trên trình duyệt hiển thị trạng thái API. Các thao tác đăng ký, đăng nhập và duyệt tài khoản thực hiện trong ứng dụng Windows.
 
-Chế độ SQL trực tiếp dùng cho bài tập: chạy `./Start-App.ps1` theo cấu hình SSH/database của máy. Script này ưu tiên API nếu có `api-url.local.txt`; xem script trước khi chọn chế độ. Không commit cấu hình riêng hay mật khẩu.
+- **Bản ZIP Windows x64** — Giải nén toàn bộ và chạy `HospitalUsers.exe`. Xem [hướng dẫn cho người dùng bản ZIP](docs/CLIENT-QUICKSTART.txt).
+- **Triển khai hoặc cập nhật server Ubuntu** — Xem [hướng dẫn SQL Server, SMTP, API và Cloudflare Tunnel](HospitalApi/README.md#deploy-or-update-the-api-on-ubuntu).
+- **Chế độ SQL trực tiếp của bài tập** — `.\Start-App.ps1 -UseLegacyDatabase` dành cho môi trường có SSH và database riêng đã cấu hình. Chạy `.\Start-App.ps1` không có cờ này sẽ mở chế độ Internet qua API.
 
 Trong Visual Studio, mở `HospitalUsers/HospitalUsers.csproj`; chọn form và **View Designer** để sửa giao diện nghiệp vụ.
 
@@ -78,7 +68,7 @@ Các kiểm thử trên không thay thế kiểm thử database Ubuntu hoặc g�
 - [Rà soát dự án](docs/PROJECT-REVIEW.md).
 - [Quy tắc mỗi commit push trên một nhánh mới](CONTRIBUTING.md).
 
-`main` tập hợp ứng dụng/API và UI preview, giữ lịch sử của cả hai nhánh. Việc đặt chúng cùng repository không tự tích hợp thiết kế preview vào các form nghiệp vụ.
+Trên `main`, `HospitalUsers/` là ứng dụng nghiệp vụ và `UI-Preview/` là project xem trước độc lập.
 
 ## Organization collaboration and policy
 
