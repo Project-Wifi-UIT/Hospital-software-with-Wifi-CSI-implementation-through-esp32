@@ -1,6 +1,7 @@
 """Keep the existing SQL password on Ubuntu; never transfer it to Windows."""
 import os
 import sys
+import ipaddress
 from pathlib import Path
 
 server_dir = Path.home() / "hospital-api"
@@ -22,16 +23,29 @@ os.environ["HOSPITAL_DB_CONNECTION"] = (
     + ";Encrypt=True;TrustServerCertificate=True;Connect Timeout=5;ConnectRetryCount=0;"
 )
 os.environ["ASPNETCORE_URLS"] = "http://127.0.0.1:18081"
-smtp_file = Path.home() / ".config/hospital-api/smtp.env"
-if smtp_file.exists():
-    if smtp_file.stat().st_mode & 0o077:
-        raise SystemExit("smtp.env must be private: chmod 600 ~/.config/hospital-api/smtp.env")
-    allowed = {"SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_FROM", "SMTP_PASSWORD", "HOSPITAL_EMAIL_DOMAINS"}
-    for line in smtp_file.read_text().splitlines():
-        if "=" in line:
+admin_config = Path.home() / ".config/hospital-api/admin.env"
+if admin_config.exists():
+    if admin_config.stat().st_mode & 0o077:
+        raise SystemExit("admin.env must be accessible only by its owner (chmod 600).")
+    admin_values = {}
+    for line in admin_config.read_text().splitlines():
+        if line and not line.startswith("#") and "=" in line:
             key, value = line.split("=", 1)
-            if key in allowed:
-                os.environ[key] = value
+            admin_values[key] = value.strip()
+    value = admin_values.get("HOSPITAL_ADMIN_TAILSCALE_IP", "")
+    try:
+        address = ipaddress.IPv4Address(value)
+    except ipaddress.AddressValueError:
+        raise SystemExit("admin.env requires the server's Tailscale IPv4 address.")
+    if address not in ipaddress.IPv4Network("100.64.0.0/10"):
+        raise SystemExit("Admin listener address must be a Tailscale IPv4 address.")
+    os.environ["HOSPITAL_ADMIN_TAILSCALE_IP"] = str(address)
+    # This direct listener is carried by Tailscale's encrypted transport.
+    # Restrict it to administrator devices using tailnet grants/ACLs.
+    os.environ["ASPNETCORE_URLS"] += f";http://{address}:18082"
+else:
+    os.environ.pop("HOSPITAL_ADMIN_TAILSCALE_IP", None)
+os.environ.setdefault("HOSPITAL_MFA_KEY_FILE", str(Path.home() / ".config/hospital-api/authenticator.key"))
 os.environ["ASPNETCORE_ENVIRONMENT"] = "Production"
 os.environ["Logging__LogLevel__Default"] = "Warning"
 os.environ["DOTNET_EnableDiagnostics"] = "0"

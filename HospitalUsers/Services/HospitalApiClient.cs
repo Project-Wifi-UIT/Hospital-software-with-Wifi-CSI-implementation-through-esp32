@@ -5,20 +5,25 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
-public sealed class HospitalApiClient : IOtpAuthService, IAdminService, IDisposable
+public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IDisposable
 {
     public const string Unavailable = "Không thể kết nối máy chủ bệnh viện. Hãy kiểm tra Internet và thử lại.";
     private readonly HttpClient http;
     private string? token;
 
-    public HospitalApiClient(string baseUrl)
+    public HospitalApiClient(string baseUrl, bool privateAdmin = false)
     {
         var uri = new Uri(baseUrl, UriKind.Absolute);
-        if (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback))
+        bool tailnet = IPAddress.TryParse(uri.Host, out var ip) && ip.GetAddressBytes() is var bytes
+            && bytes.Length == 4 && bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127;
+        if (privateAdmin && (!tailnet || uri.Port != 18082 || uri.AbsolutePath != "/"))
+            throw new ArgumentException("Admin access requires the server Tailscale IPv4 address on port 18082.");
+        if (uri.Scheme != "https" && !(uri.Scheme == "http" && (uri.IsLoopback || privateAdmin && tailnet)))
             throw new ArgumentException("API requires HTTPS (HTTP allowed only on loopback for tests).");
         if (uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0)
             throw new ArgumentException("Use an API base URL without credentials, query, or fragment.");
-        http = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(15) };
+        http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = !privateAdmin })
+            { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(15) };
     }
 
     public async Task<OperationResult> RegisterAsync(Registration input)
@@ -52,13 +57,15 @@ public sealed class HospitalApiClient : IOtpAuthService, IAdminService, IDisposa
                 if (result.User is null || string.IsNullOrWhiteSpace(result.AccessToken)) return new(false, Unavailable);
                 token = result.AccessToken;
             }
-            return new(result.Success && result.ChallengeId is null && result.DeliveryTicket is null, result.Message, result.Errors, result.User?.ToUser(), result.ChallengeId, result.OtpPurpose, result.ExpiresAt, result.RecoveryToken, result.DeliveryTicket);
+            return new(result.Success && result.ChallengeId is null && result.DeliveryTicket is null, result.Message, result.Errors, result.User?.ToUser(), result.ChallengeId, result.OtpPurpose, result.ExpiresAt, result.RecoveryToken, result.DeliveryTicket,
+                result.AuthenticatorSecret,result.AuthenticatorUri,result.RecoveryCodes);
         }
         catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
     }
 
     public Task<OperationResult> SendOtpAsync(string ticket, string email) => AuthRequestAsync("api/auth/otp/send", new OtpDeliveryRequest(ticket, email), false);
-    public Task<OperationResult> VerifyOtpAsync(string id, string code, string purpose) => AuthRequestAsync("api/auth/otp/verify", new OtpRequest(id, code, purpose), purpose == "login");
+    public Task<OperationResult> VerifyOtpAsync(string id, string code, string purpose) => AuthRequestAsync("api/auth/otp/verify", new OtpRequest(id, code, purpose), purpose is "login" or "totp-login");
+    public Task<OperationResult> BeginAuthenticatorSetupAsync(string id,string enrollmentToken) => AuthRequestAsync("api/auth/authenticator/setup",new AuthenticatorSetupRequest(id,enrollmentToken),false);
     public Task<OperationResult> ResendOtpAsync(string id) => AuthRequestAsync("api/auth/otp/resend", new ResendRequest(id), false);
     public Task<OperationResult> BeginRecoveryAsync(string identifier) => AuthRequestAsync("api/auth/forgot-password", new RecoveryRequest(identifier), false);
     public Task<OperationResult> ResetPasswordAsync(string ticket, string password, string confirmation) => AuthRequestAsync("api/auth/reset-password", new PasswordResetRequest(ticket, password, confirmation), false);

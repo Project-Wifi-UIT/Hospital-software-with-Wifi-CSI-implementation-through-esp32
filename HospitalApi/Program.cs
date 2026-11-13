@@ -12,13 +12,14 @@ public static class Program
 {
     public static async Task Main(string[] args)
     {
-        if (args.Contains("--check-otp-config"))
+        if (args.Contains("--check-otp-config") || args.Contains("--check-auth-config"))
         {
             await using var app = ApiHost.Build([]);
-            bool smtp = app.Services.GetRequiredService<IOtpEmailSender>().IsConfigured;
+            _ = app.Services.GetRequiredService<MfaSecretProtector>();
             bool migration = await ((UserRepository)app.Services.GetRequiredService<IUserRepository>()).CanResetPasswordAsync();
-            Console.WriteLine($"SMTP configured: {smtp}; password-reset procedure accessible: {migration}");
-            Environment.ExitCode = smtp && migration ? 0 : 1;
+            bool authenticator = await ((SqlAuthenticatorRepository)app.Services.GetRequiredService<IAuthenticatorRepository>()).IsConfigured();
+            Console.WriteLine($"Authenticator key configured: True; authenticator schema accessible: {authenticator}; password-reset procedure accessible: {migration}");
+            Environment.ExitCode = authenticator && migration ? 0 : 1;
             return;
         }
         await ApiHost.Build(args).RunAsync();
@@ -27,7 +28,8 @@ public static class Program
 
 public static class ApiHost
 {
-    public static WebApplication Build(string[] args, IUserRepository? testRepository = null, TimeProvider? clock = null, IOtpEmailSender? testEmailSender = null)
+    public static WebApplication Build(string[] args, IUserRepository? testRepository = null, TimeProvider? clock = null,
+        IAuthenticatorRepository? testCredentials = null, MfaSecretProtector? testProtector = null)
     {
         var builder = WebApplication.CreateBuilder(args);
         builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 16384);
@@ -40,11 +42,10 @@ public static class ApiHost
             () => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
         builder.Services.AddSingleton(new SessionStore(clock ?? TimeProvider.System));
         builder.Services.AddSingleton(clock ?? TimeProvider.System);
-        builder.Services.AddSingleton(new OtpStore(clock ?? TimeProvider.System));
-        builder.Services.AddSingleton<IOtpEmailSender>(testEmailSender ?? new SmtpOtpEmailSender(builder.Configuration));
-        builder.Services.AddSingleton<OtpMailQueue>();
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<OtpMailQueue>());
-        builder.Services.AddScoped<OtpAuthService>();
+        builder.Services.AddSingleton<IAuthenticatorRepository>(testCredentials ?? new SqlAuthenticatorRepository(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
+        builder.Services.AddSingleton(new AuthenticatorChallenges(clock ?? TimeProvider.System));
+        builder.Services.AddSingleton(sp => testProtector ?? MfaSecretProtector.FromConfiguration(builder.Configuration));
+        builder.Services.AddScoped<AuthenticatorService>();
         builder.Services.AddScoped<AuthService>();
         builder.Services.AddScoped<AdminService>();
         builder.Services.AddRateLimiter(o =>
@@ -58,6 +59,21 @@ public static class ApiHost
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
         });
         var app = builder.Build();
+        // Use socket addresses, not proxy-supplied client addresses. Cloudflare
+        // reaches the loopback listener and must never enter the admin surface.
+        app.Use(async (ctx, next) =>
+        {
+            if ((ctx.Request.Path.StartsWithSegments("/api/admin", StringComparison.OrdinalIgnoreCase)
+                 || ctx.Request.Path.StartsWithSegments("/admin", StringComparison.OrdinalIgnoreCase))
+                && !AdminNetworkBoundary.Allows(ctx.Connection.LocalIpAddress,
+                    ctx.Connection.RemoteIpAddress, builder.Configuration["HOSPITAL_ADMIN_TAILSCALE_IP"]))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+                ctx.Response.Headers.CacheControl = "no-store";
+                return;
+            }
+            await next();
+        });
         app.UseForwardedHeaders();
         app.Use(async (ctx, next) =>
         {
@@ -79,13 +95,14 @@ public static class ApiHost
         app.MapGet("/", () => Results.Content(StatusPageHtml, "text/html; charset=utf-8"));
         app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
         static IResult Reply((ApiResult Result, int Status) r) => Results.Json(r.Result, statusCode: r.Status);
-        app.MapPost("/api/auth/register", async (Registration input, OtpAuthService otp) => Reply(await otp.BeginRegistration(input))).RequireRateLimiting("auth");
-        app.MapPost("/api/auth/login", async (LoginRequest input, OtpAuthService otp) => Reply(await otp.BeginLogin(input))).RequireRateLimiting("auth");
-        app.MapPost("/api/auth/forgot-password", async (RecoveryRequest input, OtpAuthService otp) => Reply(await otp.BeginRecovery(input))).RequireRateLimiting("auth");
-        app.MapPost("/api/auth/otp/send", (OtpDeliveryRequest input, OtpAuthService otp) => Reply(otp.Send(input))).RequireRateLimiting("auth");
-        app.MapPost("/api/auth/otp/verify", async (OtpRequest input, OtpAuthService otp) => Reply(await otp.Verify(input))).RequireRateLimiting("auth");
-        app.MapPost("/api/auth/otp/resend", (ResendRequest input, OtpAuthService otp) => Reply(otp.Resend(input))).RequireRateLimiting("auth");
-        app.MapPost("/api/auth/reset-password", async (PasswordResetRequest input, OtpAuthService otp) => Reply(await otp.Reset(input))).RequireRateLimiting("auth");
+        app.MapPost("/api/auth/register", async (Registration input, AuthenticatorService auth) => Reply(await auth.Register(input))).RequireRateLimiting("auth");
+        app.MapPost("/api/auth/login", async (LoginRequest input, AuthenticatorService auth) => Reply(await auth.Login(input))).RequireRateLimiting("auth");
+        app.MapPost("/api/auth/forgot-password", async (RecoveryRequest input, AuthenticatorService auth) => Reply(await auth.Recovery(input))).RequireRateLimiting("auth");
+        app.MapPost("/api/auth/authenticator/setup", async (AuthenticatorSetupRequest input, AuthenticatorService auth) => Reply(await auth.Setup(input))).RequireRateLimiting("auth");
+        app.MapPost("/api/auth/otp/send", () => Results.Json(new ApiResult(false,"Email OTP đã được thay bằng ứng dụng xác thực. Hãy cập nhật ứng dụng."),statusCode:410)).RequireRateLimiting("auth");
+        app.MapPost("/api/auth/otp/verify", async (OtpRequest input, AuthenticatorService auth) => Reply(await auth.Verify(input))).RequireRateLimiting("auth");
+        app.MapPost("/api/auth/otp/resend", () => Results.Json(new ApiResult(false,"Mở ứng dụng xác thực để lấy mã mới."),statusCode:410)).RequireRateLimiting("auth");
+        app.MapPost("/api/auth/reset-password", async (PasswordResetRequest input, AuthenticatorService auth) => Reply(await auth.Reset(input))).RequireRateLimiting("auth");
         app.MapPost("/api/auth/logout", (HttpContext ctx, SessionStore store) =>
         { store.Revoke(Token(ctx)); return Results.Ok(new ApiResult(true, "Đã đăng xuất.")); });
 
@@ -96,7 +113,8 @@ public static class ApiHost
             var session = ctx.RequestServices.GetRequiredService<SessionStore>().Find(Token(ctx));
             if (session is null) return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
             var user = await ctx.RequestServices.GetRequiredService<IUserRepository>().FindAsync(session.StaffId);
-            if (user is null || session.CredentialVersion != OtpStore.CredentialVersion(user)) return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
+            var authenticator = user is null ? null : await ctx.RequestServices.GetRequiredService<IAuthenticatorRepository>().Get(user.UserId);
+            if (user is null || authenticator is null || session.CredentialVersion != AuthenticatorService.SessionVersion(user,authenticator)) return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
             ctx.Items["AuthenticatedUser"] = user;
             return await next(context);
         });

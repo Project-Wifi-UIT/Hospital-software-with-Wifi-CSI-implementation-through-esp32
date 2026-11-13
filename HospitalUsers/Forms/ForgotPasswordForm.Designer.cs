@@ -42,7 +42,7 @@ partial class ForgotPasswordForm
         lblSubtitle.Size = new Size(710, 70);
         lblSubtitle.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
         lblSubtitle.ForeColor = Color.FromArgb(21, 49, 89);
-        lblSubtitle.Text = "01 Xác thực email bằng OTP  →  02 Đặt mật khẩu mới\nSau khi đổi mật khẩu, bạn cần đăng nhập lại.";
+        lblSubtitle.Text = "01 Nhập mã khôi phục đã lưu  →  02 Đặt mật khẩu mới\nMỗi mã chỉ dùng một lần. Không cần truy cập email.";
         lblSubtitle.AutoSize = false;
         lblSubtitle.TabStop = false;
         Content.Controls.Add(lblSubtitle);
@@ -72,7 +72,7 @@ partial class ForgotPasswordForm
         btnNhanMa.Size = new Size(214, 44);
         btnNhanMa.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
         btnNhanMa.ForeColor = Color.FromArgb(21, 49, 89);
-        btnNhanMa.Text = "Nhận OTP";
+        btnNhanMa.Text = "Dùng mã khôi phục";
         btnNhanMa.FlatStyle = FlatStyle.Flat;
         btnNhanMa.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
         btnNhanMa.BackColor = Color.White;

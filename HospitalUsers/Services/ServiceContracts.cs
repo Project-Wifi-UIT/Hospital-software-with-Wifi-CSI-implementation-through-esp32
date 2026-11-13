@@ -23,3 +23,8 @@ public interface IOtpAuthService : IAuthService
     Task<OperationResult> BeginRecoveryAsync(string identifier);
     Task<OperationResult> ResetPasswordAsync(string recoveryToken, string password, string confirmation);
 }
+
+public interface IAuthenticatorAuthService : IOtpAuthService
+{
+    Task<OperationResult> BeginAuthenticatorSetupAsync(string challengeId, string enrollmentToken);
+}

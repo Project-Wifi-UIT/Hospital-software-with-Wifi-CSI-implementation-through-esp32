@@ -12,4 +12,5 @@ public sealed record Registration(string StaffId, string FullName, string Email,
 public sealed record OperationResult(bool Success, string Message,
     IReadOnlyDictionary<string, string>? Errors = null, User? User = null,
     string? ChallengeId = null, string? OtpPurpose = null, DateTimeOffset? ExpiresAt = null,
-    string? RecoveryToken = null, string? DeliveryTicket = null);
+    string? RecoveryToken = null, string? DeliveryTicket = null,
+    string? AuthenticatorSecret = null, string? AuthenticatorUri = null, IReadOnlyList<string>? RecoveryCodes = null);

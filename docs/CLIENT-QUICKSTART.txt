@@ -6,9 +6,18 @@ HOSPITAL CLIENT — WINDOWS x64 TEST RELEASE
 
 The package uses the hospital API at https://api.uitenglishclub.link.
 Open https://api.uitenglishclub.link/health in a browser to check connectivity.
-Expect JSON with "status":"ok". Open the desktop client to sign in, request the
-email OTP, and enter the code from the test mailbox. Check the spam folder if
-mail is delayed.
+Expect JSON with "status":"ok". Sign in with your password, then enter the
+six-digit code from your authenticator app. Email access is not required.
+
+Existing accounts: obtain a 15-minute setup token from the server administrator.
+After entering your password, enter that token, scan the QR code with your
+authenticator app, and confirm its code. Save the ten recovery codes shown once.
+Then sign in again using the next fresh authenticator code.
+
+New accounts pair their authenticator during registration and still require
+administrator approval. Email is contact information, not verified identity.
+Use a saved recovery code for password recovery. If both the phone and recovery
+codes are lost, contact the administrator for identity verification and reset.
 
 Keep hospital-client.json beside HospitalUsers.exe. Its ApiUrl should be
 https://api.uitenglishclub.link for the team's deployment. HOSPITAL_API_URL

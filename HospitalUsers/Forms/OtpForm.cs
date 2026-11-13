@@ -64,6 +64,8 @@ public partial class OtpForm : AppForm
     }
     public static OperationResult Complete(IWin32Window owner, IOtpAuthService service, OperationResult start, string email = "")
     {
+        if (start.OtpPurpose?.StartsWith("totp-",StringComparison.Ordinal)==true && service is IAuthenticatorAuthService authenticator)
+            return AuthenticatorForm.Complete(owner,authenticator,start);
         if (start.DeliveryTicket is not null)
         {
             using var delivery = new OtpDeliveryForm(service, start.DeliveryTicket, email);

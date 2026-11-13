@@ -28,7 +28,7 @@ public partial class ForgotPasswordForm : AppForm
         if (busy || service is null) return;
         recoveryToken = null; SetBusy(true);
         var result = await service.BeginRecoveryAsync(txtTaiKhoan.Text);
-        if (result.DeliveryTicket is not null) result = OtpForm.Complete(this, service, result);
+        if (result.DeliveryTicket is not null || result.ChallengeId is not null) result = OtpForm.Complete(this, service, result);
         recoveryToken = result.RecoveryToken;
         lblThongBao.Text = result.Message; SetBusy(false);
         if (recoveryToken is not null) txtMatKhauMoi.Focus();

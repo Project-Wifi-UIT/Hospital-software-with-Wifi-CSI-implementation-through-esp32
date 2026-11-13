@@ -6,14 +6,21 @@ public partial class LoginForm : AppForm
 {
     private readonly IAuthService service;
     private bool busy;
+    private readonly bool adminOnly;
 
     public LoginForm() : this(new AuthService(new HospitalUsers.Data.UserRepository(
         () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
 
-    public LoginForm(IAuthService auth)
+    public LoginForm(IAuthService auth, bool adminOnly = false)
     {
+        this.adminOnly = adminOnly;
         service = auth;
         InitializeComponent();
+        if (adminOnly)
+        {
+            Text = "Hospital administration — Tailscale";
+            btnDangKy.Visible = false;
+        }
         chkHienMatKhau.CheckedChanged += (_, _) => txtMatKhau.UseSystemPasswordChar = !chkHienMatKhau.Checked;
         btnDangNhap.Click += async (_, _) => await SubmitAsync();
         btnThoat.Click += (_, _) => Close();
@@ -50,8 +57,23 @@ public partial class LoginForm : AppForm
         }
         txtMatKhau.Clear();
         chkHienMatKhau.Checked = false;
+        if (adminOnly && (result.User is not { IsAdmin: true } || service is not IAdminService))
+        {
+            await service.LogoutAsync();
+            lblThongBao.Text = "An administrator account is required.";
+            return;
+        }
         Hide();
-        using (var main = new MainForm(result.User!, service as IAdminService)) main.ShowDialog();
+        if (adminOnly)
+        {
+            using var admin = new AdminForm(result.User!, (IAdminService)service);
+            admin.ShowDialog();
+        }
+        else
+        {
+            using var main = new MainForm(result.User!, service as IAdminService);
+            main.ShowDialog();
+        }
         await service.LogoutAsync();
         Show();
         txtMatKhau.Focus();

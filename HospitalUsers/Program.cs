@@ -12,6 +12,25 @@ internal static class Program
     private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if (args.Length > 0 && args[0] == "--admin")
+        {
+            try
+            {
+                if (args.Length != 2) throw new ArgumentException("Usage: HospitalUsers --admin http://SERVER_TAILSCALE_IP:18082");
+                using var privateApi = new HospitalApiClient(args[1], privateAdmin: true);
+                Application.Run(new LoginForm(privateApi, adminOnly: true));
+            }
+            catch (ArgumentException ex)
+            {
+                MessageBox.Show(ex.Message, "Admin connection");
+            }
+            return;
+        }
+        if (args.Length == 2 && args[0] == "--authenticator-ui-test")
+        {
+            Diagnostics.AuthenticatorUiTest.Run(args[1]);
+            return;
+        }
         if (args.Length == 2 && args[0] == "--ui-test")
         {
             Diagnostics.UiWorkflowTest.Run(args[1]);
@@ -31,11 +50,8 @@ internal static class Program
         var apiUrl = Environment.GetEnvironmentVariable("HOSPITAL_API_URL");
         var configPath = Path.Combine(AppContext.BaseDirectory, "hospital-client.json");
 #if CLIENT_DISTRIBUTION
-        if (!File.Exists(configPath))
-        {
-            MessageBox.Show("Thiếu hospital-client.json. Hãy giải nén đầy đủ bộ cài ứng dụng.", "Cấu hình máy chủ");
-            return;
-        }
+        // A downloaded standalone client always defaults to the public API.
+        apiUrl = StableApiUrl;
 #endif
         if (File.Exists(configPath))
         {
@@ -54,6 +70,9 @@ internal static class Program
             }
         }
         var databaseConnection = Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION");
+#if CLIENT_DISTRIBUTION
+        databaseConnection = null;
+#endif
         if (string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(databaseConnection))
             apiUrl = StableApiUrl;
         if (!string.IsNullOrWhiteSpace(apiUrl))

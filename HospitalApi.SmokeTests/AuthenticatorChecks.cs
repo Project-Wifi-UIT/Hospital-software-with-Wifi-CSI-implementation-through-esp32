@@ -1,0 +1,175 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using HospitalApi;
+using HospitalUsers.Data;
+using HospitalUsers.Models;
+using HospitalUsers.Services;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
+using OtpNet;
+
+internal static class AuthenticatorChecks
+{
+    public static async Task Run()
+    {
+        int count=0,requestNumber=0;
+        void Check(bool condition,string label) { if(!condition)throw new Exception("FAIL: "+label); Console.WriteLine("PASS: "+label);count++; }
+        var clock=new MutableClock();
+        var users=new MemoryRepository();
+        var protector=new MfaSecretProtector(RandomNumberGenerator.GetBytes(32));
+        var credentials=new MemoryAuthenticators(users);
+        await using var app=ApiHost.Build(["--Logging:LogLevel:Default=Warning"],users,clock,credentials,protector);
+        app.Urls.Add("http://127.0.0.1:0");await app.StartAsync();
+        string address=app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        using var http=new HttpClient { BaseAddress=new Uri(address) };
+        async Task<(HttpStatusCode Status,ApiResult Result)> Post(string path,object body,string? token=null,string? ip=null)
+        {
+            using var req=new HttpRequestMessage(HttpMethod.Post,path) { Content=JsonContent.Create(body) };
+            req.Headers.Add("X-Forwarded-For",ip??$"198.51.100.{++requestNumber%240+1}");
+            if(token is not null)req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
+            using var response=await http.SendAsync(req);
+            if(response.StatusCode==HttpStatusCode.TooManyRequests)return(response.StatusCode,new(false,"Rate limited"));
+            return(response.StatusCode,(await response.Content.ReadFromJsonAsync<ApiResult>())!);
+        }
+        async Task<HttpStatusCode> Get(string path,string? token=null)
+        {
+            using var req=new HttpRequestMessage(HttpMethod.Get,path);
+            if(token is not null)req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
+            using var response=await http.SendAsync(req);return response.StatusCode;
+        }
+        string Code(string secret)=>new Totp(Base32Encoding.ToBytes(secret)).ComputeTotp(clock.Now.UtcDateTime);
+        async Task<ApiResult> Login(string id,string password)
+        {
+            clock.Now=clock.Now.AddSeconds(31);
+            var begin=(await Post("/api/auth/login",new LoginRequest(id,password))).Result;
+            var user=(await users.FindAsync(id))!;var state=(await credentials.Get(user.UserId))!;
+            return(await Post("/api/auth/otp/verify",new OtpRequest(begin.ChallengeId,Code(protector.Unprotect(state.ProtectedSecret,id)),begin.OtpPurpose))).Result;
+        }
+        string rfcSecret=Base32Encoding.ToString(System.Text.Encoding.ASCII.GetBytes("12345678901234567890"));
+        Check(AuthenticatorCodes.Verify(rfcSecret,"287082",DateTimeOffset.FromUnixTimeSeconds(59),out var rfcStep)&&rfcStep==1,"RFC 6238 SHA1 vector and time step");
+        Check(!AuthenticatorCodes.Verify(rfcSecret,"１２３４５６",clock.Now,out _),"Only six ASCII digits accepted");
+        string encrypted=protector.Protect(rfcSecret,"BV-A999");
+        Check(encrypted!=rfcSecret&&protector.Unprotect(encrypted,"BV-A999")==rfcSecret,"Secret encrypted and decryptable with stable key");
+        bool tamperRejected=false;try {protector.Unprotect(encrypted,"BV-T123");}catch(CryptographicException){tamperRejected=true;}
+        Check(tamperRejected,"Encrypted secret bound to staff account");
+        Check(await Get("/health")==HttpStatusCode.OK&&await Get("/api/me")==HttpStatusCode.Unauthorized,"Health public; profile protected");
+        Check((await Post("/api/auth/otp/send",new OtpDeliveryRequest("x","x@gmail.com"))).Status==HttpStatusCode.Gone,"Email OTP cannot bypass authenticator");
+        var bad=await Post("/api/auth/login",new LoginRequest("BV-A999","Wrong!987654"));
+        var missing=await Post("/api/auth/login",new LoginRequest("BV-Z999","Wrong!987654"));
+        Check(bad.Status==HttpStatusCode.Unauthorized&&bad.Result==missing.Result,"Unknown account and wrong password indistinguishable");
+        var adminBegin=(await Post("/api/auth/login",new LoginRequest("BV-A999",MemoryRepository.AdminPassword))).Result;
+        Check(adminBegin.OtpPurpose=="totp-setup-required"&&adminBegin.AuthenticatorSecret is null&&adminBegin.AccessToken is null,"Password alone cannot enroll or sign in");
+        Check(!(await Post("/api/auth/authenticator/setup",new AuthenticatorSetupRequest(adminBegin.ChallengeId,new string('A',64)))).Result.Success,"Enrollment requires administrative token");
+        string enrollmentToken=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        credentials.Tokens[99]=(AuthenticatorCodes.Hash(enrollmentToken),clock.Now.AddMinutes(15));
+        var setup=(await Post("/api/auth/authenticator/setup",new AuthenticatorSetupRequest(adminBegin.ChallengeId,enrollmentToken))).Result;
+        Check(setup.AuthenticatorSecret?.Length==32&&setup.AuthenticatorUri!.StartsWith("otpauth://totp/")&&setup.AccessToken is null,"Authorized setup yields local QR material, no session");
+        var paired=(await Post("/api/auth/otp/verify",new OtpRequest(setup.ChallengeId,Code(setup.AuthenticatorSecret!),setup.OtpPurpose))).Result;
+        Check(paired.Success&&paired.RecoveryCodes?.Count==10&&paired.AccessToken is null,"Enrollment requires valid code and returns recovery codes once");
+        Check(!await credentials.HasEnrollment(99,AuthenticatorCodes.Hash(enrollmentToken),clock.Now),"Enrollment token consumed atomically");
+        Check(!(await Post("/api/auth/otp/verify",new OtpRequest(setup.ChallengeId,Code(setup.AuthenticatorSecret!),setup.OtpPurpose))).Result.Success,"Setup challenge cannot be replayed");
+        var sameStep=(await Post("/api/auth/login",new LoginRequest("BV-A999",MemoryRepository.AdminPassword))).Result;
+        Check(!(await Post("/api/auth/otp/verify",new OtpRequest(sameStep.ChallengeId,Code(setup.AuthenticatorSecret!),sameStep.OtpPurpose))).Result.Success,"Enrollment code cannot be reused for login");
+        var adminLogin=await Login("BV-A999",MemoryRepository.AdminPassword);
+        string adminToken=adminLogin.AccessToken!;
+        Check(adminLogin.Success&&await Get("/api/admin/pending",adminToken)==HttpStatusCode.OK,"Password plus TOTP creates administrator session");
+        Check(adminLogin.AuthenticatorSecret is null&&adminLogin.RecoveryCodes is null,"Normal login never reveals secrets or recovery codes");
+        var r=new Registration("BV-T123","Nguyễn Minh","tester@gmail.com","Cấp cứu","Nurse","0912345678","Secure!987654","Secure!987654",true);
+        var register=(await Post("/api/auth/register",r)).Result;
+        Check(register.OtpPurpose=="totp-registration"&&users.Users.Count==1,"Registration waits for authenticator proof before inserting account");
+        string registrationCode=Code(register.AuthenticatorSecret!);
+        Check(!(await Post("/api/auth/otp/verify",new OtpRequest(register.ChallengeId,registrationCode,"totp-login"))).Result.Success,"Registration proof cannot be used for login");
+        var registered=(await Post("/api/auth/otp/verify",new OtpRequest(register.ChallengeId,registrationCode,register.OtpPurpose))).Result;
+        Check(registered.Success&&users.Users[1].ApprovalStatus=="PENDING"&&!users.Users[1].IsAdmin,"Authenticator registration preserves administrator approval");
+        Check(users.Users[1].PasswordHash!=r.Password&&credentials.Records[1].ProtectedSecret!=register.AuthenticatorSecret,"Passwords hashed and authenticator secret encrypted");
+        Check((await Post("/api/auth/register",r)).Status==HttpStatusCode.BadRequest,"Duplicate registration rejected");
+        var login=await Login(r.StaffId,r.Password);string token=login.AccessToken!;
+        Check(login.Success&&token.Length==64&&await Get("/api/me",token)==HttpStatusCode.OK,"Staff signs in without SMTP or email access");
+        Check(await Get("/api/admin/pending",token)==HttpStatusCode.Forbidden,"Staff cannot access administrator queue");
+        Check((await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Nurse"),token)).Status==HttpStatusCode.Forbidden,"Client cannot forge administrator identity");
+        Check((await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Admin"),adminToken)).Status==HttpStatusCode.BadRequest,"Approval cannot grant administrator role");
+        Check(!(await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Doctor"),adminToken)).Result.Success,"Approval cannot grant an unrequested role");
+        Check((await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Nurse"),adminToken)).Result.Success&&users.Audits==1,"Administrator approval remains audited");
+        clock.Now=clock.Now.AddSeconds(31);
+        var a=(await Post("/api/auth/login",new LoginRequest(r.StaffId,r.Password))).Result;
+        var b=(await Post("/api/auth/login",new LoginRequest(r.StaffId,r.Password))).Result;
+        string code=Code(register.AuthenticatorSecret!);
+        var parallel=await Task.WhenAll(Post("/api/auth/otp/verify",new OtpRequest(a.ChallengeId,code,a.OtpPurpose)),Post("/api/auth/otp/verify",new OtpRequest(b.ChallengeId,code,b.OtpPurpose)));
+        Check(parallel.Count(x=>x.Result.Success)==1,"One TOTP time step accepted across parallel challenges only once");
+        var recovery=(await Post("/api/auth/forgot-password",new RecoveryRequest(r.StaffId))).Result;
+        var unknown=(await Post("/api/auth/forgot-password",new RecoveryRequest("BV-Z999"))).Result;
+        Check(recovery.Message==unknown.Message&&recovery.ChallengeId?.Length==unknown.ChallengeId?.Length,"Recovery does not reveal account existence");
+        Check(!(await Post("/api/auth/otp/verify",new OtpRequest(unknown.ChallengeId,registered.RecoveryCodes![0],unknown.OtpPurpose))).Result.Success,"Unknown account cannot use another account recovery code");
+        Check(!(await Post("/api/auth/otp/verify",new OtpRequest(recovery.ChallengeId,code,recovery.OtpPurpose))).Result.Success,"Password reset requires recovery code, not ordinary TOTP");
+        var grant=(await Post("/api/auth/otp/verify",new OtpRequest(recovery.ChallengeId,registered.RecoveryCodes![0],recovery.OtpPurpose))).Result;
+        Check(grant.RecoveryToken is not null&&grant.AccessToken is null&&await Get("/api/me",grant.RecoveryToken)==HttpStatusCode.Unauthorized,"Recovery grants only password reset");
+        var repeated=(await Post("/api/auth/forgot-password",new RecoveryRequest(r.StaffId))).Result;
+        Check(!(await Post("/api/auth/otp/verify",new OtpRequest(repeated.ChallengeId,registered.RecoveryCodes[0],repeated.OtpPurpose))).Result.Success,"Recovery code cannot be reused across challenges");
+        Check(!(await Post("/api/auth/reset-password",new PasswordResetRequest(grant.RecoveryToken,"weak","weak"))).Result.Success,"Weak reset password rejected without consuming grant");
+        const string newPassword="Renewed!987654";
+        Check((await Post("/api/auth/reset-password",new PasswordResetRequest(grant.RecoveryToken,newPassword,newPassword))).Result.Success,"Recovery code permits password reset without email");
+        Check(await Get("/api/me",token)==HttpStatusCode.Unauthorized,"Password reset revokes previous sessions");
+        Check(!(await Post("/api/auth/reset-password",new PasswordResetRequest(grant.RecoveryToken,newPassword,newPassword))).Result.Success,"Reset grant single-use");
+        Check((await Post("/api/auth/login",new LoginRequest(r.StaffId,r.Password))).Status==HttpStatusCode.Unauthorized,"Old password rejected");
+        var attempts=(await Post("/api/auth/login",new LoginRequest(r.StaffId,newPassword))).Result;
+        for(int i=0;i<5;i++)await Post("/api/auth/otp/verify",new OtpRequest(attempts.ChallengeId,"not-a-code",attempts.OtpPurpose));
+        Check(credentials.Records[1].LockedUntil>clock.Now,"Five failures persistently lock the account");
+        var locked=(await Post("/api/auth/login",new LoginRequest(r.StaffId,newPassword))).Result;
+        Check(!(await Post("/api/auth/otp/verify",new OtpRequest(locked.ChallengeId,registered.RecoveryCodes[1],locked.OtpPurpose))).Result.Success,"New challenges cannot bypass account lock");
+        clock.Now=clock.Now.AddMinutes(6);
+        Check(!(await Post("/api/auth/otp/verify",new OtpRequest(locked.ChallengeId,Code(register.AuthenticatorSecret!),locked.OtpPurpose))).Result.Success,"Challenges expire after five minutes");
+        Check((await Login(r.StaffId,newPassword)).Success,"Account works after lock expires");
+        using var client=new HospitalApiClient(address);
+        clock.Now=clock.Now.AddSeconds(31);
+        var clientStart=await client.LoginAsync(r.StaffId,newPassword);
+        Check(!clientStart.Success&&clientStart.OtpPurpose=="totp-login"&&clientStart.DeliveryTicket is null,"Desktop client recognizes authenticator challenge");
+        Check((await client.VerifyOtpAsync(clientStart.ChallengeId!,Code(register.AuthenticatorSecret!),clientStart.OtpPurpose!)).Success,"Desktop client completes authenticator login");
+        Check((await client.GetProfileAsync())?.ApprovalStatus=="APPROVED","Desktop client reads profile after MFA");
+        await client.LogoutAsync();Check((await client.LoadPendingAsync(users.Users[99])).Users is null,"Logout clears desktop session");
+        var active=await Login(r.StaffId,newPassword);
+        credentials.Records.Remove(1);
+        Check(await Get("/api/me",active.AccessToken)==HttpStatusCode.Unauthorized,"Administrative MFA reset revokes existing sessions");
+        var bootstrap=(await Post("/api/auth/login",new LoginRequest(r.StaffId,newPassword))).Result;
+        credentials.Tokens[1]=(AuthenticatorCodes.Hash(enrollmentToken),clock.Now.AddSeconds(-1));
+        Check(!(await Post("/api/auth/authenticator/setup",new AuthenticatorSetupRequest(bootstrap.ChallengeId,enrollmentToken))).Result.Success,"Expired administrative enrollment token rejected");
+        users.ThrowReads=true;Check(await Get("/api/me",adminToken)==HttpStatusCode.ServiceUnavailable,"Database outage fails closed");users.ThrowReads=false;
+        for(int i=0;i<13;i++)
+        {
+            var response=await Post("/api/auth/login",new LoginRequest("",""),ip:"203.0.113.44");
+            if(i==12)Check((int)response.Status==429,"Authentication rate limit enforced");
+        }
+        Console.WriteLine($"{count} authenticator/API checks passed.");await app.StopAsync();
+    }
+}
+
+internal sealed class MemoryAuthenticators(MemoryRepository users):IAuthenticatorRepository
+{
+    public readonly Dictionary<int,AuthenticatorCredential> Records=new();
+    public readonly Dictionary<int,(string Hash,DateTimeOffset Expiry)> Tokens=new();
+    private readonly Dictionary<int,HashSet<string>> codes=new();
+    private readonly Dictionary<int,int> failures=new();
+    private readonly object gate=new();
+    public Task<AuthenticatorCredential?> Get(int id){lock(gate)return Task.FromResult(Records.GetValueOrDefault(id));}
+    public Task<bool> HasEnrollment(int id,string hash,DateTimeOffset now){lock(gate)return Task.FromResult(Tokens.TryGetValue(id,out var t)&&t.Hash==hash&&t.Expiry>now);}
+    private void Put(int id,string secret,long step,string[] hashes){Records[id]=new(secret,Guid.NewGuid(),step,null);codes[id]=hashes.ToHashSet();failures[id]=0;}
+    public Task<bool> Enable(int id,string expected,string tokenHash,string secret,long step,string[] hashes,DateTimeOffset now)
+    {
+        lock(gate){if(!Tokens.TryGetValue(id,out var t)||t.Hash!=tokenHash||t.Expiry<=now||users.Users[id].PasswordHash!=expected)return Task.FromResult(false);Tokens.Remove(id);Put(id,secret,step,hashes);return Task.FromResult(true);}
+    }
+    public async Task Register(Registration r,string salt,string hash,string secret,long step,string[] hashes){await users.AddAsync(r,salt,hash);lock(gate)Put(1,secret,step,hashes);}
+    public Task<bool> UseTotp(int id,Guid version,long step,DateTimeOffset now)
+    {
+        lock(gate){if(!Records.TryGetValue(id,out var c)||c.Id!=version||c.LastStep>=step||c.LockedUntil>now)return Task.FromResult(false);Records[id]=c with {LastStep=step,LockedUntil=null};failures[id]=0;return Task.FromResult(true);}
+    }
+    public Task<bool> UseRecovery(int id,Guid version,string hash,DateTimeOffset now)
+    {
+        lock(gate){if(!Records.TryGetValue(id,out var c)||c.Id!=version||c.LockedUntil>now||!codes[id].Remove(hash))return Task.FromResult(false);Records[id]=c with {LockedUntil=null};failures[id]=0;return Task.FromResult(true);}
+    }
+    public Task Failed(int id,DateTimeOffset now)
+    {
+        lock(gate){var c=Records[id];if(c.LockedUntil<=now)failures[id]=0;failures[id]=failures.GetValueOrDefault(id)+1;Records[id]=c with {LockedUntil=failures[id]>=5?now.AddMinutes(5):null};return Task.CompletedTask;}
+    }
+}
