@@ -23,7 +23,7 @@ internal static class AuthenticatorSqlChecks
         void Check(bool ok,string message){if(!ok)throw new Exception("SQL CHECK FAILED: "+message);Console.WriteLine("PASS: "+message);count++;}
         var users=new UserRepository(()=>connection);var credentials=new SqlAuthenticatorRepository(()=>connection);
         var clock=new MutableClock();var protector=new MfaSecretProtector(RandomNumberGenerator.GetBytes(32));
-        var challenges=new AuthenticatorChallenges(clock);var sessions=new SessionStore(clock,new JwtTokenManager(RandomNumberGenerator.GetBytes(32),clock));
+        var challenges=new AuthenticatorChallenges(clock);var sessions=new SessionStore(clock,new HospitalApi.JwtTokenManager(RandomNumberGenerator.GetBytes(32),clock));
         var service=new AuthenticatorService(users,credentials,new AuthService(users),challenges,protector,sessions,clock);
         Check(await credentials.IsConfigured(),"Migration available to restricted application login");
         var registration=new Registration("BV-S123","SQL Test","sqltest@gmail.com","CNTT","Nurse","0912345678","Secure!987654","Secure!987654",true);

@@ -19,9 +19,17 @@ internal static class SqlIntegrationTest
         host.Shown += async (_, _) =>
         {
             var log = new List<string> { "UTC: " + DateTimeOffset.UtcNow.ToString("O") };
+            string? previousJwtKey = Environment.GetEnvironmentVariable("HOSPITAL_JWT_KEY");
+            if (string.IsNullOrWhiteSpace(previousJwtKey))
+                Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
             try { await Execute(output, log); }
             catch (Exception ex) { log.Add("FAIL: " + ex.GetType().Name); Environment.ExitCode = 1; }
-            finally { File.WriteAllLines(Path.Combine(output, "sql-test.txt"), log); host.Close(); }
+            finally
+            {
+                Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", previousJwtKey);
+                File.WriteAllLines(Path.Combine(output, "sql-test.txt"), log);
+                host.Close();
+            }
         };
         Application.Run(host);
     }

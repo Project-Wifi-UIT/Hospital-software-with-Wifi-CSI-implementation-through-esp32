@@ -10,7 +10,19 @@ namespace HospitalUsers.Services;
 // Dich vu dang ky va kiem tra mat khau truc tiep voi kho SQL (hoac duoc API goi lai).
 public sealed class AuthService(IUserRepository repository) : IAuthService
 {
-    public Task LogoutAsync() => Task.CompletedTask;
+    private string? currentStaffId;
+    public string? CurrentToken { get; private set; }
+
+    public async Task LogoutAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(currentStaffId))
+        {
+            try { await repository.RevokeSessionsAsync(currentStaffId, currentStaffId); }
+            catch { /* Van xoa phien cuc bo khi loi ket noi. */ }
+        }
+        currentStaffId = null;
+        CurrentToken = null;
+    }
     public const string InvalidCredentials = "Mã nhân viên/Email hoặc mật khẩu không chính xác.";
     public const string ConnectionError = "Không thể kết nối cơ sở dữ liệu. Vui lòng kiểm tra máy chủ và kết nối SSH rồi thử lại.";
     private const string Duplicate = "Mã nhân viên hoặc email đã được sử dụng.";
@@ -37,21 +49,34 @@ public sealed class AuthService(IUserRepository repository) : IAuthService
         catch (Exception ex) { return Failure(ex); }
     }
 
-    // Dang nhap cho che do SQL truc tiep: xac thuc mat khau va cap nhat moc LanDangNhapCuoi.
+    // Dang nhap SQL truc tiep: kiem tra trang thai, cap nhat gio va cap JWT.
     public async Task<OperationResult> LoginAsync(string identifier, string password)
     {
         var verified = await VerifyCredentialsAsync(identifier, password);
         if (!verified.Success) return verified;
+
+        var user = verified.User!;
+        if (user.ApprovalStatus == "SUSPENDED")
+            return new(false, "Tài khoản đã bị tạm khóa (SUSPENDED).");
+
+        if (user.ApprovalStatus == "REJECTED") return new(false, InvalidCredentials);
+
         try
         {
-            var lastLogin = await repository.UpdateLastLoginAsync(verified.User!.UserId);
-            return new(true, "Đăng nhập thành công.", User: verified.User with { LastLogin = lastLogin, Salt = "", PasswordHash = "" });
+            var lastLogin = await repository.UpdateLastLoginAsync(user.UserId);
+            var safeUser = user with { LastLogin = lastLogin, Salt = "", PasswordHash = "" };
+
+            // Cap JWT co nhung StaffId, Role, Department va TokenVersion
+            string jwt = JwtTokenManager.IssueToken(safeUser);
+            currentStaffId = safeUser.StaffId;
+            CurrentToken = jwt;
+
+            return new(true, "Đăng nhập thành công.", User: safeUser, AccessToken: jwt);
         }
         catch (Exception ex) { return Failure(ex); }
     }
 
-    // Server-side password check only. Login timestamps/sessions wait for OTP.
-    // Chi kiem tra mat khau va trang thai tai khoan; khong cap phien hay ghi gio dang nhap o buoc nay.
+    // Chi kiem tra mat khau; ben goi kiem tra trang thai va TOTP truoc khi cap phien.
     public async Task<OperationResult> VerifyCredentialsAsync(string identifier, string password)
     {
         var errors = Validation.Login(identifier, password);
@@ -61,8 +86,31 @@ public sealed class AuthService(IUserRepository repository) : IAuthService
             var user = await repository.FindAsync(identifier.Trim());
             bool verified = await Task.Run(() => PasswordHasher.Verify(password, user?.Salt ?? DummySalt, user?.PasswordHash ?? DummyHash));
             if (user is null || !verified) return new(false, InvalidCredentials);
-            if (user.ApprovalStatus is "SUSPENDED" or "REJECTED") return new(false, InvalidCredentials);
             return new(true, "Đã xác thực mật khẩu.", User: user);
+        }
+        catch (Exception ex) { return Failure(ex); }
+    }
+
+    // Kiem tra chu ky JWT, doi chieu trang thai va TokenVersion moi nhat trong DB.
+    public async Task<OperationResult> ValidateSessionTokenAsync(string? jwtToken)
+    {
+        if (!JwtTokenManager.TryValidateFormatAndSignature(jwtToken, out var payload, out string error))
+            return new(false, error);
+
+        try
+        {
+            var user = await repository.FindAsync(payload!.StaffId);
+            if (user is null || user.ApprovalStatus == "SUSPENDED" || user.ApprovalStatus == "REJECTED")
+                return new(false, "Tài khoản không còn hoạt động hoặc đã bị khóa.");
+
+            if (user.TokenVersion != payload.TokenVersion)
+                return new(false, "JWT đã bị thu hồi (TokenVersion không khớp).");
+
+            string currentRole = user.IsAdmin ? "Admin" : (user.ApprovedRole ?? user.RequestedRole ?? "Nurse");
+            if (!string.Equals(currentRole, payload.Role, StringComparison.Ordinal))
+                return new(false, "Quyền truy cập của tài khoản đã thay đổi.");
+
+            return new(true, "Phiên hợp lệ.", User: user with { Salt = "", PasswordHash = "" }, AccessToken: jwtToken);
         }
         catch (Exception ex) { return Failure(ex); }
     }

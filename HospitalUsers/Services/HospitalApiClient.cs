@@ -64,7 +64,7 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
                 token = result.AccessToken;
             }
             return new(result.Success && result.ChallengeId is null && result.DeliveryTicket is null, result.Message, result.Errors, result.User?.ToUser(), result.ChallengeId, result.OtpPurpose, result.ExpiresAt, result.RecoveryToken, result.DeliveryTicket,
-                result.AuthenticatorSecret,result.AuthenticatorUri,result.RecoveryCodes);
+                result.AuthenticatorSecret,result.AuthenticatorUri,result.RecoveryCodes, AccessToken: result.AccessToken);
         }
         catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
     }
@@ -148,6 +148,41 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
         }
         catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
     }
+
+    // Xac thuc phien dang nhap qua GET api/me tren may chu thay vi kiem tra cuc bo.
+    public async Task<OperationResult> ValidateSessionTokenAsync(string? jwtToken)
+    {
+        string? effectiveToken = string.IsNullOrWhiteSpace(jwtToken) ? token : jwtToken.Trim();
+        if (string.IsNullOrWhiteSpace(effectiveToken))
+            return new(false, "Thiếu JWT token.");
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "api/me");
+            try { request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", effectiveToken); }
+            catch (FormatException) { return new(false, "Định dạng JWT không hợp lệ."); }
+
+            using var response = await http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) return new(false, ErrorFor(response.StatusCode));
+
+            var result = await response.Content.ReadFromJsonAsync<ApiResult>();
+            if (result is not { Success: true, User: not null }) return new(false, Unavailable);
+
+            string message = string.IsNullOrWhiteSpace(result.Message) ? "Phiên hợp lệ." : result.Message;
+            return new(true, message, User: result.User.ToUser(), AccessToken: effectiveToken);
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
+    }
+
+    // API tu kiem tra quyen; User tu giao dien khong cap quyen quan tri.
+    public Task<(bool Success, string Message)> RevokeSessionsAsync(User admin, string targetStaffId) =>
+        ChangeAccountAsync(targetStaffId, "revoke-sessions");
+    public Task<(bool Success, string Message)> SuspendUserAsync(User admin, string targetStaffId) =>
+        ChangeAccountAsync(targetStaffId, "suspend");
+    public Task<(bool Success, string Message)> UnsuspendUserAsync(User admin, string targetStaffId) =>
+        ChangeAccountAsync(targetStaffId, "unsuspend");
+    public Task<(bool Success, string Message)> AssignNurseRoomAsync(User admin, string nurseStaffId, string roomNumber) =>
+        ChangeAccountAsync(nurseStaffId, "room", roomNumber);
 
     // Dinh kem Bearer token neu da dang nhap va gui yeu cau HTTP den API.
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null)

@@ -10,6 +10,7 @@ public interface IAuthService
     Task<OperationResult> RegisterAsync(Registration input);
     Task<OperationResult> LoginAsync(string identifier, string password);
     Task LogoutAsync();
+    Task<OperationResult> ValidateSessionTokenAsync(string? jwtToken);
 }
 
 // Hop dong doc danh sach cho duyet va duyet/tu choi vai tro cho quan tri vien.
@@ -17,6 +18,10 @@ public interface IAdminService
 {
     Task<(IReadOnlyList<User>? Users, string? Error)> LoadPendingAsync(User admin);
     Task<(bool Success, string Message)> DecideAsync(User admin, int staffUserId, string decision, string? approvedRole);
+    Task<(bool Success, string Message)> RevokeSessionsAsync(User admin, string targetStaffId);
+    Task<(bool Success, string Message)> SuspendUserAsync(User admin, string targetStaffId);
+    Task<(bool Success, string Message)> UnsuspendUserAsync(User admin, string targetStaffId);
+    Task<(bool Success, string Message)> AssignNurseRoomAsync(User admin, string nurseStaffId, string roomNumber);
 }
 
 // Mo rong xac thuc hai buoc (OTP/TOTP va khoi phuc mat khau).

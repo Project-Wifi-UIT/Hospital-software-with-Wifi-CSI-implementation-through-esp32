@@ -11,6 +11,7 @@
     <Compile Include="..\HospitalUsers\Data\UserRepository.cs" Link="Shared\UserRepository.cs" />
     <Compile Include="..\HospitalUsers\Models\*.cs" Link="Shared\%(Filename).cs" />
     <Compile Include="..\HospitalUsers\Security\PasswordHasher.cs" Link="Shared\PasswordHasher.cs" />
+    <Compile Include="..\HospitalUsers\Security\JwtTokenManager.cs" Link="Shared\ClientJwtTokenManager.cs" />
     <Compile Include="..\HospitalUsers\Services\AuthService.cs" Link="Shared\AuthService.cs" />
     <Compile Include="..\HospitalUsers\Services\AdminService.cs" Link="Shared\AdminService.cs" />
     <Compile Include="..\HospitalUsers\Services\ServiceContracts.cs" Link="Shared\ServiceContracts.cs" />

@@ -7,6 +7,21 @@ namespace HospitalUsers.Models;
 public sealed record RoomAssignment(string? RoomNumber);
 public sealed record CsiUpload(int SchemaVersion, string? DeviceId, string? SessionId,
     long Sequence, string? RoomNumber, DateTimeOffset CapturedAt, string? Data);
+[method: System.Text.Json.Serialization.JsonConstructor]
 public sealed record CsiRecord(long Id, string DeviceId, string SessionId, long Sequence,
-    string RoomNumber, DateTimeOffset CapturedAt, string Data);
+    string RoomNumber, DateTimeOffset CapturedAt, string Data)
+{
+    public CsiRecord(long id, string roomNumber, string fhirObservationJson, DateTime recordedAt)
+        : this(id, "esp32", "fhir", 0, roomNumber,
+            new DateTimeOffset(DateTime.SpecifyKind(recordedAt, DateTimeKind.Utc)), fhirObservationJson)
+    {
+        FhirObservationJson = fhirObservationJson;
+        RecordedAt = recordedAt;
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string FhirObservationJson { get; init; } = Data;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime RecordedAt { get; init; } = CapturedAt.UtcDateTime;
+}
 public sealed record CsiResponse(bool Success, string Message, IReadOnlyList<CsiRecord>? Records = null);

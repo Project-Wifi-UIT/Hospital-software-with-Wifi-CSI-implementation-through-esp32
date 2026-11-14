@@ -1,8 +1,4 @@
--- Ban thiet ke PostgreSQL tham khao cho bao cao cu.
--- Ung dung dang dung SQL Server; khong chay tep nay thay cho migration trong database/.
--- PostgreSQL 16+ reference schema for a NEW database.
--- Run as the schema owner. This does not migrate SQL Server records.
--- IF NOT EXISTS does not repair an existing table with a different shape.
+-- Luoc do tham chieu PostgreSQL 16+; migration SQL Server thuc te nam trong database/.
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.users (
@@ -23,14 +19,15 @@ CREATE TABLE IF NOT EXISTS public.users (
     approved_role varchar(20),
     approved_at timestamptz,
     approved_by integer REFERENCES public.users(user_id),
+    managed_room varchar(50) NOT NULL DEFAULT '',
+    token_version integer NOT NULL DEFAULT 1,
     CONSTRAINT ck_users_requested_role CHECK (
-        requested_role IS NULL OR requested_role IN
-        ('Doctor', 'Nurse', 'Edge_Engineer')),
+        requested_role IS NULL OR requested_role IN ('Doctor', 'Nurse')),
     CONSTRAINT ck_users_approved_role CHECK (
-        approved_role IS NULL OR approved_role IN
-        ('Doctor', 'Nurse', 'Edge_Engineer')),
+        approved_role IS NULL OR approved_role IN ('Admin', 'Doctor', 'Nurse')),
     CONSTRAINT ck_users_approval_status CHECK (
-        approval_status IN ('PENDING', 'APPROVED', 'REJECTED'))
+        approval_status IN ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED')),
+    CONSTRAINT ck_users_token_version CHECK (token_version >= 1)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email
@@ -40,16 +37,29 @@ CREATE INDEX IF NOT EXISTS ix_users_pending_approval
     ON public.users (approval_status, created_at)
     INCLUDE (staff_id, full_name, email, department, requested_role);
 
-CREATE TABLE IF NOT EXISTS public.approval_audit (
-    audit_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    admin_user_id integer NOT NULL REFERENCES public.users(user_id),
-    staff_user_id integer NOT NULL REFERENCES public.users(user_id),
-    decision varchar(20) NOT NULL CHECK (
-        decision IN ('APPROVED', 'REJECTED')),
-    approved_role varchar(20) CHECK (
-        approved_role IS NULL OR approved_role IN
-        ('Doctor', 'Nurse', 'Edge_Engineer')),
-    action_at timestamptz NOT NULL
+-- Bang rieng luu nhat ky bao mat (Audit Logs)
+CREATE TABLE IF NOT EXISTS public.security_audit_logs (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    actor_staff_id varchar(20) NOT NULL,
+    target_staff_id varchar(20),
+    target_department_id varchar(50),
+    action varchar(50) NOT NULL,
+    result varchar(20) NOT NULL CHECK (result IN ('SUCCESS', 'FAILED')),
+    created_at_utc timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE INDEX IF NOT EXISTS ix_security_audit_logs_created
+    ON public.security_audit_logs (created_at_utc DESC, id DESC);
+
+-- Bang luu du lieu song CSI chuan FHIR tu ESP32
+CREATE TABLE IF NOT EXISTS public.csi_records (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    room_number varchar(50) NOT NULL,
+    fhir_observation_json text NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_csi_records_room_time
+    ON public.csi_records (room_number, recorded_at DESC);
 
 COMMIT;

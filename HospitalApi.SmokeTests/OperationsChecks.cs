@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using HospitalApi;
 using HospitalUsers.Models;
+using HospitalUsers.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -130,6 +131,12 @@ internal static class OperationsChecks
         nurse = Token(1);
         Check(await Send(HttpMethod.Get, "/api/csi/rooms/R1", token: nurse) == HttpStatusCode.Forbidden && await Send(HttpMethod.Get, "/api/csi/rooms/R2", token: nurse) == HttpStatusCode.OK, "Reassigned nurse gets only new room");
         Check(await Send(HttpMethod.Put, "/api/admin/users/BV-N001/revoke-sessions", token: admin) == HttpStatusCode.OK && await Send(HttpMethod.Get, "/api/me", token: nurse) == HttpStatusCode.Unauthorized, "Administrative revoke invalidates JWT");
+        using var apiClient = new HospitalApiClient(http.BaseAddress!.ToString());
+        var verifiedSession = await apiClient.ValidateSessionTokenAsync(doctor);
+        Check(verifiedSession.Success && verifiedSession.User?.StaffId == "BV-D001" && verifiedSession.AccessToken == doctor,
+            "HospitalApiClient validates active server session via api/me");
+        Check(!(await apiClient.ValidateSessionTokenAsync(nurse)).Success && !(await apiClient.ValidateSessionTokenAsync("not-a-token")).Success,
+            "HospitalApiClient rejects revoked and invalid session tokens via api/me");
         Console.WriteLine($"{count} JWT/account/CSI checks passed (in-memory storage; not SQL transaction evidence).");
         await app.StopAsync();
     }

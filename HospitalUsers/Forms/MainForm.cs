@@ -25,7 +25,7 @@ public partial class MainForm : AppForm
         currentUser = user;
         adminService = service;
         lblGreeting.Text = "Xin chào, " + user.FullName;
-        string role = user.RequestedRole switch { "Doctor" => "Bác sĩ", "Nurse" => "Điều dưỡng", _ => "Chưa chọn" };
+        string role = user.IsAdmin ? "Quản trị viên" : user.RequestedRole switch { "Doctor" => "Bác sĩ", "Nurse" => "Điều dưỡng", _ => "Chưa chọn" };
         Label[] values = [lblValue0, lblValue1, lblValue2, lblValue3, lblValue4, lblValue5, lblValue6, lblValue7];
         string[] data = [user.StaffId, user.Email, user.Phone ?? "Chưa cập nhật", user.Department ?? "Không thuộc khoa", role,
             user.IsAdmin ? "Quản trị viên" : user.ApprovalStatus == "APPROVED" ? "Đã duyệt: " + (user.ApprovedRole ?? "") :

@@ -19,9 +19,19 @@ internal static class SelfTest
         host.Shown += async (_, _) =>
         {
             var results = new List<string>();
+            string? jwtKey = Environment.GetEnvironmentVariable("HOSPITAL_JWT_KEY");
+            string? deviceKey = Environment.GetEnvironmentVariable("HOSPITAL_DEVICE_API_KEY");
+            Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
+            Environment.SetEnvironmentVariable("HOSPITAL_DEVICE_API_KEY", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
             try { await ExecuteAsync(output, results); }
             catch (Exception ex) { results.Add("FAIL: " + ex); Environment.ExitCode = 1; }
-            finally { File.WriteAllLines(Path.Combine(output, "self-test.txt"), results); host.Close(); }
+            finally
+            {
+                Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", jwtKey);
+                Environment.SetEnvironmentVariable("HOSPITAL_DEVICE_API_KEY", deviceKey);
+                File.WriteAllLines(Path.Combine(output, "self-test.txt"), results);
+                host.Close();
+            }
         };
         Application.Run(host);
     }
@@ -72,7 +82,7 @@ internal static class SelfTest
         Check(nonAdminLoad.Users is null && nonAdminLoad.Error is not null, "Non-admin cannot load approval queue");
         var nonAdminDecision = await adminService.DecideAsync(login.User!, 2, "APPROVED", "Doctor");
         Check(!nonAdminDecision.Success, "Non-admin cannot approve accounts");
-        var admin = login.User! with { IsAdmin = true, UserId = 99 };
+        var admin = login.User! with { IsAdmin = true, UserId = 99, StaffId = "BV-A999" };
         var queue = await adminService.LoadPendingAsync(admin);
         Check(queue.Users?.Count == 1 && queue.Users[0].ApprovalStatus == "PENDING", "Admin sees pending registration");
         Check(!(await adminService.DecideAsync(admin, 1, "APPROVED", "Admin")).Success, "Admin cannot grant unrequested Admin role");
@@ -81,6 +91,146 @@ internal static class SelfTest
         Check(repo.Stored!.ApprovalStatus == "APPROVED" && repo.Stored.ApprovedRole == "Nurse" && repo.ApprovalAudits == 1,
             "Approval updates account and records an audit entry");
         Check((await adminService.LoadPendingAsync(admin)).Users?.Count == 0, "Approved account leaves pending queue");
+
+        // Kiem tra JWT, thu hoi phien, quan tri va cach ly phong bang du lieu gia.
+        string jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
+        Check(jwt == auth.CurrentToken && JwtTokenManager.TryValidateFormatAndSignature(jwt, out var payload, out _) &&
+            payload!.StaffId == r.StaffId && payload.Role == "Nurse" && payload.TokenVersion == repo.Stored.TokenVersion,
+            "Login issues a signed JWT with current identity, role and version");
+        Check((await auth.ValidateSessionTokenAsync(jwt)) is { Success: true, User.Salt: "", User.PasswordHash: "" },
+            "Session validation reloads a safe current profile");
+        Check(!(await auth.ValidateSessionTokenAsync(login.AccessToken)).Success, "Approval invalidates the prior account version");
+        foreach (string? malformed in new[] { null, "", "abc", "a.b.c", jwt + "=", new string('x', 4097) })
+            Check(!JwtTokenManager.TryValidateFormatAndSignature(malformed, out _, out _), "Malformed or noncanonical JWT rejected");
+        string[] parts = jwt.Split('.');
+        string badSignature = parts[0] + "." + parts[1] + "." + (parts[2][0] == 'A' ? "B" : "A") + parts[2][1..];
+        Check(!JwtTokenManager.TryValidateFormatAndSignature(badSignature, out _, out _), "Tampered signature rejected");
+        Check(!JwtTokenManager.TryValidateFormatAndSignature(JwtTokenManager.IssueToken(repo.Stored, TimeSpan.FromMinutes(-2)), out _, out _), "Expired JWT rejected");
+        Check(!JwtTokenManager.TryValidateFormatAndSignature(JwtTokenManager.IssueToken(repo.Stored, TimeSpan.FromHours(9)), out _, out _), "Oversized JWT lifetime rejected");
+        Check(!JwtTokenManager.TryValidateFormatAndSignature(JwtTokenManager.IssueToken(repo.Stored with { ApprovedRole = "Edge_Engineer" }), out _, out _), "Unsupported JWT role rejected");
+        string configuredJwt = Environment.GetEnvironmentVariable("HOSPITAL_JWT_KEY")!;
+        Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", new string('z', 32));
+        Check(!JwtTokenManager.TryValidateFormatAndSignature(jwt, out _, out _), "JWT signed with another key rejected");
+        Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", null);
+        Check(!JwtTokenManager.TryValidateFormatAndSignature(jwt, out _, out _) && !(await auth.LoginAsync(r.StaffId, r.Password)).Success, "Unset JWT key fails closed");
+        Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", "short");
+        Check(!JwtTokenManager.TryValidateFormatAndSignature(jwt, out _, out _), "Invalid JWT configuration fails closed");
+        Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", configuredJwt);
+
+        var original = repo.Stored;
+        repo.Stored = original with { ApprovedRole = "Doctor" };
+        Check(!(await auth.ValidateSessionTokenAsync(jwt)).Success, "Changed role invalidates JWT");
+        repo.Stored = null;
+        Check(!(await auth.ValidateSessionTokenAsync(jwt)).Success, "Deleted user invalidates JWT");
+        repo.Stored = original;
+        repo.ThrowReads = true;
+        Check(!(await auth.ValidateSessionTokenAsync(jwt)).Success, "Storage outage denies session validation");
+        repo.ThrowReads = false;
+
+        string deviceKey = Environment.GetEnvironmentVariable("HOSPITAL_DEVICE_API_KEY")!;
+        Check(DeviceApiKeyValidator.HeaderName == "X-Device-Api-Key" && DeviceApiKeyValidator.Verify(deviceKey), "Canonical device key accepted");
+        foreach (string? badKey in new[] { null, "", "bad", deviceKey + " ", Convert.ToBase64String(new byte[31]), Convert.ToBase64String(new byte[32]) })
+            Check(!DeviceApiKeyValidator.Verify(badKey), "Missing, malformed or wrong device key rejected");
+        Environment.SetEnvironmentVariable("HOSPITAL_DEVICE_API_KEY", null);
+        Check(!DeviceApiKeyValidator.Verify(deviceKey), "Unset device configuration fails closed");
+        Environment.SetEnvironmentVariable("HOSPITAL_DEVICE_API_KEY", "bad");
+        Check(!DeviceApiKeyValidator.Verify(deviceKey), "Invalid device configuration fails closed");
+        Environment.SetEnvironmentVariable("HOSPITAL_DEVICE_API_KEY", deviceKey);
+
+        int auditCount = repo.SecurityAudits.Count;
+        Check(!(await adminService.RevokeSessionsAsync(original, r.StaffId)).Success &&
+            !(await adminService.SuspendUserAsync(original, r.StaffId)).Success &&
+            !(await adminService.UnsuspendUserAsync(original, r.StaffId)).Success &&
+            !(await adminService.AssignNurseRoomAsync(original, r.StaffId, "R1")).Success &&
+            repo.Stored == original && repo.SecurityAudits.Count == auditCount, "Non-admin account operations leave state and audit unchanged");
+        var suspendedAdmin = admin with { ApprovalStatus = "SUSPENDED" };
+        Check((await adminService.LoadPendingAsync(suspendedAdmin)).Users is null &&
+            !(await adminService.DecideAsync(suspendedAdmin, 1, "APPROVED", "Nurse")).Success &&
+            !(await adminService.SuspendUserAsync(suspendedAdmin, r.StaffId)).Success &&
+            !(await adminService.AssignNurseRoomAsync(suspendedAdmin, r.StaffId, "R1")).Success &&
+            repo.Stored == original && repo.SecurityAudits.Count == auditCount, "Suspended admin cannot perform account operations");
+        Check(!(await adminService.SuspendUserAsync(admin, admin.StaffId)).Success, "Administrator cannot suspend self");
+        Check(!(await adminService.RevokeSessionsAsync(admin, "invalid")).Success &&
+            !(await adminService.AssignNurseRoomAsync(admin, r.StaffId, " ")).Success &&
+            !(await adminService.AssignNurseRoomAsync(admin, r.StaffId, new string('R', 51))).Success,
+            "Malformed staff identifier and invalid room sizes rejected");
+        Check((await adminService.AssignNurseRoomAsync(admin, r.StaffId, " R1 ")).Success && repo.Stored!.ManagedRoom == "R1",
+            "Administrator assigns a trimmed nurse room");
+        Check(!(await auth.ValidateSessionTokenAsync(jwt)).Success, "Room reassignment revokes old JWT");
+        jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
+        var csi = new CsiService(repo, auth);
+        Check((await csi.IngestEsp32CsiAsync(deviceKey, "R1", "synthetic CSI")).Success && repo.CsiStore.Count == 1,
+            "Authenticated device stores a synthetic CSI observation");
+        using (var observation = System.Text.Json.JsonDocument.Parse(repo.CsiStore[0].FhirObservationJson))
+            Check(observation.RootElement.GetProperty("resourceType").GetString() == "Observation" &&
+                observation.RootElement.GetProperty("valueString").GetString() == "synthetic CSI", "FHIR wrapper preserves the CSI value");
+        Check((await csi.IngestEsp32CsiAsync(deviceKey, "R2", "other room")).Success, "Second room stores independent CSI");
+        Check((await csi.GetRoomCsiAsync(jwt, "R1")).Records?.Count == 1 &&
+            (await csi.GetRoomCsiAsync(jwt, "R2")).Records is null &&
+            (await csi.GetRoomCsiAsync(jwt, "r1")).Records is null, "Nurse can read only the exact assigned room");
+        Check((await csi.GetRoomCsiAsync(null, "R1")).Records is null, "Anonymous CSI read rejected");
+        int storedCount = repo.CsiStore.Count;
+        Check(!(await csi.IngestEsp32CsiAsync("bad", "R1", "data")).Success &&
+            !(await csi.IngestEsp32CsiAsync(deviceKey, "", "data")).Success &&
+            !(await csi.IngestEsp32CsiAsync(deviceKey, new string('R', 51), "data")).Success &&
+            !(await csi.IngestEsp32CsiAsync(deviceKey, "R1", " ")).Success &&
+            !(await csi.IngestEsp32CsiAsync(deviceKey, "R1", new string('x', 65537))).Success &&
+            !(await csi.IngestEsp32CsiAsync(deviceKey, "R1", new string('\u00e9', 32769))).Success &&
+            repo.CsiStore.Count == storedCount, "Unauthorized, malformed and oversized CSI does not persist");
+        Check((await csi.IngestEsp32CsiAsync(deviceKey, "R1", new string('x', 65536))).Success,
+            "CSI accepts the exact 64 KiB boundary");
+        Check((await csi.GetRoomCsiAsync(jwt, "R1", 0)).Records?.Count == 1, "CSI read limit is bounded");
+        repo.ThrowWrites = true;
+        Check(!(await csi.IngestEsp32CsiAsync(deviceKey, "R1", "failure")).Success && repo.CsiStore.Count == storedCount + 1,
+            "Storage failure reports failure without persisting CSI");
+        repo.ThrowWrites = false;
+        original = repo.Stored!;
+        repo.Stored = original with { ManagedRoom = "" };
+        Check((await csi.GetRoomCsiAsync(jwt, "R1")).Records is null, "Unassigned nurse cannot read CSI");
+        repo.Stored = original with { ApprovedRole = "Doctor" };
+        string doctorJwt = JwtTokenManager.IssueToken(repo.Stored);
+        Check((await csi.GetRoomCsiAsync(doctorJwt, "R1")).Records?.Count == 2 &&
+            (await csi.GetRoomCsiAsync(doctorJwt, "R2")).Records?.Count == 1, "Doctor can read both rooms");
+        Check(!(await adminService.AssignNurseRoomAsync(admin, r.StaffId, "R2")).Success, "Doctor cannot receive nurse assignment");
+        repo.Stored = original with { ApprovalStatus = "PENDING" };
+        Check((await csi.GetRoomCsiAsync(JwtTokenManager.IssueToken(repo.Stored), "R1")).Records is null, "Pending account cannot read CSI");
+        var storedAdmin = original with { IsAdmin = true, ApprovedRole = "Admin" };
+        repo.Stored = storedAdmin;
+        Check((await csi.GetRoomCsiAsync(JwtTokenManager.IssueToken(storedAdmin), "R1")).Records is null, "Admin cannot read raw CSI");
+        Check(!(await csi.IngestEsp32CsiAsync(deviceKey, "Phong 1", "data")).Success &&
+            !(await csi.IngestEsp32CsiAsync(deviceKey, "Phòng1", "data")).Success, "Non-ASCII or whitespace CSI room rejected");
+        repo.Stored = original;
+        Check((await adminService.SuspendUserAsync(admin, r.StaffId)).Success && repo.Stored!.ApprovalStatus == "SUSPENDED" &&
+            !(await auth.ValidateSessionTokenAsync(jwt)).Success, "Suspension revokes the current session");
+        Check((await auth.VerifyCredentialsAsync(r.StaffId, r.Password)).Success &&
+            !(await auth.LoginAsync(r.StaffId, r.Password)).Success, "Password-only check remains separate from suspended login denial");
+        Check(!(await adminService.SuspendUserAsync(admin, r.StaffId)).Success, "Repeated suspension rejected");
+        Check((await adminService.UnsuspendUserAsync(admin, r.StaffId)).Success &&
+            !(await auth.ValidateSessionTokenAsync(jwt)).Success, "Unsuspending does not revive an old token");
+        jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
+        Check((await adminService.RevokeSessionsAsync(admin, r.StaffId)).Success && !(await auth.ValidateSessionTokenAsync(jwt)).Success,
+            "Administrator revokes all prior JWT versions");
+        Check(repo.SecurityAudits.TakeLast(3).Select(x => x.Action).SequenceEqual(new[] { "SUSPEND_USER", "UNSUSPEND_USER", "REVOKE_SESSIONS" }),
+            "Successful account changes record security audits");
+        jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
+        await auth.LogoutAsync();
+        Check(auth.CurrentToken is null && !(await auth.ValidateSessionTokenAsync(jwt)).Success, "Logout clears local state and revokes session");
+        jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
+        Check(await repo.ResetPasswordAsync(repo.Stored!.UserId, repo.Stored.PasswordHash, repo.Stored.Salt, repo.Stored.PasswordHash) &&
+            !(await auth.ValidateSessionTokenAsync(jwt)).Success, "Password reset increments the revocation version");
+        original = repo.Stored;
+        repo.Stored = original with { ApprovalStatus = "REJECTED" };
+        Check((await auth.LoginAsync(r.StaffId, r.Password)).Message == AuthService.InvalidCredentials &&
+            !(await auth.ValidateSessionTokenAsync(JwtTokenManager.IssueToken(repo.Stored))).Success, "Rejected account cannot log in or validate a session");
+        repo.Stored = original with { TokenVersion = int.MaxValue };
+        Check(!(await adminService.RevokeSessionsAsync(admin, r.StaffId)).Success &&
+            !(await repo.ResetPasswordAsync(repo.Stored.UserId, repo.Stored.PasswordHash, repo.Stored.Salt, repo.Stored.PasswordHash)),
+            "Token version overflow is rejected");
+        repo.Stored = original;
+        var compatible = new CsiRecord(7, "R1", "{}", DateTime.UtcNow);
+        var roundTrip = System.Text.Json.JsonSerializer.Deserialize<CsiRecord>(System.Text.Json.JsonSerializer.Serialize(compatible));
+        Check(roundTrip == compatible && compatible.DeviceId == "esp32" && compatible.SessionId == "fhir",
+            "Both CSI constructors remain JSON compatible");
 
         // Chup anh cac man hinh WinForms de kiem tra bo cuc
         using (var loginForm = new LoginForm(auth)) Capture(loginForm, output, "login.png");
@@ -146,13 +296,15 @@ internal static class SelfTest
     {
         public Task<bool> ResetPasswordAsync(int userId, string expectedHash, string salt, string hash)
         {
-            if (Stored?.UserId != userId || Stored.PasswordHash != expectedHash) return Task.FromResult(false);
-            Stored = Stored with { Salt = salt, PasswordHash = hash };
+            if (Stored?.UserId != userId || Stored.PasswordHash != expectedHash || Stored.TokenVersion == int.MaxValue) return Task.FromResult(false);
+            Stored = Stored with { Salt = salt, PasswordHash = hash, TokenVersion = Stored.TokenVersion + 1 };
             return Task.FromResult(true);
         }
         public int Calls;
         public User? Stored;
         public bool ForceInsertRace;
+        public bool ThrowWrites;
+        public bool ThrowReads;
         public int ApprovalAudits;
         public Task<bool> ExistsAsync(string staffId, string email)
         {
@@ -170,6 +322,7 @@ internal static class SelfTest
         public Task<User?> FindAsync(string identifier)
         {
             Calls++;
+            if (ThrowReads) throw new IOException("Sensitive storage failure");
             return Task.FromResult(Stored is not null && (Stored.StaffId == identifier || string.Equals(Stored.Email, identifier, StringComparison.OrdinalIgnoreCase)) ? Stored : null);
         }
         public Task<DateTime> UpdateLastLoginAsync(int userId) => Task.FromResult(DateTime.Now);
@@ -179,9 +332,63 @@ internal static class SelfTest
         {
             if (Stored?.UserId != staffUserId || Stored.IsAdmin || Stored.ApprovalStatus != "PENDING" ||
                 (decision == "APPROVED" && Stored.RequestedRole != approvedRole)) return Task.FromResult(false);
-            Stored = Stored with { ApprovalStatus = decision, ApprovedRole = approvedRole };
+            Stored = Stored with { ApprovalStatus = decision, ApprovedRole = approvedRole, TokenVersion = Stored.TokenVersion + 1 };
+            SecurityAudits.Add(new(SecurityAudits.Count + 1, "BV-A999", Stored.StaffId, null, decision == "APPROVED" ? "APPROVE_USER" : "REJECT_USER", "SUCCESS", DateTime.UtcNow));
             ApprovalAudits++;
             return Task.FromResult(true);
         }
+        public List<SecurityAuditLogEntry> SecurityAudits { get; } = new();
+        public List<CsiRecord> CsiStore { get; } = new();
+
+        public Task<bool> RevokeSessionsAsync(string targetStaffId, string actorStaffId)
+        {
+            if (Stored is null || Stored.TokenVersion == int.MaxValue || !string.Equals(Stored.StaffId, targetStaffId, StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult(false);
+            Stored = Stored with { TokenVersion = Stored.TokenVersion + 1 };
+            SecurityAudits.Add(new(SecurityAudits.Count + 1, actorStaffId, targetStaffId, null, "REVOKE_SESSIONS", "SUCCESS", DateTime.UtcNow));
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> SuspendUserAsync(string targetStaffId, string actorStaffId)
+        {
+            if (string.Equals(targetStaffId, actorStaffId, StringComparison.OrdinalIgnoreCase) ||
+                Stored is null || Stored.TokenVersion == int.MaxValue || Stored.IsAdmin || Stored.ApprovalStatus != "APPROVED" ||
+                !string.Equals(Stored.StaffId, targetStaffId, StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult(false);
+            Stored = Stored with { ApprovalStatus = "SUSPENDED", TokenVersion = Stored.TokenVersion + 1 };
+            SecurityAudits.Add(new(SecurityAudits.Count + 1, actorStaffId, targetStaffId, null, "SUSPEND_USER", "SUCCESS", DateTime.UtcNow));
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> UnsuspendUserAsync(string targetStaffId, string actorStaffId)
+        {
+            if (Stored is null || Stored.TokenVersion == int.MaxValue || Stored.IsAdmin || Stored.ApprovalStatus != "SUSPENDED" ||
+                !string.Equals(Stored.StaffId, targetStaffId, StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult(false);
+            Stored = Stored with { ApprovalStatus = "APPROVED", TokenVersion = Stored.TokenVersion + 1 };
+            SecurityAudits.Add(new(SecurityAudits.Count + 1, actorStaffId, targetStaffId, null, "UNSUSPEND_USER", "SUCCESS", DateTime.UtcNow));
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> AssignNurseRoomAsync(string nurseStaffId, string roomNumber, string actorStaffId)
+        {
+            if (Stored is null || Stored.TokenVersion == int.MaxValue || Stored.IsAdmin || Stored.ApprovalStatus != "APPROVED" || Stored.ApprovedRole != "Nurse" ||
+                !string.Equals(Stored.StaffId, nurseStaffId, StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult(false);
+            Stored = Stored with { ManagedRoom = roomNumber.Trim(), TokenVersion = Stored.TokenVersion + 1 };
+            SecurityAudits.Add(new(SecurityAudits.Count + 1, actorStaffId, nurseStaffId, null, "ASSIGN_ROOM", "SUCCESS", DateTime.UtcNow));
+            return Task.FromResult(true);
+        }
+
+        public Task AddCsiRecordAsync(string roomNumber, string fhirJson)
+        {
+            if (ThrowWrites) throw new IOException("Sensitive storage failure");
+            CsiStore.Add(new(CsiStore.Count + 1, roomNumber, fhirJson, DateTime.UtcNow));
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<CsiRecord>> GetCsiRecordsByRoomAsync(string roomNumber, int limit) =>
+            Task.FromResult<IReadOnlyList<CsiRecord>>(
+                CsiStore.Where(c => c.RoomNumber == roomNumber).OrderByDescending(c => c.RecordedAt).ThenByDescending(c => c.Id).Take(Math.Clamp(limit, 1, 100)).ToList());
     }
 }

@@ -17,7 +17,7 @@ public sealed record UserProfile(int UserId, string StaffId, string FullName, st
 
 // Cac ban ghi yeu cau/phan hoi JSON cho dang nhap, duyet vai tro, TOTP va dat lai mat khau.
 public sealed record LoginRequest(string? Identifier, string? Password);
-public sealed record DecisionRequest(string? Decision, string? ApprovedRole);
+public sealed record DecisionRequest(string? Decision, string? ApprovedRole, string? ManagedRoom = null);
 public sealed record ApiResult(bool Success, string Message,
     IReadOnlyDictionary<string, string>? Errors = null, UserProfile? User = null,
     string? AccessToken = null, DateTimeOffset? ExpiresAt = null,

@@ -22,6 +22,43 @@ sealed class MemoryRepository:IUserRepository
     public Task<User?> FindAsync(string id){if(ThrowReads)throw new IOException("Sensitive details");return Task.FromResult(Users.Values.FirstOrDefault(x=>x.StaffId==id||x.Email==id));}
     public Task<DateTime> UpdateLastLoginAsync(int id){Users[id]=Users[id] with {LastLogin=DateTime.Now};return Task.FromResult(Users[id].LastLogin!.Value);}
     public Task<IReadOnlyList<User>> GetPendingUsersAsync()=>Task.FromResult<IReadOnlyList<User>>(Users.Values.Where(x=>!x.IsAdmin&&x.ApprovalStatus=="PENDING").ToArray());
-    public Task<bool> DecideRequestAsync(int id,int admin,string decision,string? role){if(!Users[admin].IsAdmin||!Users.TryGetValue(id,out var u)||u.IsAdmin||u.ApprovalStatus!="PENDING"||decision=="APPROVED"&&u.RequestedRole!=role)return Task.FromResult(false);Users[id]=u with {ApprovalStatus=decision,ApprovedRole=decision=="APPROVED"?role:null};Audits++;return Task.FromResult(true);}
-    public Task<bool> ResetPasswordAsync(int id,string expected,string salt,string hash){if(!Users.TryGetValue(id,out var u)||u.PasswordHash!=expected)return Task.FromResult(false);Users[id]=u with {Salt=salt,PasswordHash=hash};return Task.FromResult(true);}
+    public Task<bool> DecideRequestAsync(int id,int admin,string decision,string? role){if(!Users[admin].IsAdmin||!Users.TryGetValue(id,out var u)||u.IsAdmin||u.ApprovalStatus!="PENDING"||u.TokenVersion==int.MaxValue||decision=="APPROVED"&&u.RequestedRole!=role)return Task.FromResult(false);Users[id]=u with {ApprovalStatus=decision,ApprovedRole=decision=="APPROVED"?role:null,TokenVersion=u.TokenVersion+1};Audits++;return Task.FromResult(true);}
+    public Task<bool> ResetPasswordAsync(int id,string expected,string salt,string hash){if(!Users.TryGetValue(id,out var u)||u.PasswordHash!=expected)return Task.FromResult(false);Users[id]=u with {Salt=salt,PasswordHash=hash,TokenVersion=u.TokenVersion+1};return Task.FromResult(true);}
+    public List<SecurityAuditLogEntry> SecurityAudits { get; } = [];
+    public List<CsiRecord> CsiStore { get; } = [];
+
+    private Task<bool> ChangeUser(string target, string actor, string action, string? room = null)
+    {
+        var user = Users.Values.FirstOrDefault(u => string.Equals(u.StaffId, target, StringComparison.OrdinalIgnoreCase));
+        if (user is null || user.TokenVersion == int.MaxValue) return Task.FromResult(false);
+        if (action == "SUSPEND_USER" && (user.IsAdmin || user.ApprovalStatus != "APPROVED" ||
+                string.Equals(target, actor, StringComparison.OrdinalIgnoreCase)) ||
+            action == "UNSUSPEND_USER" && (user.IsAdmin || user.ApprovalStatus != "SUSPENDED") ||
+            action == "ASSIGN_ROOM" && (user.IsAdmin || user.ApprovalStatus != "APPROVED" || user.ApprovedRole != "Nurse"))
+            return Task.FromResult(false);
+        Users[user.UserId] = user with
+        {
+            TokenVersion = user.TokenVersion + 1,
+            ApprovalStatus = action == "SUSPEND_USER" ? "SUSPENDED" : action == "UNSUSPEND_USER" ? "APPROVED" : user.ApprovalStatus,
+            ManagedRoom = action == "ASSIGN_ROOM" ? room!.Trim() : user.ManagedRoom
+        };
+        SecurityAudits.Add(new(SecurityAudits.Count + 1, actor, target, null, action, "SUCCESS", DateTime.UtcNow));
+        return Task.FromResult(true);
+    }
+    public Task<bool> RevokeSessionsAsync(string targetStaffId, string actorStaffId) =>
+        ChangeUser(targetStaffId, actorStaffId, "REVOKE_SESSIONS");
+    public Task<bool> SuspendUserAsync(string targetStaffId, string actorStaffId) =>
+        ChangeUser(targetStaffId, actorStaffId, "SUSPEND_USER");
+    public Task<bool> UnsuspendUserAsync(string targetStaffId, string actorStaffId) =>
+        ChangeUser(targetStaffId, actorStaffId, "UNSUSPEND_USER");
+    public Task<bool> AssignNurseRoomAsync(string nurseStaffId, string roomNumber, string actorStaffId) =>
+        ChangeUser(nurseStaffId, actorStaffId, "ASSIGN_ROOM", roomNumber);
+    public Task AddCsiRecordAsync(string roomNumber, string fhirJson)
+    {
+        CsiStore.Add(new(CsiStore.Count + 1, roomNumber, fhirJson, DateTime.UtcNow));
+        return Task.CompletedTask;
+    }
+    public Task<IReadOnlyList<CsiRecord>> GetCsiRecordsByRoomAsync(string roomNumber, int limit) =>
+        Task.FromResult<IReadOnlyList<CsiRecord>>(CsiStore.Where(c => c.RoomNumber == roomNumber)
+            .OrderByDescending(c => c.RecordedAt).ThenByDescending(c => c.Id).Take(Math.Clamp(limit, 1, 100)).ToArray());
 }
