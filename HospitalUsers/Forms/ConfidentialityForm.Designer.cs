@@ -1,3 +1,5 @@
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh ConfidentialityForm.
+// Xu ly khi bam nut nam trong ConfidentialityForm.cs; Dispose don tai nguyen khi dong cua so.
 #nullable enable
 namespace HospitalUsers.Forms;
 
@@ -7,6 +9,7 @@ partial class ConfidentialityForm
     private TextBox txtAgreement = null!;
     private Button btnClose = null!;
 
+    // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
     {
         if (disposing) components?.Dispose();
@@ -19,6 +22,7 @@ partial class ConfidentialityForm
         txtAgreement = new TextBox();
         btnClose = new Button();
         SuspendLayout();
+        // Khung van ban chi doc hien thi noi dung thoa thuan bao mat
         txtAgreement.Name = "txtAgreement";
         txtAgreement.AccessibleName = "Nội dung thỏa thuận bảo mật bệnh viện";
         txtAgreement.Multiline = true;
@@ -30,6 +34,7 @@ partial class ConfidentialityForm
         txtAgreement.Size = new Size(720, 510);
         txtAgreement.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         txtAgreement.TabIndex = 0;
+        // Nut quay lai dang ky va thiet lap kich thuoc hop thoai
         btnClose.Name = "btnClose";
         btnClose.Text = "Quay lại đăng ký";
         btnClose.Location = new Point(550, 548);

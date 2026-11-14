@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
+# Sao luu roi cai thu tuc doi mat khau tren Ubuntu.
+# Can tep backup-sql.sh va cau hinh Docker cua may chu.
 set -Eeuo pipefail
+# Kiem tra quyen root, sao luu DB roi nap tep 003-password-reset.sql vao container hospital-sql.
 if [[ $EUID -ne 0 ]]; then
     echo 'Run with sudo bash ~/hospital-server/apply-password-reset.sh'
     exit 1

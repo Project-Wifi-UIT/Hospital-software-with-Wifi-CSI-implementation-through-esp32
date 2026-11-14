@@ -1,7 +1,10 @@
+// Dinh nghia cac ham ma giao dien co the goi de dang nhap va quan tri.
+// Nho dung chung danh sach ham, giao dien co the lam viec voi API hoac kho thu.
 using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
+// Hop dong dang ky, dang nhap va dang xuat co ban cua tang giao dien.
 public interface IAuthService
 {
     Task<OperationResult> RegisterAsync(Registration input);
@@ -9,12 +12,14 @@ public interface IAuthService
     Task LogoutAsync();
 }
 
+// Hop dong doc danh sach cho duyet va duyet/tu choi vai tro cho quan tri vien.
 public interface IAdminService
 {
     Task<(IReadOnlyList<User>? Users, string? Error)> LoadPendingAsync(User admin);
     Task<(bool Success, string Message)> DecideAsync(User admin, int staffUserId, string decision, string? approvedRole);
 }
 
+// Mo rong xac thuc hai buoc (OTP/TOTP va khoi phuc mat khau).
 public interface IOtpAuthService : IAuthService
 {
     Task<OperationResult> SendOtpAsync(string deliveryTicket, string email);
@@ -24,6 +29,7 @@ public interface IOtpAuthService : IAuthService
     Task<OperationResult> ResetPasswordAsync(string recoveryToken, string password, string confirmation);
 }
 
+// Bo sung buoc nhap ma thiet lap TOTP mot lan do quan tri cap qua SSH.
 public interface IAuthenticatorAuthService : IOtpAuthService
 {
     Task<OperationResult> BeginAuthenticatorSetupAsync(string challengeId, string enrollmentToken);

@@ -1,3 +1,5 @@
+// Chuyen yeu cau TOTP sang man hinh AuthenticatorForm.
+// Phan dem gio va gui lai email chi con phuc vu luong cu.
 using HospitalUsers.Models;
 using HospitalUsers.Services;
 
@@ -11,6 +13,7 @@ public partial class OtpForm : AppForm
     private DateTimeOffset resendAt;
     private DateTimeOffset expiresAt;
     public OperationResult? Result { get; private set; }
+    // Khoi tao hop thoai nhap OTP va gan bo dem thoi gian
     public OtpForm()
     {
         InitializeComponent();
@@ -20,6 +23,7 @@ public partial class OtpForm : AppForm
         timerCountdown.Tick += (_, _) => UpdateCountdown();
         FormClosing += (_, e) => e.Cancel = busy;
     }
+    // Nhan challenge OTP va bat dau dem nguoc hieu luc/thoi gian cho gui lai
     public OtpForm(IOtpAuthService auth, OperationResult challenge) : this()
     {
         service = auth; challengeId = challenge.ChallengeId!; purpose = challenge.OtpPurpose!;
@@ -27,6 +31,7 @@ public partial class OtpForm : AppForm
         resendAt = DateTimeOffset.UtcNow.AddSeconds(60);
         UpdateCountdown(); timerCountdown.Start();
     }
+    // Cap nhat dong ho dem nguoc hieu luc ma va thoi gian cho nut gui lai
     private void UpdateCountdown()
     {
         int remain = Math.Max(0, (int)(expiresAt - DateTimeOffset.UtcNow).TotalSeconds);
@@ -35,11 +40,13 @@ public partial class OtpForm : AppForm
         btnGuiLai.Text = wait > 0 ? $"Gửi lại ({wait}s)" : "Gửi lại mã";
         btnGuiLai.Enabled = !busy && wait == 0;
     }
+    // Khoa tam thoi cac control trong luc dang xac thuc hoac gui lai ma
     private void SetBusy(bool value)
     {
         busy = value; btnXacThuc.Enabled = btnHuy.Enabled = txtOtp.Enabled = !value;
         UpdateCountdown();
     }
+    // Kiem tra dinh dang 6 chu so va gui ma OTP len may chu xac thuc
     private async Task VerifyAsync()
     {
         if (busy || service is null) return;
@@ -50,6 +57,7 @@ public partial class OtpForm : AppForm
         txtOtp.Clear();
         if (Result.Success) { DialogResult = DialogResult.OK; Close(); }
     }
+    // Yeu cau gui lai ma OTP moi va dat lai moc thoi gian cho
     private async Task ResendAsync()
     {
         if (busy || service is null) return;
@@ -62,6 +70,7 @@ public partial class OtpForm : AppForm
         }
         lblThongBao.Text = result.Message; SetBusy(false);
     }
+    // Dieu phoi luong xac thuc hai buoc (Authenticator hoac OTP qua email)
     public static OperationResult Complete(IWin32Window owner, IOtpAuthService service, OperationResult start, string email = "")
     {
         if (start.OtpPurpose?.StartsWith("totp-",StringComparison.Ordinal)==true && service is IAuthenticatorAuthService authenticator)

@@ -1,3 +1,5 @@
+// Xu ly dang ky, dang nhap, lien ket ung dung xac thuc va doi mat khau.
+// Chi cap phien sau khi kiem tra ma xac thuc; lien ket ung dung khong tu dang nhap.
 using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
@@ -5,11 +7,14 @@ using HospitalUsers.Services;
 
 namespace HospitalApi;
 
+// Dieu phoi toan bo luong dang ky, dang nhap, lien ket TOTP, khoi phuc va doi mat khau.
 public sealed class AuthenticatorService(IUserRepository users,IAuthenticatorRepository credentials,
     AuthService passwords,AuthenticatorChallenges challenges,MfaSecretProtector protector,SessionStore sessions,TimeProvider clock)
 {
     private static (ApiResult,int) Invalid() => (new(false,"Mã hoặc yêu cầu không hợp lệ, đã dùng hoặc hết hạn. Hãy thử lại."),400);
-    public static string SessionVersion(User user,AuthenticatorCredential credential) => AuthenticatorCodes.Hash(OtpStore.CredentialVersion(user)+":"+credential.Id);
+    // Tao chuoi phien ban thong tin xac thuc: doi mat khau, doi MFA hay tang TokenVersion deu lam phien cu het hieu luc.
+    public static string SessionVersion(User user,AuthenticatorCredential credential) => AuthenticatorCodes.Hash(OtpStore.CredentialVersion(user)+":"+credential.Id+":"+user.TokenVersion);
+    // Khoi tao phien thu thach tam thoi (challenge) va tra ve URI QR khi can thiet lap TOTP.
     private (ApiResult,int) Challenge(AuthenticatorChallenge payload,bool showSecret=false)
     {
         var created=challenges.Create(payload);
@@ -25,6 +30,7 @@ public sealed class AuthenticatorService(IUserRepository users,IAuthenticatorRep
         return (new(true,message,ChallengeId:created.Value.Token,OtpPurpose:payload.Purpose,ExpiresAt:created.Value.Expiry,
             AuthenticatorSecret:showSecret?payload.Secret:null,AuthenticatorUri:uri),200);
     }
+    // Kiem tra du lieu dang ky, bam mat khau va tao thu thach gan TOTP truoc khi ghi nguoi dung vao DB.
     public async Task<(ApiResult,int)> Register(Registration input)
     {
         var r=input with { StaffId=input.StaffId??"",FullName=input.FullName??"",Email=input.Email??"",Phone=input.Phone??"",Password=input.Password??"",Confirmation=input.Confirmation??"" };
@@ -36,14 +42,17 @@ public sealed class AuthenticatorService(IUserRepository users,IAuthenticatorRep
         return Challenge(new("totp-registration",r.StaffId,"",Secret:AuthenticatorCodes.NewSecret(),
             Registration:r with {Password="",Confirmation=""},Salt:hash.Salt,PasswordHash:hash.Hash),true);
     }
+    // Xac thuc mat khau, chan tai khoan bi khoa/tu choi roi tao buoc nhap TOTP hoac ma kich hoat.
     public async Task<(ApiResult,int)> Login(LoginRequest input)
     {
         var result=await passwords.VerifyCredentialsAsync(input.Identifier??"",input.Password??"");
         if(!result.Success) return (new(false,result.Message==AuthService.InvalidCredentials||result.Errors is not null?result.Message:"Máy chủ không thể xác thực tài khoản.",result.Errors),result.Errors is not null?400:result.Message==AuthService.InvalidCredentials?401:503);
         var user=result.User!;
+        if(user.ApprovalStatus is "SUSPENDED" or "REJECTED") return (new(false,"Tài khoản không hoạt động."),403);
         var state=await credentials.Get(user.UserId);
         return Challenge(new(state is null?"totp-setup-required":"totp-login",user.StaffId,OtpStore.CredentialVersion(user),state?.Id));
     }
+    // Xac nhan ma thiet lap do quan tri cap qua SSH, sau do sinh khoa TOTP moi de nguoi dung quet QR.
     public async Task<(ApiResult,int)> Setup(AuthenticatorSetupRequest input)
     {
         var payload=challenges.Get(input.ChallengeId,"totp-setup-required",true);
@@ -54,6 +63,7 @@ public sealed class AuthenticatorService(IUserRepository users,IAuthenticatorRep
         if(!await credentials.HasEnrollment(user.UserId,tokenHash,clock.GetUtcNow())||!challenges.Consume(input.ChallengeId)) return Invalid();
         return Challenge(new("totp-enrollment",user.StaffId,payload.CredentialVersion,Secret:AuthenticatorCodes.NewSecret(),EnrollmentHash:tokenHash),true);
     }
+    // Khoi tao buoc khoi phuc mat khau bang ma khoi phuc; khong de lo tai khoan co ton tai hay khong.
     public Task<(ApiResult,int)> Recovery(RecoveryRequest input)
     {
         string identifier=(input.Identifier??"").Trim();
@@ -66,6 +76,7 @@ public sealed class AuthenticatorService(IUserRepository users,IAuthenticatorRep
         var state=user is null?null:await credentials.Get(user.UserId);
         return Challenge(new("totp-recovery",user?.StaffId??"",user is null?"":OtpStore.CredentialVersion(user),state?.Id));
     }
+    // Xac minh ma TOTP hoac ma khoi phuc cho cac luong dang ky, lien ket MFA, dang nhap va khoi phuc.
     public async Task<(ApiResult,int)> Verify(OtpRequest input)
     {
         string purpose=input.Purpose??"";
@@ -98,7 +109,7 @@ public sealed class AuthenticatorService(IUserRepository users,IAuthenticatorRep
         }
         if(purpose is not ("totp-login" or "totp-recovery")) return Invalid();
         var current=await users.FindAsync(payload.StaffId);
-        if(current is null||OtpStore.CredentialVersion(current)!=payload.CredentialVersion) return Invalid();
+        if(current is null||current.ApprovalStatus is "SUSPENDED" or "REJECTED"||OtpStore.CredentialVersion(current)!=payload.CredentialVersion) return Invalid();
         var credential=await credentials.Get(current.UserId);
         if(credential is null||credential.Id!=payload.AuthenticatorId||credential.LockedUntil>clock.GetUtcNow()) return Invalid();
         string? recoveryHash=AuthenticatorCodes.RecoveryHash(code);
@@ -106,6 +117,7 @@ public sealed class AuthenticatorService(IUserRepository users,IAuthenticatorRep
         bool totp=purpose=="totp-login"&&recoveryHash is null&&AuthenticatorCodes.Verify(protector.Unprotect(credential.ProtectedSecret,current.StaffId),code,clock.GetUtcNow(),out matchedStep);
         if(!totp&&recoveryHash is null) { await credentials.Failed(current.UserId,clock.GetUtcNow()); return Invalid(); }
         // Consume challenge before atomic SQL replay check; a concurrent request cannot reuse it.
+        // Tieu thu thu thach truoc khi cap nhat SQL nguyen tu de hai yeu cau song song khong dung lai ma.
         if(!challenges.Consume(input.ChallengeId)) return Invalid();
         bool accepted=totp?await credentials.UseTotp(current.UserId,credential.Id,matchedStep,clock.GetUtcNow()):await credentials.UseRecovery(current.UserId,credential.Id,recoveryHash!,clock.GetUtcNow());
         if(!accepted) { await credentials.Failed(current.UserId,clock.GetUtcNow()); return Invalid(); }
@@ -120,6 +132,7 @@ public sealed class AuthenticatorService(IUserRepository users,IAuthenticatorRep
         var session=sessions.Create(current.StaffId,SessionVersion(current,credential));
         return session is null?(new(false,"Máy chủ đang bận."),503):(new(true,"Đăng nhập thành công.",User:UserProfile.From(current with {LastLogin=loginTime}),AccessToken:session.Value.Token,ExpiresAt:session.Value.ExpiresAt),200);
     }
+    // Dat mat khau moi sau khi da xac minh ma khoi phuc va thu hoi moi phien dang nhap cu.
     public async Task<(ApiResult,int)> Reset(PasswordResetRequest input)
     {
         var payload=challenges.Get(input.RecoveryToken,"totp-reset");

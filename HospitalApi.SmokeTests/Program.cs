@@ -1,13 +1,17 @@
+// Chon bo kiem thu va tao kho tai khoan gia cho cac bai thu.
+// Mac dinh khong ket noi database that; --sql-integration la che do rieng.
 using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
-if(args.Contains("--sql-integration")) await AuthenticatorSqlChecks.Run();
-else await AuthenticatorChecks.Run();
+if(args.Contains("--sql-integration")) { await AuthenticatorSqlChecks.Run(); await OperationsSqlChecks.Run(); }
+else { await OperationsChecks.Run(); await AuthenticatorChecks.Run(); }
+// Dong ho gia lap cho phep tua thoi gian de kiem thu het han OTP va khoa tai khoan
 sealed class MutableClock : TimeProvider
 {
     public DateTimeOffset Now = DateTimeOffset.UtcNow;
     public override DateTimeOffset GetUtcNow() => Now;
 }
+// Kho tai khoan gia trong bo nho dung cho SmokeTests
 sealed class MemoryRepository:IUserRepository
 {
     public const string AdminPassword="Network!123456";

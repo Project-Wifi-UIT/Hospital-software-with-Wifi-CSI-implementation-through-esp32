@@ -1,5 +1,10 @@
 # Authenticator app authentication
 
+Branch update: [JWT/account/CSI integration](FRIEND-INTEGRATION.md) retains this
+TOTP flow and adds server-signed JWT sessions. Migration 005 and a private
+`HOSPITAL_JWT_KEY` are required before starting the updated API. Existing sessions
+still end on logout or restart; current account/MFA state is rechecked per request.
+
 This change replaces email OTP with password plus RFC 6238 TOTP. There is no SMTP dependency and no passkey flow. Pair Google Authenticator, Microsoft Authenticator, or another compatible app using the locally generated QR code or manual key. Codes use SHA-1, six digits, and 30-second steps, accepting one adjacent time step for clock drift. Accepted steps cannot be reused, including across API restarts. Keep the VM clock synchronized.
 
 ## User flow

@@ -1,3 +1,5 @@
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh AppForm.
+// Xu ly khi bam nut nam trong AppForm.cs; Dispose don tai nguyen khi dong cua so.
 #nullable enable
 namespace HospitalUsers.Forms;
 
@@ -17,6 +19,7 @@ partial class AppForm
     private Label lblFeatureDetail2 = null!;
     private Label lblProject = null!;
 
+    // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
     {
         if (disposing) components?.Dispose();
@@ -27,6 +30,7 @@ partial class AppForm
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
+        // Khung sidebar ben trai va khung noi dung ben phai
         pnlSidebar = new Panel();
         pnlSidebar.Name = "pnlSidebar";
         pnlSidebar.Location = new Point(0, 0);
@@ -45,6 +49,7 @@ partial class AppForm
         Content.BackColor = Color.White;
         Content.AutoScroll = true;
         Content.TabIndex = 0;
+        // Tieu de thuong hieu, khau hieu va 3 muc gioi thieu tinh nang
         lblBrandMark = new Label();
         lblBrandMark.Name = "lblBrandMark";
         lblBrandMark.Location = new Point(30, 42);
@@ -135,6 +140,7 @@ partial class AppForm
         lblFeatureDetail2.AutoSize = false;
         lblFeatureDetail2.TabStop = false;
         pnlSidebar.Controls.Add(lblFeatureDetail2);
+        // Thong tin nhom phat trien va thiet lap chung cho form co so
         lblProject = new Label();
         lblProject.Name = "lblProject";
         lblProject.Location = new Point(30, 720);

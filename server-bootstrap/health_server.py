@@ -1,9 +1,12 @@
+# Mo trang nho de kiem tra ket noi HTTPS toi Ubuntu.
+# Khong xu ly dang nhap va khong doc ho so benh vien.
 """Public connectivity test. This does not serve hospital records or app authentication."""
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class HealthHandler(BaseHTTPRequestHandler):
+    # Xu ly yeu cau GET: tra JSON cho /health, trang xac nhan cho / va 404 cho duong dan khac.
     def do_GET(self):
         if self.path == "/health":
             body = json.dumps({"status": "ok", "stage": "connectivity-test"}).encode()
@@ -26,6 +29,7 @@ and database are not exposed by this test.</p><a href="/health">Check server hea
             body = b'{"error":"not_found"}'
             content_type = "application/json; charset=utf-8"
             status = 404
+        # Gan cac header bao mat co ban truoc khi gui noi dung phan hoi.
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -35,9 +39,11 @@ and database are not exposed by this test.</p><a href="/health">Check server hea
         self.end_headers()
         self.wfile.write(body)
 
+    # Tat log truy cap mac dinh ra console.
     def log_message(self, format, *args):
         pass
 
 
 if __name__ == "__main__":
+    # Lang nghe noi bo tren cong 18080 de phuc vu kiem tra tunnel HTTPS.
     ThreadingHTTPServer(("127.0.0.1", 18080), HealthHandler).serve_forever()

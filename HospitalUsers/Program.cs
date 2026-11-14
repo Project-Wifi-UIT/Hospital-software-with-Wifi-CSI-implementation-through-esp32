@@ -1,3 +1,5 @@
+// Mo ung dung Windows va chon cach ket noi may chu.
+// Che do thu va che do quan tri duoc chon bang tham so khi chay.
 using HospitalUsers.Data;
 using HospitalUsers.Forms;
 using HospitalUsers.Services;
@@ -8,10 +10,12 @@ internal static class Program
 {
     private const string StableApiUrl = "https://api.uitenglishclub.link";
 
+    // Diem vao giao dien Windows: chon che do quan tri, kiem thu tu dong, API Internet hoac SQL truc tiep.
     [STAThread]
     private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        // Che do --admin ket noi thang toi IP Tailscale cong 18082 va mo thang luong quan tri.
         if (args.Length > 0 && args[0] == "--admin")
         {
             try
@@ -26,6 +30,7 @@ internal static class Program
             }
             return;
         }
+        // Cac co kiem thu tu dong: chup giao dien MFA, kiem thu UI, kiem thu SQL va tu kiem tra.
         if (args.Length == 2 && args[0] == "--authenticator-ui-test")
         {
             Diagnostics.AuthenticatorUiTest.Run(args[1]);
@@ -47,10 +52,12 @@ internal static class Program
             Diagnostics.SelfTest.Run(args[1]);
             return;
         }
+        // Doc dia chi API tu bien moi truong hoac hospital-client.json; ban phat hanh luon uu tien API cong khai.
         var apiUrl = Environment.GetEnvironmentVariable("HOSPITAL_API_URL");
         var configPath = Path.Combine(AppContext.BaseDirectory, "hospital-client.json");
 #if CLIENT_DISTRIBUTION
         // A downloaded standalone client always defaults to the public API.
+        // Ban dong goi phat hanh cho nguoi dung luon tro ve API HTTPS cong khai mac dinh.
         apiUrl = StableApiUrl;
 #endif
         if (File.Exists(configPath))
@@ -69,6 +76,7 @@ internal static class Program
                 return;
             }
         }
+        // Chi dung ket noi SQL truc tiep cho che do bai tap cu khi khong dung API Internet.
         var databaseConnection = Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION");
 #if CLIENT_DISTRIBUTION
         databaseConnection = null;

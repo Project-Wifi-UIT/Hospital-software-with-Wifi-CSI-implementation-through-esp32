@@ -1,3 +1,5 @@
+# Cau hinh gui email cho phien ban cu va gui thu mot email.
+# Khong can cho TOTP hien tai; chay script nay se lien lac dich vu email.
 """Run locally on Ubuntu. The app password is hidden and is never sent to Codex."""
 import argparse
 import getpass
@@ -7,6 +9,7 @@ import ssl
 from email.message import EmailMessage
 from pathlib import Path
 
+# Kiem tra dia chi Gmail gui thu va doc mat khau ung dung 16 ky tu nhap an tu ban phim.
 parser = argparse.ArgumentParser()
 parser.add_argument("--sender", required=True)
 args = parser.parse_args()
@@ -15,6 +18,7 @@ if "\n" in args.sender or "\r" in args.sender or not args.sender.endswith("@gmai
 password = getpass.getpass("Gmail APP password (not your normal password): ").replace(" ", "")
 if len(password) != 16 or not password.isascii() or not password.isalnum():
     raise SystemExit("A Google app password must have 16 letters/digits, excluding spaces.")
+# Thu dang nhap SMTP Gmail qua STARTTLS va gui mot thu kiem tra den chinh tai khoan gui.
 try:
     with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as smtp:
         smtp.starttls(context=ssl.create_default_context())
@@ -27,6 +31,7 @@ try:
         smtp.send_message(message)
 except Exception as exc:
     raise SystemExit("SMTP authentication/delivery failed: " + type(exc).__name__ + ". Check your app password and Internet connection.")
+# Luu cau hinh SMTP vao smtp.env voi quyen 600 de chi chu so huu doc duoc.
 folder = Path.home() / ".config/hospital-api"
 folder.mkdir(mode=0o700, parents=True, exist_ok=True)
 target = folder / "smtp.env"

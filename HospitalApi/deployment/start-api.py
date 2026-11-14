@@ -1,9 +1,12 @@
+# Doc cau hinh rieng tren Ubuntu roi chay API.
+# Khong in mat khau; khoa JWT va thiet bi duoc doc tu security.env.
 """Keep the existing SQL password on Ubuntu; never transfer it to Windows."""
 import os
 import sys
 import ipaddress
 from pathlib import Path
 
+# Doc thong tin ket noi SQL Server tu app.env tren Ubuntu va lap chuoi ket noi noi bo.
 server_dir = Path.home() / "hospital-api"
 config = {}
 for line in (Path.home() / ".config/hospital-sql/app.env").read_text().splitlines():
@@ -23,6 +26,7 @@ os.environ["HOSPITAL_DB_CONNECTION"] = (
     + ";Encrypt=True;TrustServerCertificate=True;Connect Timeout=5;ConnectRetryCount=0;"
 )
 os.environ["ASPNETCORE_URLS"] = "http://127.0.0.1:18081"
+# Neu co admin.env (bat buoc quyen 600), mo them cong lang nghe rieng tren IP Tailscale.
 admin_config = Path.home() / ".config/hospital-api/admin.env"
 if admin_config.exists():
     if admin_config.stat().st_mode & 0o077:
@@ -46,6 +50,17 @@ if admin_config.exists():
 else:
     os.environ.pop("HOSPITAL_ADMIN_TAILSCALE_IP", None)
 os.environ.setdefault("HOSPITAL_MFA_KEY_FILE", str(Path.home() / ".config/hospital-api/authenticator.key"))
+# Doc khoa JWT va danh sach thiet bi tu tep rieng tren may chu.
+security_config = Path.home() / ".config/hospital-api/security.env"
+if security_config.exists():
+    if security_config.stat().st_mode & 0o077:
+        raise SystemExit("security.env must be private (chmod 600).")
+    for line in security_config.read_text().splitlines():
+        if line and not line.startswith("#") and "=" in line:
+            name, value = line.split("=", 1)
+            if name == "HOSPITAL_JWT_KEY" or name.startswith("CsiDevices__"):
+                os.environ[name] = value
+# Chay ban API trong che do Production, tat chan doan va giam muc log tranh lo du lieu.
 os.environ["ASPNETCORE_ENVIRONMENT"] = "Production"
 os.environ["Logging__LogLevel__Default"] = "Warning"
 os.environ["DOTNET_EnableDiagnostics"] = "0"

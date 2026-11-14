@@ -1,3 +1,5 @@
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh ForgotPasswordForm.
+// Xu ly khi bam nut nam trong ForgotPasswordForm.cs; Dispose don tai nguyen khi dong cua so.
 #nullable enable
 namespace HospitalUsers.Forms;
 
@@ -17,6 +19,7 @@ partial class ForgotPasswordForm
     private Button btnDoiMatKhau = null!;
     private Button btnHuy = null!;
     private Label lblThongBao = null!;
+    // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
     {
         if (disposing) components?.Dispose();
@@ -26,6 +29,7 @@ partial class ForgotPasswordForm
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
+        // Tieu de va huong dan 2 buoc khoi phuc mat khau
         lblTitle = new Label();
         lblTitle.Name = "lblTitle";
         lblTitle.Location = new Point(48, 35);
@@ -46,6 +50,7 @@ partial class ForgotPasswordForm
         lblSubtitle.AutoSize = false;
         lblSubtitle.TabStop = false;
         Content.Controls.Add(lblSubtitle);
+        // O nhap ma nhan vien/email va nut xac minh ma khoi phuc
         lblTaiKhoan = new Label();
         lblTaiKhoan.Name = "lblTaiKhoan";
         lblTaiKhoan.Location = new Point(48, 200);
@@ -82,6 +87,7 @@ partial class ForgotPasswordForm
         btnNhanMa.FlatAppearance.BorderSize = 0;
         btnNhanMa.TabIndex = 1;
         Content.Controls.Add(btnNhanMa);
+        // Cap o nhap mat khau moi va xac nhan mat khau (mo khoa o buoc 2)
         lblMatKhauMoi = new Label();
         lblMatKhauMoi.Name = "lblMatKhauMoi";
         lblMatKhauMoi.Location = new Point(48, 342);
@@ -136,6 +142,7 @@ partial class ForgotPasswordForm
         lblHint.AutoSize = false;
         lblHint.TabStop = false;
         Content.Controls.Add(lblHint);
+        // Nut doi mat khau, nut huy, nhan thong bao va thuoc tinh form
         btnDoiMatKhau = new Button();
         btnDoiMatKhau.Name = "btnDoiMatKhau";
         btnDoiMatKhau.Location = new Point(416, 666);

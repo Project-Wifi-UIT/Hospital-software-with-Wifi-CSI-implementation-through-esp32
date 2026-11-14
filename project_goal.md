@@ -1,5 +1,17 @@
 # Wi-Fi Sensing Project Goals
 
+## Branch update: FRIEND-INTEGRATION-01 (2026-11-14)
+
+The owner explicitly requested integration of the friend's JWT, account-management
+and CSI proposal, retaining SQL Server/TOTP, plus Vietnamese ASCII source comments.
+This authorizes this bounded software implementation ahead of hardware validation.
+See [the implemented contract and limitations](docs/FRIEND-INTEGRATION.md) and
+[task record](docs/issues/friend-integration.md). The branch now contains a bounded
+v1 raw-record upload/read surface, device-room checks, SQL migration 005 and tests.
+It does not complete the original recorder/session/manifest pipeline or establish
+hardware/clinical evidence. Earlier “no CSI routes/schema” observations below are
+historical baseline statements, not the state of this branch. No deployment occurred.
+
 ## Context
 
 The project currently contains a hospital authentication application and a local ESP32 CSI recorder prototype. The CSI recorder has useful reliability features, but it is stored under the ignored `output/` directory and is not yet integrated into the hospital system.

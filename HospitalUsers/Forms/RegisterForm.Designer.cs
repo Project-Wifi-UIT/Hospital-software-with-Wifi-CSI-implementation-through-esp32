@@ -1,3 +1,5 @@
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh RegisterForm.
+// Xu ly khi bam nut nam trong RegisterForm.cs; Dispose don tai nguyen khi dong cua so.
 #nullable enable
 namespace HospitalUsers.Forms;
 
@@ -39,6 +41,7 @@ partial class RegisterForm
     private Button btnHuy = null!;
     private Label lblThongBao = null!;
 
+    // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
     {
         if (disposing) components?.Dispose();
@@ -49,6 +52,7 @@ partial class RegisterForm
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
+        // Tieu de trang va chi dan 2 buoc dang ky
         lblPageTitle = new Label();
         lblPageTitle.Name = "lblPageTitle";
         lblPageTitle.Location = new Point(48, 35);
@@ -79,6 +83,7 @@ partial class RegisterForm
         lblStep.AutoSize = false;
         lblStep.TabStop = false;
         Content.Controls.Add(lblStep);
+        // Hang 1: ho ten va ma nhan vien kem nhan bao loi
         lblFullName = new Label();
         lblFullName.Name = "lblFullName";
         lblFullName.Location = new Point(48, 208);
@@ -145,6 +150,7 @@ partial class RegisterForm
         lblErrorStaffId.AutoSize = false;
         lblErrorStaffId.TabStop = false;
         Content.Controls.Add(lblErrorStaffId);
+        // Hang 2: email nhan OTP va so dien thoai kem nhan bao loi
         lblEmail = new Label();
         lblEmail.Name = "lblEmail";
         lblEmail.Location = new Point(48, 310);
@@ -211,6 +217,7 @@ partial class RegisterForm
         lblErrorPhone.AutoSize = false;
         lblErrorPhone.TabStop = false;
         Content.Controls.Add(lblErrorPhone);
+        // Hang 3: danh sach khoa/phong va vai tro de nghi
         lblDepartment = new Label();
         lblDepartment.Name = "lblDepartment";
         lblDepartment.Location = new Point(48, 412);
@@ -260,7 +267,7 @@ partial class RegisterForm
         cboVaiTro.ForeColor = Color.FromArgb(21, 49, 89);
         cboVaiTro.TabIndex = 5;
         cboVaiTro.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboVaiTro.Items.AddRange(new object[] { "Chọn vai trò", "Bác sĩ", "Điều dưỡng", "Kỹ sư hệ thống" });
+        cboVaiTro.Items.AddRange(new object[] { "Chọn vai trò", "Bác sĩ", "Điều dưỡng" });
         cboVaiTro.SelectedIndex = 0;
         Content.Controls.Add(cboVaiTro);
         lblErrorRole = new Label();
@@ -273,6 +280,7 @@ partial class RegisterForm
         lblErrorRole.AutoSize = false;
         lblErrorRole.TabStop = false;
         Content.Controls.Add(lblErrorRole);
+        // Hang 4: mat khau, xac nhan mat khau va thanh chi bao do manh
         lblPassword = new Label();
         lblPassword.Name = "lblPassword";
         lblPassword.Location = new Point(48, 514);
@@ -349,6 +357,7 @@ partial class RegisterForm
         lblDoManhMatKhau.AutoSize = false;
         lblDoManhMatKhau.TabStop = false;
         Content.Controls.Add(lblDoManhMatKhau);
+        // Checkbox dong y thoa thuan bao mat va lien ket mo noi dung thoa thuan
         chkDongYBaoMat = new CheckBox();
         chkDongYBaoMat.Name = "chkDongYBaoMat";
         chkDongYBaoMat.Location = new Point(48, 643);
@@ -377,6 +386,7 @@ partial class RegisterForm
         lblErrorConsent.AutoSize = false;
         lblErrorConsent.TabStop = false;
         Content.Controls.Add(lblErrorConsent);
+        // Cum nut dang ky, huy, nhan thong bao va thuoc tinh form
         btnDangKy = new Button();
         btnDangKy.Name = "btnDangKy";
         btnDangKy.Location = new Point(552, 704);

@@ -1,3 +1,5 @@
+// Thu luu TOTP va ma khoi phuc tren SQL Server thu rieng.
+// Chi nhan database co ten bat dau bang HospitalMfaTest_.
 using System.Security.Cryptography;
 using HospitalApi;
 using HospitalUsers.Data;
@@ -7,8 +9,10 @@ using HospitalUsers.Services;
 using Microsoft.Data.SqlClient;
 using OtpNet;
 
+// Kiem thu TOTP, chong replay song song, khoa tai khoan va doi mat khau tren SQL Server thu
 internal static class AuthenticatorSqlChecks
 {
+    // Thuc thi cac buoc dang ky, xac thuc dong thoi, dung ma khoi phuc va reset mat khau qua stored procedure
     public static async Task Run()
     {
         string connection=Environment.GetEnvironmentVariable("HOSPITAL_TEST_DB_CONNECTION")??throw new InvalidOperationException("Test connection missing");
@@ -19,7 +23,7 @@ internal static class AuthenticatorSqlChecks
         void Check(bool ok,string message){if(!ok)throw new Exception("SQL CHECK FAILED: "+message);Console.WriteLine("PASS: "+message);count++;}
         var users=new UserRepository(()=>connection);var credentials=new SqlAuthenticatorRepository(()=>connection);
         var clock=new MutableClock();var protector=new MfaSecretProtector(RandomNumberGenerator.GetBytes(32));
-        var challenges=new AuthenticatorChallenges(clock);var sessions=new SessionStore(clock);
+        var challenges=new AuthenticatorChallenges(clock);var sessions=new SessionStore(clock,new JwtTokenManager(RandomNumberGenerator.GetBytes(32),clock));
         var service=new AuthenticatorService(users,credentials,new AuthService(users),challenges,protector,sessions,clock);
         Check(await credentials.IsConfigured(),"Migration available to restricted application login");
         var registration=new Registration("BV-S123","SQL Test","sqltest@gmail.com","CNTT","Nurse","0912345678","Secure!987654","Secure!987654",true);

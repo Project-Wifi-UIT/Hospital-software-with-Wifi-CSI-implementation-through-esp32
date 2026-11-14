@@ -1,3 +1,5 @@
+# Mo Word de xuat bao cao thanh PDF phuc vu xem bo cuc.
+# Can Microsoft Word tren may; khong sua logic cua ung dung benh vien.
 $ErrorActionPreference = 'Stop'
 $reportPath = 'D:\Doc\[Network Programming]\BaiTap2.2\reports\BaoCao_GiaiThichCode_WinForms_PostgreSQL.docx'
 $pdfPath = 'D:\Doc\[Network Programming]\BaiTap2.2\reports\_work\report-qa.pdf'

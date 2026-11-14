@@ -1,3 +1,5 @@
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh AdminForm.
+// Xu ly khi bam nut nam trong AdminForm.cs; Dispose don tai nguyen khi dong cua so.
 #nullable enable
 namespace HospitalUsers.Forms;
 
@@ -21,6 +23,7 @@ partial class AdminForm
     private Button btnTuChoi = null!;
     private Label lblThongBao = null!;
 
+    // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
     {
         if (disposing) components?.Dispose();
@@ -31,6 +34,7 @@ partial class AdminForm
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
+        // Vung tieu de va mo ta man hinh quan tri
         lblPageTitle = new Label();
         lblPageTitle.Name = "lblPageTitle";
         lblPageTitle.Location = new Point(48, 35);
@@ -51,6 +55,7 @@ partial class AdminForm
         lblPageSubtitle.AutoSize = false;
         lblPageSubtitle.TabStop = false;
         Content.Controls.Add(lblPageSubtitle);
+        // Bang danh sach yeu cau dang ky dang cho duyet
         grdYeuCauChoDuyet = new DataGridView();
         grdYeuCauChoDuyet.Name = "grdYeuCauChoDuyet";
         grdYeuCauChoDuyet.Location = new Point(48, 158);
@@ -78,6 +83,7 @@ partial class AdminForm
         grdYeuCauChoDuyet.DefaultCellStyle.SelectionForeColor = Color.FromArgb(21, 49, 89);
         grdYeuCauChoDuyet.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 251, 255);
         Content.Controls.Add(grdYeuCauChoDuyet);
+        // Dinh nghia cac cot hien thi thong tin tai khoan cho duyet
         colUserId = new DataGridViewTextBoxColumn();
         colUserId.Name = "UserId";
         colUserId.HeaderText = "ID";
@@ -108,6 +114,7 @@ partial class AdminForm
         grdYeuCauChoDuyet.Columns.Add(colCreatedAt);
         colUserId.Visible = false;
         colCreatedAt.FillWeight = 75;
+        // Khu vuc chon vai tro duoc cap va cac nut duyet/tu choi/tai lai
         lblRole = new Label();
         lblRole.Name = "lblRole";
         lblRole.Location = new Point(48, 555);
@@ -126,7 +133,7 @@ partial class AdminForm
         cboCapVaiTro.ForeColor = Color.FromArgb(21, 49, 89);
         cboCapVaiTro.TabIndex = 1;
         cboCapVaiTro.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboCapVaiTro.Items.AddRange(new object[] { "Doctor", "Nurse", "Edge_Engineer" });
+        cboCapVaiTro.Items.AddRange(new object[] { "Doctor", "Nurse" });
         cboCapVaiTro.SelectedIndex = 0;
         Content.Controls.Add(cboCapVaiTro);
         btnTaiLai = new Button();
@@ -179,6 +186,7 @@ partial class AdminForm
         btnTuChoi.TabIndex = 4;
         btnTuChoi.ForeColor = Color.FromArgb(0, 108, 239);
         Content.Controls.Add(btnTuChoi);
+        // Nhan thong bao trang thai va thiet lap thuoc tinh form
         lblThongBao = new Label();
         lblThongBao.Name = "lblThongBao";
         lblThongBao.Location = new Point(48, 646);

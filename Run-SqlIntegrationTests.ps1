@@ -1,11 +1,15 @@
+# Mo duong SSH va chay bai thu SQL cua ung dung Windows.
+# Bai thu tao tai khoan; chi chay khi da chon dung moi truong thu.
 $ErrorActionPreference = 'Stop'
 $sshOptions = @('-o','BatchMode=yes','-o','ConnectTimeout=10','-o','StrictHostKeyChecking=yes','-o','HostKeyAlias=192.168.1.42')
+# Build ung dung, doc mat khau DB tu may chu qua SSH voi HostKeyAlias co dinh.
 & dotnet build (Join-Path $PSScriptRoot 'HospitalUsers\HospitalUsers.csproj') -c Release --no-restore
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 $lines = & ssh @sshOptions khim@100.125.141.13 'cat /home/khim/.config/hospital-sql/app.env'
 if ($LASTEXITCODE -ne 0) { throw 'Cannot read SQL connection configuration.' }
 $line = $lines | Where-Object { $_.StartsWith('DB_PASSWORD=') } | Select-Object -First 1
 if (-not $line) { throw 'Missing database configuration.' }
+# Mo tunnel SSH cuc bo cong 12433 -> 1433, chay --sql-test roi luon dong tunnel va xoa bien moi truong.
 $tunnelArgs = @('-N') + $sshOptions + @('-o','ExitOnForwardFailure=yes','-L','127.0.0.1:12433:127.0.0.1:1433','khim@100.125.141.13')
 $tunnel = Start-Process -FilePath 'ssh.exe' -ArgumentList $tunnelArgs -WindowStyle Hidden -PassThru
 $previous = $env:HOSPITAL_DB_CONNECTION

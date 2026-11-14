@@ -1,5 +1,8 @@
+# Kiem tra ban cap nhat tren database thu truoc khi doi ban chay.
+# Co sao luu va quay lai ban cu neu loi; chi chay khi da duoc phep trien khai.
 """Verified VM upgrade. Run with sudo in SSH; secrets stay on Ubuntu."""
 import datetime
+import base64
 import json
 import os
 from pathlib import Path
@@ -14,6 +17,7 @@ import urllib.request
 
 os.umask(0o077)
 
+# Yeu cau chay bang sudo tu tai khoan khim va dong ho he thong da dong bo NTP (cho TOTP).
 if os.geteuid() != 0 or os.environ.get("SUDO_USER") != "khim":
     raise SystemExit("Run as khim using sudo python3.")
 if subprocess.run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"], capture_output=True, text=True, check=True).stdout.strip() != "yes":
@@ -26,6 +30,7 @@ suffix = secrets.token_hex(4)
 work = Path("/var/snap/docker/common/hospital-authenticator") / (stamp + "-" + suffix)
 work.mkdir(parents=True, mode=0o700)
 os.chmod(work.parent, 0o700)
+# Cac ham tien ich chay lenh he thong, truy van sqlcmd trong container va cai tep dung quyen.
 def run(args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 def sql(text):
@@ -51,6 +56,7 @@ def install(source, target, mode=0o700):
 def connection(user, password, database):
     quote = lambda value: '"' + value.replace('"', '""') + '"'
     return 'Server=tcp:127.0.0.1,1433;Database=' + quote(database) + ';User ID=' + quote(user) + ';Password=' + quote(password) + ';Encrypt=True;TrustServerCertificate=True;'
+# Doc cau hinh hien tai, xac nhan symlink phien ban dang chay va kiem tra du goi cai dat.
 config = dict(line.split("=",1) for line in (home / ".config/hospital-sql/app.env").read_text().splitlines() if "=" in line and not line.startswith("#"))
 if config.get("DB_DATABASE", "QuanLyNguoiDung") != "QuanLyNguoiDung" or config.get("DB_USER", "hospital_app") != "hospital_app":
     raise SystemExit("Unexpected database configuration; stop for inspection.")
@@ -59,11 +65,24 @@ if not current.is_symlink():
     raise SystemExit("Expected an existing release symlink; stop for inspection.")
 old_release = current.resolve()
 old_launcher = (home / "hospital-api/start-api.py").read_bytes()
-for required in ("api/HospitalApi", "tests/HospitalApi.SmokeTests", "database/002-profile.sql", "database/003-password-reset.sql", "database/004-authenticator.sql"):
+# Kiem tra khoa truoc khi cham vao database; khong tu tao khoa mac dinh.
+security_file = home / ".config/hospital-api/security.env"
+if not security_file.is_file() or security_file.stat().st_mode & 0o077:
+    raise SystemExit("Prepare private security.env with HOSPITAL_JWT_KEY before deployment.")
+security_values = dict(line.split("=", 1) for line in security_file.read_text().splitlines() if "=" in line and not line.startswith("#"))
+try:
+    jwt_text = security_values["HOSPITAL_JWT_KEY"]
+    jwt_key = base64.b64decode(jwt_text, validate=True)
+    if len(jwt_key) != 32 or base64.b64encode(jwt_key).decode() != jwt_text:
+        raise ValueError()
+except (KeyError, ValueError):
+    raise SystemExit("HOSPITAL_JWT_KEY must encode 32 random bytes as canonical Base64.")
+for required in ("api/HospitalApi", "tests/HospitalApi.SmokeTests", "database/002-profile.sql", "database/003-password-reset.sql", "database/004-authenticator.sql", "database/005-account-csi.sql"):
     if not (package / required).is_file():
         raise SystemExit(f"Package incomplete: {required}")
 for executable in (package / "api/HospitalApi", package / "tests/HospitalApi.SmokeTests"):
     executable.chmod(0o755)
+# Tao database thu tam (HospitalMfaTest_*), chay migration 002-005 va bo kiem thu SQL roi xoa.
 test_database = "HospitalMfaTest_" + suffix
 created_test = False
 try:
@@ -83,7 +102,7 @@ GRANT SELECT,INSERT ON dbo.Users TO hospital_app;
 GRANT UPDATE ON dbo.Users(LanDangNhapCuoi) TO hospital_app;
 GO
 """)
-    for migration in ("002-profile.sql", "003-password-reset.sql", "004-authenticator.sql"):
+    for migration in ("002-profile.sql", "003-password-reset.sql", "004-authenticator.sql", "005-account-csi.sql"):
         sql((package / "database" / migration).read_text().replace("[QuanLyNguoiDung]", "[" + test_database + "]"))
     inspected = json.loads(run(["docker", "inspect", "hospital-sql"], capture_output=True, text=True).stdout)[0]
     container_env = dict(v.split("=",1) for v in inspected["Config"]["Env"] if "=" in v)
@@ -94,11 +113,13 @@ GO
 finally:
     if created_test:
         sql(f"ALTER DATABASE [{test_database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{test_database}];")
+# Sao luu database that, ap dung migration 004-005 va dam bao khoa ma hoa MFA da ton tai.
 print("Disposable SQL integration checks passed; preparing live backup.", flush=True)
 backup_inside = "/var/opt/mssql/backup/migration/pre-authenticator-" + stamp + "-" + suffix + ".bak"
 sql(f"BACKUP DATABASE [QuanLyNguoiDung] TO DISK=N'{backup_inside}' WITH COPY_ONLY, INIT, CHECKSUM; RESTORE VERIFYONLY FROM DISK=N'{backup_inside}' WITH CHECKSUM;")
 run(["docker", "cp", "hospital-sql:" + backup_inside, str(work / "pre-authenticator.bak")])
 sql((package / "database/004-authenticator.sql").read_text())
+sql((package / "database/005-account-csi.sql").read_text())
 owned_dir(home / ".config")
 owned_dir(home / ".config/hospital-api")
 key = home / ".config/hospital-api/authenticator.key"
@@ -110,6 +131,7 @@ if not key.exists():
     os.chown(key, account.pw_uid, account.pw_gid)
 if len(key.read_bytes()) != 32 or key.stat().st_mode & 0o077:
     raise RuntimeError("Existing MFA key is invalid or not private; refusing to replace it.")
+# Chep ban API moi vao thu muc releases/, kiem tra cau hinh roi chuyen symlink va xac nhan /health; loi thi tu rollback.
 owned_dir(home / "hospital-api")
 owned_dir(home / "hospital-api/releases")
 release_name = "authenticator-" + stamp + "-" + suffix

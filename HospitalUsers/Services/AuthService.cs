@@ -1,3 +1,5 @@
+// Xu ly mat khau va luong SQL truc tiep cua bai tap.
+// Dang nhap qua Internet phai di tiep qua AuthenticatorService de kiem tra TOTP.
 using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
@@ -5,6 +7,7 @@ using Microsoft.Data.SqlClient;
 
 namespace HospitalUsers.Services;
 
+// Dich vu dang ky va kiem tra mat khau truc tiep voi kho SQL (hoac duoc API goi lai).
 public sealed class AuthService(IUserRepository repository) : IAuthService
 {
     public Task LogoutAsync() => Task.CompletedTask;
@@ -12,9 +15,11 @@ public sealed class AuthService(IUserRepository repository) : IAuthService
     public const string ConnectionError = "Không thể kết nối cơ sở dữ liệu. Vui lòng kiểm tra máy chủ và kết nối SSH rồi thử lại.";
     private const string Duplicate = "Mã nhân viên hoặc email đã được sử dụng.";
     // A dummy PBKDF2 verification keeps unknown-user work comparable to a wrong password.
+    // Chay bam PBKDF2 gia khi khong tim thay tai khoan de thoi gian phan hoi dong deu, tranh do tai khoan.
     private const string DummySalt = "AAAAAAAAAAAAAAAAAAAAAA==";
     private const string DummyHash = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
+    // Kiem tra du lieu dau vao, bam mat khau bang PBKDF2 va luu ho so dang ky moi.
     public async Task<OperationResult> RegisterAsync(Registration input)
     {
         var errors = Validation.Register(input);
@@ -32,6 +37,7 @@ public sealed class AuthService(IUserRepository repository) : IAuthService
         catch (Exception ex) { return Failure(ex); }
     }
 
+    // Dang nhap cho che do SQL truc tiep: xac thuc mat khau va cap nhat moc LanDangNhapCuoi.
     public async Task<OperationResult> LoginAsync(string identifier, string password)
     {
         var verified = await VerifyCredentialsAsync(identifier, password);
@@ -45,6 +51,7 @@ public sealed class AuthService(IUserRepository repository) : IAuthService
     }
 
     // Server-side password check only. Login timestamps/sessions wait for OTP.
+    // Chi kiem tra mat khau va trang thai tai khoan; khong cap phien hay ghi gio dang nhap o buoc nay.
     public async Task<OperationResult> VerifyCredentialsAsync(string identifier, string password)
     {
         var errors = Validation.Login(identifier, password);
@@ -54,11 +61,13 @@ public sealed class AuthService(IUserRepository repository) : IAuthService
             var user = await repository.FindAsync(identifier.Trim());
             bool verified = await Task.Run(() => PasswordHasher.Verify(password, user?.Salt ?? DummySalt, user?.PasswordHash ?? DummyHash));
             if (user is null || !verified) return new(false, InvalidCredentials);
+            if (user.ApprovalStatus is "SUSPENDED" or "REJECTED") return new(false, InvalidCredentials);
             return new(true, "Đã xác thực mật khẩu.", User: user);
         }
         catch (Exception ex) { return Failure(ex); }
     }
 
+    // Chuyen doi ngoai le he thong thanh thong bao than thien cho giao dien.
     private static OperationResult Failure(Exception ex) => ex switch
     {
         ConfigurationException => new(false, "Chưa có cấu hình kết nối. Hãy mở ứng dụng bằng Start-App.ps1."),

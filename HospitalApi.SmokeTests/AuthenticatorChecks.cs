@@ -1,3 +1,5 @@
+// Thu luong mat khau, TOTP, ma khoi phuc va dang xuat qua API.
+// Dung tai khoan gia va dong ho dieu khien duoc de thu het han va nhap sai.
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -13,8 +15,10 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Logging;
 using OtpNet;
 
+// Bo kiem thu toan dien API dang ky, TOTP, phan quyen admin, rate limit va thu hoi token
 internal static class AuthenticatorChecks
 {
+    // Dung host API trong bo nho va chay 61 kiem tra tu ma hoa secret den dang xuat va lockout
     public static async Task Run()
     {
         int count=0,requestNumber=0;
@@ -25,7 +29,7 @@ internal static class AuthenticatorChecks
         var protector=new MfaSecretProtector(RandomNumberGenerator.GetBytes(32));
         var credentials=new MemoryAuthenticators(users);
         await AdminBoundaryChecks.CheckProductionComposition(users,clock,credentials,protector);
-        await using var app=ApiHost.Build(["--Logging:LogLevel:Default=Warning",
+        await using var app=ApiHost.Build(["--HOSPITAL_JWT_KEY=" + Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)), "--Logging:LogLevel:Default=Warning",
             "--HOSPITAL_ADMIN_TAILSCALE_IP=100.84.120.104"],users,clock,credentials,protector,
             services =>
             {
@@ -57,6 +61,7 @@ internal static class AuthenticatorChecks
             if(token is not null)req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
             using var response=await http.SendAsync(req);return response.StatusCode;
         }
+        // Helpers sinh ma TOTP 6 so va thuc hien luong dang nhap 2 buoc
         string Code(string secret)=>new Totp(Base32Encoding.ToBytes(secret)).ComputeTotp(clock.Now.UtcDateTime);
         async Task<ApiResult> Login(string id,string password)
         {
@@ -77,6 +82,7 @@ internal static class AuthenticatorChecks
         var bad=await Post("/api/auth/login",new LoginRequest("BV-A999","Wrong!987654"));
         var missing=await Post("/api/auth/login",new LoginRequest("BV-Z999","Wrong!987654"));
         Check(bad.Status==HttpStatusCode.Unauthorized&&bad.Result==missing.Result,"Unknown account and wrong password indistinguishable");
+        // Kiem tra lien ket Authenticator cho admin, tieu huy token va chong replay
         var adminBegin=(await Post("/api/auth/login",new LoginRequest("BV-A999",MemoryRepository.AdminPassword))).Result;
         Check(adminBegin.OtpPurpose=="totp-setup-required"&&adminBegin.AuthenticatorSecret is null&&adminBegin.AccessToken is null,"Password alone cannot enroll or sign in");
         Check(!(await Post("/api/auth/authenticator/setup",new AuthenticatorSetupRequest(adminBegin.ChallengeId,new string('A',64)))).Result.Success,"Enrollment requires administrative token");
@@ -92,7 +98,7 @@ internal static class AuthenticatorChecks
         Check(!(await Post("/api/auth/otp/verify",new OtpRequest(sameStep.ChallengeId,Code(setup.AuthenticatorSecret!),sameStep.OtpPurpose))).Result.Success,"Enrollment code cannot be reused for login");
         var adminLogin=await Login("BV-A999",MemoryRepository.AdminPassword);
         string adminToken=adminLogin.AccessToken!;
-        Check(adminLogin.Success&&adminToken?.Length==64,"Password plus TOTP issues administrator session token");
+        Check(adminLogin.Success&&adminToken?.Split('.').Length==3,"Password plus TOTP issues administrator session token");
         Check(await Get("/api/me",adminToken)==HttpStatusCode.OK,"Administrator session authenticates profile request");
         Check(await Get("/api/admin/pending",adminToken,privateSocket:false)==HttpStatusCode.NotFound,"Loopback conceals admin queue even with administrator token");
         Check(await Get("/api/admin/pending",privateSocket:false)==HttpStatusCode.NotFound,"Loopback conceals admin queue without authentication");
@@ -108,6 +114,7 @@ internal static class AuthenticatorChecks
             Check(denied.StatusCode==HttpStatusCode.NotFound&&users.Audits==0,"Forwarded Tailscale address cannot bypass loopback boundary or write audit");
         }
         Check(adminLogin.AuthenticatorSecret is null&&adminLogin.RecoveryCodes is null,"Normal login never reveals secrets or recovery codes");
+        // Kiem tra dang ky nhan vien, phan quyen duyet va gioi han chi duyet dung vai tro yeu cau
         var r=new Registration("BV-T123","Nguyễn Minh","tester@gmail.com","Cấp cứu","Nurse","0912345678","Secure!987654","Secure!987654",true);
         var register=(await Post("/api/auth/register",r)).Result;
         Check(register.OtpPurpose=="totp-registration"&&users.Users.Count==1,"Registration waits for authenticator proof before inserting account");
@@ -118,7 +125,7 @@ internal static class AuthenticatorChecks
         Check(users.Users[1].PasswordHash!=r.Password&&credentials.Records[1].ProtectedSecret!=register.AuthenticatorSecret,"Passwords hashed and authenticator secret encrypted");
         Check((await Post("/api/auth/register",r)).Status==HttpStatusCode.BadRequest,"Duplicate registration rejected");
         var login=await Login(r.StaffId,r.Password);string token=login.AccessToken!;
-        Check(login.Success&&token.Length==64&&await Get("/api/me",token)==HttpStatusCode.OK,"Staff signs in without SMTP or email access");
+        Check(login.Success&&token.Split('.').Length==3&&await Get("/api/me",token)==HttpStatusCode.OK,"Staff signs in without SMTP or email access");
         Check(await Get("/api/admin/pending",token)==HttpStatusCode.Forbidden,"Staff cannot access administrator queue");
         Check((await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Nurse"),token)).Status==HttpStatusCode.Forbidden,"Client cannot forge administrator identity");
         Check(users.Users[1].ApprovalStatus=="PENDING"&&users.Audits==0,"Denied staff decision leaves account and audit unchanged");
@@ -131,6 +138,7 @@ internal static class AuthenticatorChecks
         string code=Code(register.AuthenticatorSecret!);
         var parallel=await Task.WhenAll(Post("/api/auth/otp/verify",new OtpRequest(a.ChallengeId,code,a.OtpPurpose)),Post("/api/auth/otp/verify",new OtpRequest(b.ChallengeId,code,b.OtpPurpose)));
         Check(parallel.Count(x=>x.Result.Success)==1,"One TOTP time step accepted across parallel challenges only once");
+        // Kiem tra khoi phuc mat khau bang recovery code, thu hoi JWT cu va khoa sau 5 lan sai
         var recovery=(await Post("/api/auth/forgot-password",new RecoveryRequest(r.StaffId))).Result;
         var unknown=(await Post("/api/auth/forgot-password",new RecoveryRequest("BV-Z999"))).Result;
         Check(recovery.Message==unknown.Message&&recovery.ChallengeId?.Length==unknown.ChallengeId?.Length,"Recovery does not reveal account existence");
@@ -154,6 +162,7 @@ internal static class AuthenticatorChecks
         clock.Now=clock.Now.AddMinutes(6);
         Check(!(await Post("/api/auth/otp/verify",new OtpRequest(locked.ChallengeId,Code(register.AuthenticatorSecret!),locked.OtpPurpose))).Result.Success,"Challenges expire after five minutes");
         Check((await Login(r.StaffId,newPassword)).Success,"Account works after lock expires");
+        // Kiem tra client WinForms goi API dang nhap, doc profile, dang xuat va rate limit 429
         using var client=new HospitalApiClient(address);
         clock.Now=clock.Now.AddSeconds(31);
         var clientStart=await client.LoginAsync(r.StaffId,newPassword);
@@ -170,7 +179,7 @@ internal static class AuthenticatorChecks
         // a server that acknowledges logout without actually revoking the token.
         var logoutSession=await Login(r.StaffId,newPassword);
         string logoutToken=logoutSession.AccessToken!;
-        Check(logoutSession.Success&&logoutToken?.Length==64&&await Get("/api/me",logoutToken)==HttpStatusCode.OK,
+        Check(logoutSession.Success&&logoutToken?.Split('.').Length==3&&await Get("/api/me",logoutToken)==HttpStatusCode.OK,
             "Captured logout token authenticates profile before revocation");
         var logoutResponse=await Post("/api/auth/logout",new {},logoutToken);
         Check(logoutResponse.Status==HttpStatusCode.OK&&logoutResponse.Result.Success,"Server acknowledges authenticated logout");
@@ -191,6 +200,7 @@ internal static class AuthenticatorChecks
     }
 }
 
+// Kho du lieu TOTP/ma khoi phuc trong bo nho dung cho AuthenticatorChecks
 internal sealed class MemoryAuthenticators(MemoryRepository users):IAuthenticatorRepository
 {
     public readonly Dictionary<int,AuthenticatorCredential> Records=new();

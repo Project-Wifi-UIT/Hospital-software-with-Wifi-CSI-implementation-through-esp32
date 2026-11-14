@@ -1,5 +1,10 @@
 # Local API smoke checks
 
+The current branch also runs `OperationsChecks`: JWT validation, session revocation,
+account management and bounded CSI uploads/reads. `OperationsSqlChecks` is part of
+the explicit `--sql-integration` mode and requires migrations 002–005 on matching
+disposable databases. See [integration contract](../docs/FRIEND-INTEGRATION.md).
+
 Task `ADMIN-SMOKE-01`: repair the admin-route smoke baseline without changing
 authentication or authorization policy. Owner: Codex; handoff to Agy/Copilot.
 

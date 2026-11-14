@@ -1,6 +1,6 @@
 # Hospital software with future WiFi CSI integration
 
-Use the organization repository’s [main branch](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/tree/main) to build and run the Windows Forms client, ASP.NET Core API, and standalone UI preview. The current application runs independently of the planned ESP32 WiFi Channel State Information (CSI) integration.
+This branch, [`feature/private-admin-client`](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/tree/feature/private-admin-client), contains the current Windows Forms client, ASP.NET Core API, standalone UI preview, and the reviewed admin-access documentation and smoke-test boundary work. The application still runs independently of the planned ESP32 WiFi Channel State Information (CSI) integration.
 
 Keep database passwords, SMTP credentials, tunnel tokens and local configuration outside Git.
 
@@ -18,7 +18,7 @@ Nhóm: Nguyễn Đăng Khiêm (25520840),
 | --- | --- |
 | `HospitalUsers/` | Ứng dụng Windows Forms với các form `.cs`, `.Designer.cs`, `.resx`; đăng ký, đăng nhập, hồ sơ, quên mật khẩu và quản trị |
 | `HospitalApi/` | ASP.NET Core API: xác thực OTP, phiên đăng nhập và kiểm tra quyền trên server |
-| `HospitalApi.SmokeTests/` | Kiểm thử API cô lập với kho dữ liệu và hộp thư thử nghiệm |
+| `HospitalApi.SmokeTests/` | Kiểm thử API cô lập với người dùng tổng hợp và kho dữ liệu trong bộ nhớ; không dùng SQL, SMTP, SMS hoặc dịch vụ production |
 | `database/` | Script cập nhật SQL Server và hỗ trợ quản trị Ubuntu |
 | `UI-Preview/` | Project giao diện độc lập, dữ liệu mô phỏng, bố cục thích ứng; chưa kết nối nghiệp vụ/API |
 | `reports/`, `docs/` | Báo cáo, tài liệu học tập và bằng chứng kiểm thử |
@@ -27,14 +27,14 @@ Nhóm: Nguyễn Đăng Khiêm (25520840),
 
 #### Chạy ứng dụng
 
-Cài .NET 10 SDK trên Windows. Nếu dùng Visual Studio, cài thêm workload **.NET desktop development**. Mở PowerShell tại thư mục gốc của nhánh `main` và chạy:
+Cài .NET 10 SDK trên Windows. Nếu dùng Visual Studio, cài thêm workload **.NET desktop development**. Mở PowerShell tại thư mục gốc của nhánh hiện tại và chạy:
 
 ```powershell
 curl.exe --fail --show-error https://api.uitenglishclub.link/health
 .\Start-InternetApp.ps1 -ApiUrl 'https://api.uitenglishclub.link'
 ```
 
-Kết quả health cần có `"status":"ok"`. Script tự build và mở ứng dụng Windows Forms. Nếu không chỉ định URL, launcher dùng cấu hình môi trường hoặc tệp `api-url.local.txt` nếu có, rồi mới dùng tên miền Cloudflare của nhóm. Lệnh trên chỉ định rõ tên miền để ghi đè cấu hình cục bộ. Đăng nhập bằng tài khoản thử được cấp, chọn gửi OTP và nhập mã từ email. Trang chủ trên trình duyệt hiển thị trạng thái API. Các thao tác đăng ký, đăng nhập và duyệt tài khoản thực hiện trong ứng dụng Windows.
+Kết quả health cần có `"status":"ok"`. Script tự build và mở ứng dụng Windows Forms. Nếu không chỉ định URL, launcher dùng cấu hình môi trường hoặc tệp `api-url.local.txt` nếu có, rồi mới dùng tên miền Cloudflare của nhóm. Lệnh trên chỉ định rõ tên miền để ghi đè cấu hình cục bộ. Đăng nhập bằng tài khoản thử được cấp và sử dụng mã từ ứng dụng xác thực; xem [hợp đồng authenticator hiện tại](docs/AUTHENTICATOR.md). Các endpoint gửi hoặc gửi lại email OTP cũ hiện trả về `410` và không còn là luồng đăng nhập hiện tại. Trang chủ trên trình duyệt hiển thị trạng thái API. Các thao tác đăng ký, đăng nhập và duyệt tài khoản thực hiện trong ứng dụng Windows.
 
 - **Bản ZIP Windows x64** — Giải nén toàn bộ và chạy `HospitalUsers.exe`. Xem [hướng dẫn cho người dùng bản ZIP](docs/CLIENT-QUICKSTART.txt).
 - **Triển khai hoặc cập nhật server Ubuntu** — Xem [hướng dẫn SQL Server, SMTP, API và Cloudflare Tunnel](HospitalApi/README.md#deploy-or-update-the-api-on-ubuntu).
@@ -53,13 +53,22 @@ dotnet run --project UI-Preview/HospitalManagement.csproj
 #### Kiểm thử
 
 ```powershell
+dotnet build HospitalApi/HospitalApi.csproj -c Release
 dotnet build HospitalUsers/HospitalUsers.csproj -c Release
 dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release
 dotnet build UI-Preview/HospitalManagement.csproj -c Release
 dotnet run --project UI-Preview/HospitalManagement.csproj -c Release --no-build -- --capture-ui test-output/ui-main
+git diff --check
 ```
 
-Các kiểm thử trên không thay thế kiểm thử database Ubuntu hoặc gửi email SMTP thật. [Bằng chứng SQL/UI ngày 13/10](reports/evidence/2026-10-13/README.md) ghi rõ phạm vi lịch sử.
+Smoke suite hiện xác nhận 80 kiểm tra về authenticator/API, ranh giới mạng quản trị và pipeline production bình thường. Các kiểm thử này không thay thế kiểm thử database Ubuntu, SMTP thật, SMS, Tailscale/Cloudflare thật, phần cứng hoặc phiên người dùng thủ công. [README smoke test](HospitalApi.SmokeTests/README.md) ghi rõ phạm vi và giới hạn. [Bằng chứng SQL/UI ngày 13/10](reports/evidence/2026-10-13/README.md) chỉ là bằng chứng lịch sử.
+
+## Trạng thái nhánh `feature/private-admin-client`
+
+- Luồng authenticator app và recovery code là luồng xác thực hiện tại.
+- Smoke tests có test-only composition để mô phỏng private socket; production vẫn yêu cầu ranh giới mạng quản trị và quyền administrator ở server.
+- Tài liệu admin account access, inventory và decision/test plan đã được ghi nhận, nhưng triển khai SMS, staff-directory matching, recovery evidence, database migration và production account flow vẫn bị khóa chờ owner approval.
+- CSI firmware, recorder, schema, hardware validation và ingestion API chưa được triển khai trên nhánh này.
 
 #### Báo cáo và học tập
 
@@ -68,7 +77,7 @@ Các kiểm thử trên không thay thế kiểm thử database Ubuntu hoặc g�
 - [Rà soát dự án](docs/PROJECT-REVIEW.md).
 - [Quy tắc mỗi commit push trên một nhánh mới](CONTRIBUTING.md).
 
-Trên `main`, `HospitalUsers/` là ứng dụng nghiệp vụ và `UI-Preview/` là project xem trước độc lập.
+Trên nhánh này, `HospitalUsers/` là ứng dụng nghiệp vụ và `UI-Preview/` là project xem trước độc lập.
 
 ## Organization collaboration and policy
 

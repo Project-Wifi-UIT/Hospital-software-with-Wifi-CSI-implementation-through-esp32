@@ -1,3 +1,5 @@
+// Thu dang ky, dang nhap, duyet tai khoan va chup giao dien.
+// Chu yeu dung kho gia; ket noi that chi xay ra o cac nhanh thu duoc ghi ro.
 using HospitalUsers.Data;
 using HospitalUsers.Forms;
 using HospitalUsers.Models;
@@ -6,8 +8,10 @@ using HospitalUsers.Services;
 
 namespace HospitalUsers.Diagnostics;
 
+// Bo kiem thu noi bo WinForms dung kho gia (tru nhanh thu tu choi ket noi)
 internal static class SelfTest
 {
+    // Chay luong kiem thu trong Form an va ghi ket qua ra self-test.txt
     internal static void Run(string output)
     {
         Directory.CreateDirectory(output);
@@ -22,6 +26,7 @@ internal static class SelfTest
         Application.Run(host);
     }
 
+    // Kiem tra validation, bam mat khau, duyet quyen admin va chup anh giao dien
     private static async Task ExecuteAsync(string output, List<string> results)
     {
         void Check(bool success, string name)
@@ -61,6 +66,7 @@ internal static class SelfTest
         Check(PasswordHasher.Verify(r.Password, h1.Salt, h1.Hash) && !PasswordHasher.Verify("wrong", h1.Salt, h1.Hash), "PBKDF2 verification accepts correct password only");
         Check(!PasswordHasher.Verify(r.Password, "bad", "bad"), "Malformed stored hash is handled without crashing");
 
+        // Kiem tra phan quyen va quy trinh duyet tai khoan admin tren du lieu gia
         var adminService = new AdminService(repo);
         var nonAdminLoad = await adminService.LoadPendingAsync(login.User!);
         Check(nonAdminLoad.Users is null && nonAdminLoad.Error is not null, "Non-admin cannot load approval queue");
@@ -76,6 +82,7 @@ internal static class SelfTest
             "Approval updates account and records an audit entry");
         Check((await adminService.LoadPendingAsync(admin)).Users?.Count == 0, "Approved account leaves pending queue");
 
+        // Chup anh cac man hinh WinForms de kiem tra bo cuc
         using (var loginForm = new LoginForm(auth)) Capture(loginForm, output, "login.png");
         using (var delivery = new OtpDeliveryForm()) Capture(delivery, output, "otp-delivery.png");
         using (var otp = new OtpForm()) Capture(otp, output, "otp-code.png");
@@ -122,6 +129,7 @@ internal static class SelfTest
         results.Add("Live database migration, live registration, and SQL service-stop test are pending; these checks do not claim those results.");
     }
 
+    // Hien thi form tam thoi va luu anh chup ra file PNG
     private static void Capture(Form form, string output, string name)
     {
         form.Show();
@@ -133,6 +141,7 @@ internal static class SelfTest
         form.Hide();
     }
 
+    // Kho du lieu gia trong bo nho thay the SQL Server khi chay SelfTest
     private sealed class MemoryRepository : IUserRepository
     {
         public Task<bool> ResetPasswordAsync(int userId, string expectedHash, string salt, string hash)

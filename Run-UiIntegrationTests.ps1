@@ -1,12 +1,16 @@
+# Chay bai thu giao dien voi container SQL thu da mo rieng.
+# Khong tu tao container; can chuan bi bo thu truoc khi chay.
 # Requires the explicitly started isolated fixture; never controls hospital-sql.
 $ErrorActionPreference = 'Stop'
 $sshOptions = @('-o','BatchMode=yes','-o','ConnectTimeout=10','-o','StrictHostKeyChecking=yes','-o','HostKeyAlias=192.168.1.42')
+# Build ung dung roi kiem tra container thu co lap (run-isolated-sql-test.sh) da san sang chua.
 & dotnet build (Join-Path $PSScriptRoot 'HospitalUsers\HospitalUsers.csproj') -c Release --no-restore
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 $state = & ssh @sshOptions khim@100.125.141.13 'cat /home/khim/hospital-sql-test/state'
 if ($LASTEXITCODE -ne 0 -or $state -ne 'ready') { throw 'Start the isolated fixture first.' }
 $secret = & ssh @sshOptions khim@100.125.141.13 'cat /home/khim/hospital-sql-test/password.txt'
 if ($LASTEXITCODE -ne 0 -or -not $secret) { throw 'Missing fixture credentials.' }
+# Mo tunnel SSH toi cong 15433 cua container thu, chay --ui-test roi don sach tunnel va mat khau tam.
 $tunnelArgs = @('-N') + $sshOptions + @('-o','ExitOnForwardFailure=yes','-L','127.0.0.1:12434:127.0.0.1:15433','khim@100.125.141.13')
 $tunnel = Start-Process -FilePath 'ssh.exe' -ArgumentList $tunnelArgs -WindowStyle Hidden -PassThru
 $previous = $env:HOSPITAL_DB_CONNECTION

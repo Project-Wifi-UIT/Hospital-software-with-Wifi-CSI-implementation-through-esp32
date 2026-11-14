@@ -1,9 +1,12 @@
+// Doc va ghi ho so tai khoan trong SQL Server.
+// Dung tham so truy van de du lieu nhap khong bi hieu thanh cau lenh SQL.
 using System.Data;
 using Microsoft.Data.SqlClient;
 using HospitalUsers.Models;
 
 namespace HospitalUsers.Data;
 
+// Giao dien doc/ghi tai khoan nguoi dung, tach lop SQL khoi tang dich vu.
 public interface IUserRepository
 {
     Task<bool> ExistsAsync(string staffId, string email);
@@ -18,8 +21,10 @@ public interface IUserRepository
 public sealed class DuplicateUserException : Exception;
 public sealed class ConfigurationException : Exception;
 
+// Cai dat truy van dbo.Users tren SQL Server voi tham so hoa va timeout co dinh.
 public sealed class UserRepository(Func<string> connectionString) : IUserRepository
 {
+    // Kiem tra thu tuc doi mat khau da ton tai va tai khoan ung dung co quyen EXECUTE hay chua.
     public async Task<bool> CanResetPasswordAsync()
     {
         await using var connection = Connection();
@@ -27,6 +32,7 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
         await connection.OpenAsync();
         return Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
     }
+    // Goi thu tuc ResetUserPassword de doi salt va mat khau bam neu khop ban bam cu.
     public async Task<bool> ResetPasswordAsync(int userId, string expectedHash, string salt, string hash)
     {
         await using var connection = Connection();
@@ -48,6 +54,7 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
     private static SqlCommand Command(SqlConnection connection, string sql) =>
         new(sql, connection) { CommandTimeout = 10 };
 
+    // Kiem tra trung ma nhan vien hoac email truoc khi tao tai khoan moi.
     public async Task<bool> ExistsAsync(string staffId, string email)
     {
         await using var connection = Connection();
@@ -58,6 +65,7 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
         return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
     }
 
+    // Them ban ghi nguoi dung moi o trang thai PENDING; trung khoa duy nhat se nem DuplicateUserException.
     public async Task AddAsync(Registration r, string salt, string hash)
     {
         await using var connection = Connection();
@@ -80,13 +88,14 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
         catch (SqlException ex) when (ex.Number is 2601 or 2627) { throw new DuplicateUserException(); }
     }
 
+    // Tim ho so nhan vien theo ma nhan vien hoac email.
     public async Task<User?> FindAsync(string identifier)
     {
         await using var connection = Connection();
         using var cmd = Command(connection, """
             SELECT UserId, TenDangNhap, HoTen, Email, KhoaPhong, VaiTroDeNghi,
                    SoDienThoai, DongYBaoMat, NgayTao, LanDangNhapCuoi, Salt, MatKhauBam,
-                   IsAdmin, ApprovalStatus, ApprovedRole
+                   IsAdmin, ApprovalStatus, ApprovedRole, ManagedRoom, TokenVersion
             FROM dbo.Users WHERE TenDangNhap=@identifier OR Email=@identifier
             """);
         cmd.Parameters.Add("@identifier", SqlDbType.NVarChar, 100).Value = identifier;
@@ -98,9 +107,10 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
             reader.IsDBNull(4) ? null : reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5),
             reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetBoolean(7),
             reader.GetDateTime(8), reader.IsDBNull(9) ? null : reader.GetDateTime(9), reader.GetString(10), reader.GetString(11),
-            reader.GetBoolean(12), reader.GetString(13), reader.IsDBNull(14) ? null : reader.GetString(14));
+            reader.GetBoolean(12), reader.GetString(13), reader.IsDBNull(14) ? null : reader.GetString(14), reader.GetString(15), reader.GetInt32(16));
     }
 
+    // Cap nhat thoi gian dang nhap cuoi va tra ve moc gio cua SQL Server.
     public async Task<DateTime> UpdateLastLoginAsync(int userId)
     {
         await using var connection = Connection();
@@ -113,13 +123,14 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
         return (DateTime)(await cmd.ExecuteScalarAsync() ?? throw new InvalidOperationException());
     }
 
+    // Doc danh sach tai khoan dang cho duyet (khong tra ve salt va mat khau bam).
     public async Task<IReadOnlyList<User>> GetPendingUsersAsync()
     {
         await using var connection = Connection();
         using var cmd = Command(connection, """
             SELECT UserId, TenDangNhap, HoTen, Email, KhoaPhong, VaiTroDeNghi,
                    SoDienThoai, DongYBaoMat, NgayTao, LanDangNhapCuoi, Salt,
-                   MatKhauBam, IsAdmin, ApprovalStatus, ApprovedRole
+                   MatKhauBam, IsAdmin, ApprovalStatus, ApprovedRole, ManagedRoom, TokenVersion
             FROM dbo.Users WHERE ApprovalStatus='PENDING' AND IsAdmin=0
             ORDER BY NgayTao, UserId
             """);
@@ -131,10 +142,11 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
                 reader.IsDBNull(3) ? "" : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4),
                 reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6),
                 reader.GetBoolean(7), reader.GetDateTime(8), reader.IsDBNull(9) ? null : reader.GetDateTime(9),
-                "", "", reader.GetBoolean(12), reader.GetString(13), reader.IsDBNull(14) ? null : reader.GetString(14)));
+                "", "", reader.GetBoolean(12), reader.GetString(13), reader.IsDBNull(14) ? null : reader.GetString(14), reader.GetString(15), reader.GetInt32(16)));
         return users;
     }
 
+    // Duyet hoac tu choi yeu cau vai tro va ghi bang ApprovalAudit trong cung giao dich.
     public async Task<bool> DecideRequestAsync(int staffUserId, int adminUserId, string decision, string? approvedRole)
     {
         await using var connection = Connection();

@@ -1,3 +1,5 @@
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh LoginForm.
+// Xu ly khi bam nut nam trong LoginForm.cs; Dispose don tai nguyen khi dong cua so.
 #nullable enable
 namespace HospitalUsers.Forms;
 
@@ -20,6 +22,7 @@ partial class LoginForm
     private Label lblThongBao = null!;
     private Button btnQuenMatKhau = null!;
 
+    // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
     {
         if (disposing) components?.Dispose();
@@ -30,6 +33,7 @@ partial class LoginForm
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
+        // Tieu de va mo ta man hinh dang nhap
         lblPageTitle = new Label();
         lblPageTitle.Name = "lblPageTitle";
         lblPageTitle.Location = new Point(100, 72);
@@ -52,6 +56,7 @@ partial class LoginForm
         lblPageSubtitle.TabStop = false;
         lblPageSubtitle.TextAlign = ContentAlignment.MiddleCenter;
         Content.Controls.Add(lblPageSubtitle);
+        // Truong nhap email noi bo hoac ma nhan vien va nhan bao loi
         lblIdentifier = new Label();
         lblIdentifier.Name = "lblIdentifier";
         lblIdentifier.Location = new Point(100, 235);
@@ -85,6 +90,7 @@ partial class LoginForm
         lblLoiTaiKhoan.AutoSize = false;
         lblLoiTaiKhoan.TabStop = false;
         Content.Controls.Add(lblLoiTaiKhoan);
+        // Truong nhap mat khau, checkbox hien mat khau va nut quen mat khau
         lblPassword = new Label();
         lblPassword.Name = "lblPassword";
         lblPassword.Location = new Point(100, 355);
@@ -140,6 +146,7 @@ partial class LoginForm
         btnQuenMatKhau.Cursor = Cursors.Hand;
         btnQuenMatKhau.TabIndex = 3;
         Content.Controls.Add(btnQuenMatKhau);
+        // Cum nut dang nhap, dang ky tai khoan moi, thoat va nhan thong bao loi
         btnDangNhap = new Button();
         btnDangNhap.Name = "btnDangNhap";
         btnDangNhap.Location = new Point(100, 530);

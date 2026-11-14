@@ -35,3 +35,5 @@ test-output/
 tmp/
 output/
 reports/_work/
+.agents/
+.codex/

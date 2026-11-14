@@ -1,3 +1,5 @@
+// Thu bam phim, chuyen man hinh va xu ly mat ket noi SQL.
+// Chi dung voi database thu rieng; script co dung va mo lai container thu.
 using System.Reflection;
 using HospitalUsers.Data;
 using HospitalUsers.Forms;
@@ -5,8 +7,10 @@ using HospitalUsers.Services;
 
 namespace HospitalUsers.Diagnostics;
 
+// Kiem thu tuong tac ban phim (Tab/Enter/Escape), chuyen form va mat ket noi SQL
 internal static class UiWorkflowTest
 {
+    // Khoi chay form an thuc thi kich ban UI va ghi ui-test.txt
     internal static void Run(string output)
     {
         Directory.CreateDirectory(output);
@@ -20,6 +24,7 @@ internal static class UiWorkflowTest
         };
         Application.Run(host);
     }
+    // Helpers tim control theo ten, mo phong phim tat dialog, cho trang thai va chup anh
     private static T C<T>(Control form, string name) where T : Control => form.Controls.Find(name, true).SingleOrDefault() as T ?? throw new InvalidOperationException("Missing control " + name + "; disposed=" + form.IsDisposed);
     private static void Key(Form form, Keys key) => typeof(Form).GetMethod("ProcessDialogKey", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(form, [key]);
     private static async Task Until(Func<bool> ready)
@@ -32,6 +37,7 @@ internal static class UiWorkflowTest
         form.Refresh(); using var bitmap = new Bitmap(form.Width, form.Height);
         form.DrawToBitmap(bitmap, new Rectangle(0, 0, form.Width, form.Height)); bitmap.Save(path);
     }
+    // Kiem tra thu tu Tab/Enter tren RegisterForm, LoginForm, MainForm va tinh huong dung SQL container
     private static async Task Execute(string output, List<string> log)
     {
         void Check(bool ok, string name) { if (!ok) throw new InvalidOperationException(name); log.Add("PASS: " + name); }
@@ -125,6 +131,7 @@ internal static class UiWorkflowTest
         Check((await auth.LoginAsync(id,password)).Success,"BT08 recovery: same account authenticates after SQL service restarts");
         log.Add("UTC SQL recovered: " + DateTimeOffset.UtcNow.ToString("O"));
     }
+    // Dieu khien stop/start container SQL co lap qua SSH cho bai test BT08
     private static async Task<string> Fixture(string command)
     {
         var start=new System.Diagnostics.ProcessStartInfo("ssh.exe") { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true };
@@ -138,6 +145,7 @@ internal static class UiWorkflowTest
         if(process.ExitCode!=0) throw new InvalidOperationException("Isolated fixture control failed.");
         return (await stdout).Trim();
     }
+    // Cho trang thai container SQL dat gia tri mong muon (ready/stopped)
     private static async Task State(string expected)
     {
         for(int i=0;i<60;i++) { if(await Fixture("cat /home/khim/hospital-sql-test/state")==expected)return; await Task.Delay(1000); }

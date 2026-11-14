@@ -1,3 +1,5 @@
+# Chi doc trang thai tai khoan quan tri mau tren Ubuntu.
+# Khong tao tai khoan, khong doi quyen va khong cap ma xac thuc.
 """Read-only account readiness report; never prints credentials or setup tokens."""
 import os
 import subprocess
@@ -5,6 +7,7 @@ import subprocess
 if os.geteuid() != 0:
     raise SystemExit('Run sudo python3 inspect-admin-candidates.py in your SSH terminal.')
 
+# Truy van chi doc trang thai tai khoan mau BV-T000..BV-T005 va tinh trang lien ket TOTP.
 sql = """
 USE [QuanLyNguoiDung];
 SET NOCOUNT ON;

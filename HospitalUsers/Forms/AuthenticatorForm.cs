@@ -1,3 +1,5 @@
+// Hien QR, nhan ma TOTP hoac ma khoi phuc va gui len may chu.
+// Ma lien ket va ma khoi phuc la bi mat; khong chup hoac ghi log du lieu that.
 using HospitalUsers.Models;
 using HospitalUsers.Services;
 using QRCoder;
@@ -19,6 +21,7 @@ public sealed class AuthenticatorForm : Form
     private readonly Button cancel=new() { Text="Hủy",AutoSize=true,MinimumSize=new Size(100,40) };
     private bool busy;
     public OperationResult? Result { get; private set; }
+    // Tao giao dien nhap ma xac thuc dong (QR, ma TOTP 6 so, ma thiet lap hoac ma khoi phuc).
     public AuthenticatorForm(IAuthenticatorAuthService service,OperationResult challenge)
     {
         this.service=service;this.challenge=challenge;
@@ -33,6 +36,7 @@ public sealed class AuthenticatorForm : Form
         FormClosed+=(_,_)=>{ qr.Image?.Dispose();secret.Clear();code.Clear(); };
         Render();
     }
+    // Cap nhat tieu de, goi y nhap ma va ve ma QR cuc bo neu may chu tra ve AuthenticatorUri.
     private void Render()
     {
         bool setup=challenge.AuthenticatorSecret is not null;
@@ -55,6 +59,7 @@ public sealed class AuthenticatorForm : Form
         }
         code.Focus();
     }
+    // Gui ma thiet lap de lay QR hoac xac thuc ma TOTP/ma khoi phuc; luu ma khoi phuc neu moi kich hoat.
     private async Task Submit()
     {
         if(busy)return;
@@ -74,11 +79,13 @@ public sealed class AuthenticatorForm : Form
             if(!Result.Success)return;
             if(Result.RecoveryCodes is {Count:>0} codes) ShowRecoveryCodes(codes);
             // A setup response is never a login session. Re-enter the normal login flow.
+            // Phan hoi thiet lap khong cap phien dang nhap; nguoi dung can dang nhap lai voi ma moi.
             completed=true;
         }
         finally {busy=false;submit.Enabled=cancel.Enabled=code.Enabled=true;UseWaitCursor=false;}
         if(completed){DialogResult=DialogResult.OK;Close();}
     }
+    // Hien hop thoai bat buoc xac nhan da luu 10 ma khoi phuc (hoac luu ra tep txt) chi mot lan.
     private void ShowRecoveryCodes(IReadOnlyList<string> codes)
     {
         using var form=new Form { Text="Lưu mã khôi phục",ClientSize=new Size(600,520),StartPosition=FormStartPosition.CenterParent,Font=Font,ControlBox=false };
@@ -101,6 +108,7 @@ public sealed class AuthenticatorForm : Form
         var bottom=new Panel {Dock=DockStyle.Bottom,Height=132};bottom.Controls.Add(saved);bottom.Controls.Add(save);bottom.Controls.Add(done);
         form.Controls.Add(text);form.Controls.Add(bottom);form.ShowDialog(this);text.Clear();
     }
+    // Mo hop thoai xac thuc dang modal va ep dang nhap lai neu vua hoan tat thiet lap lan dau.
     public static OperationResult Complete(IWin32Window owner,IAuthenticatorAuthService service,OperationResult start)
     {
         using var form=new AuthenticatorForm(service,start);

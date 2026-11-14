@@ -1,5 +1,11 @@
 # Hospital API deployment
 
+Current branch integration: see [JWT, account management and CSI](../docs/FRIEND-INTEGRATION.md)
+for migration 005, required JWT configuration, device keys and the new routes.
+The integration is locally tested with synthetic storage; SQL and deployment
+validation remain separate. The historical deployment instructions below are not
+sufficient for this branch without those additions.
+
 > **Authenticator update:** current source uses authenticator app codes and recovery codes. Follow [the current authentication contract and VM deployment guide](../docs/AUTHENTICATOR.md). The email OTP implementation and SMTP runbook below describe the previous release and are retained for migration/rollback reference; email send/resend endpoints now return 410. Deploy the matching updated Windows client.
 
 ## Overview

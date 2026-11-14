@@ -1,3 +1,5 @@
+# Cap ma lien ket ung dung xac thuc sau khi quan tri xac minh nhan vien.
+# Ma hien trong terminal rieng; khong dua vao chat, anh chup hay nhat ky.
 """Run with sudo in the administrator's SSH terminal. Never capture tokens in chat/logs."""
 import argparse
 import hashlib
@@ -6,6 +8,7 @@ import re
 import secrets
 import subprocess
 
+# Nhan ma nhan vien, tuy chon --admin-only hoac --reset, roi sinh token kich hoat 15 phut.
 parser = argparse.ArgumentParser(description="Issue a 15-minute, single-use authenticator setup token after verifying staff identity.")
 parser.add_argument("staff_id")
 parser.add_argument("--admin-only", action="store_true", help="Require an existing administrator account; issue setup without SMS")
@@ -17,6 +20,7 @@ if not re.fullmatch(r"BV-[A-Z0-9]{4,7}", args.staff_id):
     raise SystemExit("Supply the exact staff ID, for example BV-1024.")
 token = secrets.token_hex(32).upper()
 digest = hashlib.sha256(token.encode()).hexdigest().upper()
+# Ghi ban bam SHA-256 cua token va nhat ky trong giao dich; neu --reset thi xoa khoa MFA cu.
 sql = f"""
 USE [QuanLyNguoiDung];
 SET XACT_ABORT ON;

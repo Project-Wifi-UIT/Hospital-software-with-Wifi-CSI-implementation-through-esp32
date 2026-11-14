@@ -1,3 +1,5 @@
+// Khoi dong may chu va noi cac dia chi API voi ham xu ly.
+// Kiem tra phien dang nhap, gioi han yeu cau va chan duong quan tri cong khai.
 using System.Net;
 using System.Threading.RateLimiting;
 using HospitalUsers.Data;
@@ -10,6 +12,7 @@ namespace HospitalApi;
 
 public static class Program
 {
+    // Diem vao chinh: kiem tra cau hinh DB/MFA khi truyen co hoac chay may chu API.
     public static async Task Main(string[] args)
     {
         if (args.Contains("--check-otp-config") || args.Contains("--check-auth-config"))
@@ -28,6 +31,7 @@ public static class Program
 
 public static class ApiHost
 {
+    // Cau hinh dich vu, gioi han toc do, ranh gioi mang quan tri va cac tuyen API.
     public static WebApplication Build(string[] args, IUserRepository? testRepository = null, TimeProvider? clock = null,
         IAuthenticatorRepository? testCredentials = null, MfaSecretProtector? testProtector = null,
         Action<IServiceCollection>? configureTestServices = null)
@@ -38,10 +42,15 @@ public static class ApiHost
         {
             o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             o.ForwardLimit = 1; // Trust only the loopback tunnel proxy (the framework default).
+            // Chi tin 1 buoc proxy loopback tu tunnel noi bo.
         });
         builder.Services.AddSingleton<IUserRepository>(testRepository ?? new UserRepository(
             () => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
-        builder.Services.AddSingleton(new SessionStore(clock ?? TimeProvider.System));
+        var jwt = JwtTokenManager.FromConfiguration(builder.Configuration, clock ?? TimeProvider.System);
+        builder.Services.AddSingleton(jwt);
+        builder.Services.AddSingleton(new SessionStore(clock ?? TimeProvider.System, jwt));
+        builder.Services.AddSingleton(new DeviceApiKeyValidator(builder.Configuration));
+        builder.Services.AddScoped<IOperationsRepository>(_ => new SqlOperationsRepository(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
         builder.Services.AddSingleton(clock ?? TimeProvider.System);
         builder.Services.AddSingleton<IAuthenticatorRepository>(testCredentials ?? new SqlAuthenticatorRepository(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
         builder.Services.AddSingleton(new AuthenticatorChallenges(clock ?? TimeProvider.System));
@@ -49,6 +58,7 @@ public static class ApiHost
         builder.Services.AddScoped<AuthenticatorService>();
         builder.Services.AddScoped<AuthService>();
         builder.Services.AddScoped<AdminService>();
+        // Gioi han tan suat theo IP: 12 yeu cau/phut cho xac thuc va 120 yeu cau/phut cho toan API.
         builder.Services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = 429;
@@ -60,10 +70,12 @@ public static class ApiHost
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
         });
         // In-process test composition only; the production entry point supplies no callback.
+        // Callback nay chi dung trong bai kiem thu tu dong, ban chay that khong truyen vao.
         configureTestServices?.Invoke(builder.Services);
         var app = builder.Build();
         // Use socket addresses, not proxy-supplied client addresses. Cloudflare
         // reaches the loopback listener and must never enter the admin surface.
+        // Chan duong /admin va /api/admin neu khong di qua IP Tailscale rieng; tra 404 de an duong quan tri.
         app.Use(async (ctx, next) =>
         {
             if ((ctx.Request.Path.StartsWithSegments("/api/admin", StringComparison.OrdinalIgnoreCase)
@@ -78,6 +90,7 @@ public static class ApiHost
             await next();
         });
         app.UseForwardedHeaders();
+        // Gan header chong cache/sniffing va bat loi chung de khong lo chuoi ket noi hay mat khau.
         app.Use(async (ctx, next) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
@@ -88,13 +101,25 @@ public static class ApiHost
             catch (Exception ex) when (!ctx.Response.HasStarted)
             {
                 // Log exception type only; never connection strings, credentials, or request bodies.
+                // Chi ghi ten loai ngoai le; khong ghi chuoi ket noi hay noi dung yeu cau.
                 app.Logger.LogError("API failure: {ExceptionType}", ex.GetType().Name);
                 ctx.Response.StatusCode = 503;
                 await ctx.Response.WriteAsJsonAsync(new ApiResult(false, HospitalApiMessage));
             }
         });
         app.UseRateLimiter();
+        // Ban ghi CSI co the can nhieu ky tu JSON hon so byte du lieu ben trong.
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Request.Path.Equals("/api/csi/records", StringComparison.OrdinalIgnoreCase))
+            {
+                var size = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+                if (size is { IsReadOnly: false }) size.MaxRequestBodySize = 65536;
+            }
+            await next();
+        });
 
+        // Cac tuyen cong khai kiem tra trang thai va xac thuc dang ky/dang nhap/TOTP.
         app.MapGet("/", () => Results.Content(StatusPageHtml, "text/html; charset=utf-8"));
         app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
         static IResult Reply((ApiResult Result, int Status) r) => Results.Json(r.Result, statusCode: r.Status);
@@ -109,6 +134,7 @@ public static class ApiHost
         app.MapPost("/api/auth/logout", (HttpContext ctx, SessionStore store) =>
         { store.Revoke(Token(ctx)); return Results.Ok(new ApiResult(true, "Đã đăng xuất.")); });
 
+        // Nhom /api yeu cau JWT con hieu luc, tai khoan chua bi khoa va khop phien ban thong tin moi nhat.
         var authenticated = app.MapGroup("/api");
         authenticated.AddEndpointFilter(async (context, next) =>
         {
@@ -117,11 +143,12 @@ public static class ApiHost
             if (session is null) return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
             var user = await ctx.RequestServices.GetRequiredService<IUserRepository>().FindAsync(session.StaffId);
             var authenticator = user is null ? null : await ctx.RequestServices.GetRequiredService<IAuthenticatorRepository>().Get(user.UserId);
-            if (user is null || authenticator is null || session.CredentialVersion != AuthenticatorService.SessionVersion(user,authenticator)) return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
+            if (user is null || user.ApprovalStatus is "SUSPENDED" or "REJECTED" || authenticator is null || session.CredentialVersion != AuthenticatorService.SessionVersion(user,authenticator)) return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
             ctx.Items["AuthenticatedUser"] = user;
             return await next(context);
         });
         authenticated.MapGet("/me", (HttpContext ctx) => Results.Ok(new ApiResult(true, "", User: UserProfile.From(Current(ctx)))));
+        // Nhom /api/admin kiem tra them quyen IsAdmin tren ban ghi tai khoan moi doc tu DB.
         var admin = authenticated.MapGroup("/admin");
         admin.AddEndpointFilter(async (context, next) => Current(context.HttpContext).IsAdmin
             ? await next(context) : Results.Json(new ApiResult(false, "Tài khoản này không có quyền quản trị."), statusCode: 403));
@@ -136,6 +163,7 @@ public static class ApiHost
             var r = await service.DecideAsync(Current(ctx), id, request.Decision ?? "", request.ApprovedRole);
             return Results.Json(new ApiResult(r.Success, SafeMessage(r.Message)), statusCode: r.Success ? 200 : 400);
         });
+        OperationsEndpoints.Map(app, authenticated, admin);
         return app;
     }
 

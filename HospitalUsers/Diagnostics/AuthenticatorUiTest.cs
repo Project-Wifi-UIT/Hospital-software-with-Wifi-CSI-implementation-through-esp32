@@ -1,11 +1,15 @@
+// Chup bon trang thai man hinh xac thuc bang du lieu gia.
+// Khong gui yeu cau mang va khong dung khoa hay ma khoi phuc cua nguoi that.
 using HospitalUsers.Forms;
 using HospitalUsers.Models;
 using HospitalUsers.Services;
 
 namespace HospitalUsers.Diagnostics;
 
+// Lop kiem thu giao dien Authenticator bang du lieu gia lap
 internal static class AuthenticatorUiTest
 {
+    // Render 4 trang thai man hinh Authenticator va chup anh PNG khong goi mang
     public static void Run(string output)
     {
         Directory.CreateDirectory(output);

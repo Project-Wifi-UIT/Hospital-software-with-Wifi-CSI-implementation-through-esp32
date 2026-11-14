@@ -1,3 +1,5 @@
+-- Ban thiet ke PostgreSQL tham khao cho bao cao cu.
+-- Ung dung dang dung SQL Server; khong chay tep nay thay cho migration trong database/.
 -- PostgreSQL 16+ reference schema for a NEW database.
 -- Run as the schema owner. This does not migrate SQL Server records.
 -- IF NOT EXISTS does not repair an existing table with a different shape.
