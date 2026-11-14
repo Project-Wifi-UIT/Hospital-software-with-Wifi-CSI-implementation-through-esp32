@@ -1,0 +1,70 @@
+# Local API smoke checks
+
+Task `ADMIN-SMOKE-01`: repair the admin-route smoke baseline without changing
+authentication or authorization policy. Owner: Codex; handoff to Agy/Copilot.
+
+Run from the repository root with .NET 10:
+
+```powershell
+dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release
+git diff --check
+```
+
+Run without `--no-build` when validating source changes. A stale executable
+previously hid the mismatch between loopback tests and the private admin gate.
+The default command uses synthetic users, in-memory storage and temporary
+loopback servers. It does not use SQL, SMTP, SMS or production services.
+`--sql-integration` is a separate opt-in mode and was not run for this task.
+
+## Network boundary coverage
+
+The suite separates token issuance, authenticated profile access and admin
+route authorization. Real loopback requests must receive 404 even with an
+administrator token or a forged Tailscale `X-Forwarded-For` header.
+
+Private-path tests register `PrivateSocketTestFilter` through the optional
+in-process `ApiHost.Build` service-composition callback. This filter exists only
+in the test executable and simulates socket metadata for marked test requests.
+The production `AdminNetworkBoundary` middleware still runs: it is not replaced
+by an allow-all decision. The normal API entry point never supplies the callback
+and never interprets the test header. Two tests instantiate that normal pipeline
+and assert the test header plus forged forwarded address still produce 404.
+
+On the simulated private path, tests verify missing/invalid sessions yield 401,
+staff yield 403, valid admins receive 200, invalid decisions yield 400, and
+denied staff writes leave the pending account and audit count unchanged.
+Direct boundary cases cover configuration failures, missing socket metadata,
+wrong local binding, LAN/public peers, address-range edges, mapped IPv4 and IPv6.
+This does not verify real Tailscale routing, ACLs, Cloudflare or deployment.
+
+Logout checks use `/api/me`, outside the admin network boundary. The desktop
+client must read its profile before logout and receive an `HttpRequestException`
+with status 401 afterward. A separately captured bearer token must read the
+profile successfully, receive a successful `/api/auth/logout` response, and then
+receive 401 when reused against `/api/me`. This checks server-side revocation
+independently of client token clearing; an admin-route 404 cannot satisfy it.
+
+## Diagnostics and limitations
+
+Test HTTP clients disable proxies/redirects and have a bounded timeout. Unexpected
+POST content types report method/path/status without dumping tokens or response
+bodies. Concurrent request counter increments are atomic. The main test host
+uses console logging so expected outage handling does not require Windows Event
+Log permissions. The normal-pipeline check host disables Event Log via
+`--Logging:EventLog:LogLevel:Default=None`, without installing test middleware
+or passing a service-composition callback. Production logging is unchanged.
+
+Validation after Agy's logout review on 2026-11-14: the rebuilt command exited 0
+with 61 authenticator/API checks, 17 boundary cases and 2 normal-pipeline spoofing
+checks passing (80 total). This supersedes the prior 77-check run, whose logout
+assertion could pass solely because the admin route was inaccessible.
+The expected `API failure: IOException` log comes from the simulated database
+read failure; its 503 assertion passed. An earlier run reached this check but
+failed because the Windows Event Log provider could not write; test-host logging
+was corrected before the successful run. No failure was replaced with a pass.
+
+No package dependency, schema, public API contract, login rule, role policy or
+deployment configuration changed. The only production-source addition is an
+optional test service-composition callback; existing callers are unchanged.
+SQL persistence, live services, hardware and a real manual user session remain
+unverified. SMS/TOTP and lifecycle design gates in `project_goal.md` remain open.

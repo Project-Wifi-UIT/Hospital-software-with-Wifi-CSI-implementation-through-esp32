@@ -29,7 +29,8 @@ public static class Program
 public static class ApiHost
 {
     public static WebApplication Build(string[] args, IUserRepository? testRepository = null, TimeProvider? clock = null,
-        IAuthenticatorRepository? testCredentials = null, MfaSecretProtector? testProtector = null)
+        IAuthenticatorRepository? testCredentials = null, MfaSecretProtector? testProtector = null,
+        Action<IServiceCollection>? configureTestServices = null)
     {
         var builder = WebApplication.CreateBuilder(args);
         builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 16384);
@@ -58,6 +59,8 @@ public static class ApiHost
                 RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
         });
+        // In-process test composition only; the production entry point supplies no callback.
+        configureTestServices?.Invoke(builder.Services);
         var app = builder.Build();
         // Use socket addresses, not proxy-supplied client addresses. Cloudflare
         // reaches the loopback listener and must never enter the admin surface.

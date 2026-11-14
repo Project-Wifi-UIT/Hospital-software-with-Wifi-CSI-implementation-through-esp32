@@ -9,6 +9,8 @@ using HospitalUsers.Services;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Logging;
 using OtpNet;
 
 internal static class AuthenticatorChecks
@@ -17,26 +19,41 @@ internal static class AuthenticatorChecks
     {
         int count=0,requestNumber=0;
         void Check(bool condition,string label) { if(!condition)throw new Exception("FAIL: "+label); Console.WriteLine("PASS: "+label);count++; }
+        AdminBoundaryChecks.Run();
         var clock=new MutableClock();
         var users=new MemoryRepository();
         var protector=new MfaSecretProtector(RandomNumberGenerator.GetBytes(32));
         var credentials=new MemoryAuthenticators(users);
-        await using var app=ApiHost.Build(["--Logging:LogLevel:Default=Warning"],users,clock,credentials,protector);
+        await AdminBoundaryChecks.CheckProductionComposition(users,clock,credentials,protector);
+        await using var app=ApiHost.Build(["--Logging:LogLevel:Default=Warning",
+            "--HOSPITAL_ADMIN_TAILSCALE_IP=100.84.120.104"],users,clock,credentials,protector,
+            services =>
+            {
+                services.AddSingleton<IStartupFilter, PrivateSocketTestFilter>();
+                // Keep test errors visible without requiring Windows Event Log write access.
+                services.AddLogging(logging => logging.ClearProviders().AddConsole());
+            });
         app.Urls.Add("http://127.0.0.1:0");await app.StartAsync();
         string address=app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-        using var http=new HttpClient { BaseAddress=new Uri(address) };
+        using var http=new HttpClient(new HttpClientHandler { UseProxy=false, AllowAutoRedirect=false })
+            { BaseAddress=new Uri(address), Timeout=TimeSpan.FromSeconds(15) };
         async Task<(HttpStatusCode Status,ApiResult Result)> Post(string path,object body,string? token=null,string? ip=null)
         {
             using var req=new HttpRequestMessage(HttpMethod.Post,path) { Content=JsonContent.Create(body) };
-            req.Headers.Add("X-Forwarded-For",ip??$"198.51.100.{++requestNumber%240+1}");
+            if(path.StartsWith("/api/admin/",StringComparison.Ordinal)) req.Headers.Add(PrivateSocketTestFilter.Header,"private");
+            req.Headers.Add("X-Forwarded-For",ip??$"198.51.100.{Interlocked.Increment(ref requestNumber)%240+1}");
             if(token is not null)req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
             using var response=await http.SendAsync(req);
             if(response.StatusCode==HttpStatusCode.TooManyRequests)return(response.StatusCode,new(false,"Rate limited"));
-            return(response.StatusCode,(await response.Content.ReadFromJsonAsync<ApiResult>())!);
+            if(response.Content.Headers.ContentType?.MediaType!="application/json")
+                throw new Exception($"Expected JSON from POST {path}; received HTTP {(int)response.StatusCode}.");
+            return(response.StatusCode,(await response.Content.ReadFromJsonAsync<ApiResult>())
+                ?? throw new Exception($"Empty JSON from POST {path}; received HTTP {(int)response.StatusCode}."));
         }
-        async Task<HttpStatusCode> Get(string path,string? token=null)
+        async Task<HttpStatusCode> Get(string path,string? token=null,bool privateSocket=true)
         {
             using var req=new HttpRequestMessage(HttpMethod.Get,path);
+            if(privateSocket&&path.StartsWith("/api/admin/",StringComparison.Ordinal)) req.Headers.Add(PrivateSocketTestFilter.Header,"private");
             if(token is not null)req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
             using var response=await http.SendAsync(req);return response.StatusCode;
         }
@@ -75,7 +92,21 @@ internal static class AuthenticatorChecks
         Check(!(await Post("/api/auth/otp/verify",new OtpRequest(sameStep.ChallengeId,Code(setup.AuthenticatorSecret!),sameStep.OtpPurpose))).Result.Success,"Enrollment code cannot be reused for login");
         var adminLogin=await Login("BV-A999",MemoryRepository.AdminPassword);
         string adminToken=adminLogin.AccessToken!;
-        Check(adminLogin.Success&&await Get("/api/admin/pending",adminToken)==HttpStatusCode.OK,"Password plus TOTP creates administrator session");
+        Check(adminLogin.Success&&adminToken?.Length==64,"Password plus TOTP issues administrator session token");
+        Check(await Get("/api/me",adminToken)==HttpStatusCode.OK,"Administrator session authenticates profile request");
+        Check(await Get("/api/admin/pending",adminToken,privateSocket:false)==HttpStatusCode.NotFound,"Loopback conceals admin queue even with administrator token");
+        Check(await Get("/api/admin/pending",privateSocket:false)==HttpStatusCode.NotFound,"Loopback conceals admin queue without authentication");
+        Check(await Get("/api/admin/pending")==HttpStatusCode.Unauthorized,"Private socket still requires authentication");
+        Check(await Get("/api/admin/pending",new string('0',64))==HttpStatusCode.Unauthorized,"Private socket rejects invalid bearer token");
+        Check(await Get("/api/admin/pending",adminToken)==HttpStatusCode.OK,"Private socket and administrator session allow queue access");
+        using(var spoof=new HttpRequestMessage(HttpMethod.Post,"/api/admin/users/1/decision"))
+        {
+            spoof.Headers.Authorization=new AuthenticationHeaderValue("Bearer",adminToken);
+            spoof.Headers.Add("X-Forwarded-For","100.105.117.10");
+            spoof.Content=JsonContent.Create(new DecisionRequest("APPROVED","Nurse"));
+            using var denied=await http.SendAsync(spoof);
+            Check(denied.StatusCode==HttpStatusCode.NotFound&&users.Audits==0,"Forwarded Tailscale address cannot bypass loopback boundary or write audit");
+        }
         Check(adminLogin.AuthenticatorSecret is null&&adminLogin.RecoveryCodes is null,"Normal login never reveals secrets or recovery codes");
         var r=new Registration("BV-T123","Nguyễn Minh","tester@gmail.com","Cấp cứu","Nurse","0912345678","Secure!987654","Secure!987654",true);
         var register=(await Post("/api/auth/register",r)).Result;
@@ -90,6 +121,7 @@ internal static class AuthenticatorChecks
         Check(login.Success&&token.Length==64&&await Get("/api/me",token)==HttpStatusCode.OK,"Staff signs in without SMTP or email access");
         Check(await Get("/api/admin/pending",token)==HttpStatusCode.Forbidden,"Staff cannot access administrator queue");
         Check((await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Nurse"),token)).Status==HttpStatusCode.Forbidden,"Client cannot forge administrator identity");
+        Check(users.Users[1].ApprovalStatus=="PENDING"&&users.Audits==0,"Denied staff decision leaves account and audit unchanged");
         Check((await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Admin"),adminToken)).Status==HttpStatusCode.BadRequest,"Approval cannot grant administrator role");
         Check(!(await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Doctor"),adminToken)).Result.Success,"Approval cannot grant an unrequested role");
         Check((await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Nurse"),adminToken)).Result.Success&&users.Audits==1,"Administrator approval remains audited");
@@ -128,7 +160,21 @@ internal static class AuthenticatorChecks
         Check(!clientStart.Success&&clientStart.OtpPurpose=="totp-login"&&clientStart.DeliveryTicket is null,"Desktop client recognizes authenticator challenge");
         Check((await client.VerifyOtpAsync(clientStart.ChallengeId!,Code(register.AuthenticatorSecret!),clientStart.OtpPurpose!)).Success,"Desktop client completes authenticator login");
         Check((await client.GetProfileAsync())?.ApprovalStatus=="APPROVED","Desktop client reads profile after MFA");
-        await client.LogoutAsync();Check((await client.LoadPendingAsync(users.Users[99])).Users is null,"Logout clears desktop session");
+        await client.LogoutAsync();
+        bool loggedOutProfileDenied=false;
+        try { await client.GetProfileAsync(); }
+        catch(HttpRequestException ex) when(ex.StatusCode==HttpStatusCode.Unauthorized)
+        { loggedOutProfileDenied=true; }
+        Check(loggedOutProfileDenied,"Desktop profile returns 401 after logout");
+        // Capture a separate session so client-side token clearing cannot hide
+        // a server that acknowledges logout without actually revoking the token.
+        var logoutSession=await Login(r.StaffId,newPassword);
+        string logoutToken=logoutSession.AccessToken!;
+        Check(logoutSession.Success&&logoutToken?.Length==64&&await Get("/api/me",logoutToken)==HttpStatusCode.OK,
+            "Captured logout token authenticates profile before revocation");
+        var logoutResponse=await Post("/api/auth/logout",new {},logoutToken);
+        Check(logoutResponse.Status==HttpStatusCode.OK&&logoutResponse.Result.Success,"Server acknowledges authenticated logout");
+        Check(await Get("/api/me",logoutToken)==HttpStatusCode.Unauthorized,"Server rejects the same bearer token after logout");
         var active=await Login(r.StaffId,newPassword);
         credentials.Records.Remove(1);
         Check(await Get("/api/me",active.AccessToken)==HttpStatusCode.Unauthorized,"Administrative MFA reset revokes existing sessions");
