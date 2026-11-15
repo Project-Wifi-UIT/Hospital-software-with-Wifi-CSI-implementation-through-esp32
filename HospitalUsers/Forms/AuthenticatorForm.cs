@@ -8,7 +8,9 @@ namespace HospitalUsers.Forms;
 
 public sealed class AuthenticatorForm : Form
 {
+    // Submit dung service de gui ma thiet lap hoac xac minh TOTP den may chu.
     private readonly IAuthenticatorAuthService service;
+    // Render va Submit doc challenge hien tai, Submit thay the khi bat dau lien ket.
     private OperationResult challenge;
     private readonly Label title = new()
     {
@@ -75,7 +77,10 @@ public sealed class AuthenticatorForm : Form
         FlatStyle = FlatStyle.Flat,
         Cursor = Cursors.Hand
     };
+    // Submit va FormClosing dung busy de ngan thao tac trong khi yeu cau dang chay.
     private bool busy;
+    // Submit giu co nay sau phan hoi khoa de ngan nhap va gui ma tiep.
+    private bool codeLocked;
     public OperationResult? Result { get; private set; }
 
     // Tao giao dien nhap ma xac thuc dong (QR, ma TOTP 6 so, ma thiet lap hoac ma khoi phuc) co ho tro DPI.
@@ -200,7 +205,7 @@ public sealed class AuthenticatorForm : Form
     // Gui ma thiet lap de lay QR hoac xac thuc ma TOTP/ma khoi phuc; luu ma khoi phuc neu moi kich hoat.
     private async Task Submit()
     {
-        if (busy) return;
+        if (busy || codeLocked) return;
         if (string.IsNullOrWhiteSpace(code.Text)) { message.Text = "Vui lòng nhập mã."; return; }
         bool completed = false;
         busy = true;
@@ -211,7 +216,13 @@ public sealed class AuthenticatorForm : Form
             if (challenge.OtpPurpose == "totp-setup-required")
             {
                 var next = await service.BeginAuthenticatorSetupAsync(challenge.ChallengeId!, code.Text.Trim());
-                if (next.ChallengeId is null) { message.Text = next.Message; return; }
+                if (next.ChallengeId is null)
+                {
+                    message.Text = next.Message;
+                    codeLocked = next.BlockedUntil.HasValue;
+                    code.Clear();
+                    return;
+                }
                 challenge = next;
                 message.Text = "";
                 Render();
@@ -220,6 +231,7 @@ public sealed class AuthenticatorForm : Form
             Result = await service.VerifyOtpAsync(challenge.ChallengeId!, code.Text.Trim(), challenge.OtpPurpose!);
             message.Text = Result.Message;
             code.Clear();
+            codeLocked = Result.BlockedUntil.HasValue;
             if (!Result.Success) return;
             if (Result.RecoveryCodes is { Count: > 0 } codes) ShowRecoveryCodes(codes);
             // Phan hoi thiet lap khong cap phien dang nhap; nguoi dung can dang nhap lai voi ma moi.
@@ -228,7 +240,8 @@ public sealed class AuthenticatorForm : Form
         finally
         {
             busy = false;
-            submit.Enabled = cancel.Enabled = code.Enabled = true;
+            cancel.Enabled = true;
+            submit.Enabled = code.Enabled = !codeLocked;
             UseWaitCursor = false;
         }
         if (completed) { DialogResult = DialogResult.OK; Close(); }

@@ -57,6 +57,8 @@ public static class ApiHost
         builder.Services.AddSingleton(new AuthenticatorChallenges(clock ?? TimeProvider.System));
         builder.Services.AddSingleton(sp => testProtector ?? MfaSecretProtector.FromConfiguration(builder.Configuration));
         builder.Services.AddScoped<AuthenticatorService>();
+        // AuthService chia se bo dem PasswordAttempts giua cac request trong tien trinh API.
+        builder.Services.AddSingleton<PasswordAttempts>();
         builder.Services.AddScoped<AuthService>();
         builder.Services.AddScoped<AdminService>();
         builder.Services.AddSingleton<IFhirObservationService>(sp => new FhirObservationService(sp.GetRequiredService<TimeProvider>()));

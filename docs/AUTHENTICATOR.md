@@ -1,9 +1,9 @@
 # Authenticator app authentication
 
-Branch update: [JWT/account/CSI integration](FRIEND-INTEGRATION.md) retains this
-TOTP flow and adds server-signed JWT sessions. Migration 005 and a private
-`HOSPITAL_JWT_KEY` are required before starting the updated API. Existing sessions
-still end on logout or restart; current account/MFA state is rechecked per request.
+The API uses TOTP and issues encrypted JWT sessions (compact JWE, AES-256-GCM).
+Apply [migration 005](../database/005-account-csi.sql) and configure a private
+`HOSPITAL_JWT_KEY` before starting the API. Sessions end on logout or restart.
+The API rechecks current account and MFA state on each protected request.
 
 This change replaces email OTP with password plus RFC 6238 TOTP. There is no SMTP dependency and no passkey flow. Pair Google Authenticator, Microsoft Authenticator, or another compatible app using the locally generated QR code or manual key. Codes use SHA-1, six digits, and 30-second steps, accepting one adjacent time step for clock drift. Accepted steps cannot be reused, including across API restarts. Keep the VM clock synchronized.
 
@@ -42,6 +42,8 @@ Reset deletes the old authenticator and recovery codes, invalidates sessions on 
 | `/api/auth/otp/send`, `/api/auth/otp/resend` | Any former email payload | HTTP 410; no mail is sent |
 
 Challenges expire after five minutes, allow at most five verification attempts, are bound to purpose/password version/authenticator version, and are consumed once. Five failed second-factor attempts lock that account for five minutes, even with fresh challenges or after API restart. Existing per-IP and global rate limits remain. Sessions last eight hours and end on process restart. Protected routes reload both account and MFA state. TOTP is not phishing-resistant: enter codes only in the trusted desktop client.
+
+For login, five consecutive incorrect passwords within the attempt window lock password verification for five minutes. Staff ID and email share the same account counter. Successful password verification clears previous password failures. The password counters are held in the API process and reset on restart. Password and TOTP lock responses include `blockedUntil` with HTTP 429. Existing clients can continue to send the JWT as an opaque Bearer token.
 
 ## VM deployment
 

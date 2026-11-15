@@ -29,8 +29,13 @@ internal static class OperationsChecks
         byte[] key = RandomNumberGenerator.GetBytes(32);
         var jwt = new JwtTokenManager(key, clock);
         string valid = jwt.Issue("BV-A999", clock.Now.AddHours(8));
-        Check(jwt.TryValidate(valid, out var id) && id == "BV-A999", "JWT round trip");
-        Check(!new JwtTokenManager(RandomNumberGenerator.GetBytes(32), clock).TryValidate(valid, out _), "Wrong signing key rejected");
+        // parts duoc Run dung kiem tra nam phan JWE, nonce va phat hien ciphertext bi sua.
+        string[] parts = valid.Split('.');
+        Check(parts.Length == 5 && parts[1].Length == 0 && jwt.TryValidate(valid, out var id) && id == "BV-A999", "Encrypted JWT round trip");
+        Check(parts[2] != jwt.Issue("BV-A999", clock.Now.AddHours(8)).Split('.')[2], "JWT encryption uses a fresh nonce");
+        Check(!new JwtTokenManager(RandomNumberGenerator.GetBytes(32), clock).TryValidate(valid, out _), "Wrong encryption key rejected");
+        parts[3] = (parts[3][0] == 'A' ? "B" : "A") + parts[3][1..];
+        Check(!jwt.TryValidate(string.Join('.', parts), out _), "Modified JWT ciphertext rejected");
         Check(!jwt.TryValidate(valid + "x", out _) && !jwt.TryValidate(new string('x', 2049), out _), "Tampered and oversized JWT rejected");
         bool missingKey = false;
         try { JwtTokenManager.FromConfiguration(new ConfigurationBuilder().Build(), clock); }
@@ -38,20 +43,26 @@ internal static class OperationsChecks
         Check(missingKey, "Missing JWT key fails closed");
         var emptyDevices = new DeviceApiKeyValidator(new ConfigurationBuilder().Build());
         Check(!emptyDevices.Verify("esp1", Convert.ToBase64String(key)), "Missing device configuration denies access");
-        string Signed(object payload, string? header = null)
+        // Encrypted tao JWT thu nghiem voi claims hoac header tuy chon cho TryValidate.
+        string Encrypted(object payload, string? header = null)
         {
             string B64(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-            string unsigned = (header ?? valid.Split('.')[0]) + "." + B64(JsonSerializer.SerializeToUtf8Bytes(payload));
-            return unsigned + "." + B64(HMACSHA256.HashData(key, Encoding.ASCII.GetBytes(unsigned)));
+            // aad bao ve header; body, iv, ciphertext va tag duoc aes.Encrypt su dung.
+            string aad = header ?? parts[0];
+            byte[] body = JsonSerializer.SerializeToUtf8Bytes(payload);
+            byte[] iv = RandomNumberGenerator.GetBytes(12), ciphertext = new byte[body.Length], tag = new byte[16];
+            using var aes = new AesGcm(key, tag.Length);
+            aes.Encrypt(iv, body, ciphertext, tag, Encoding.ASCII.GetBytes(aad));
+            return $"{aad}..{B64(iv)}.{B64(ciphertext)}.{B64(tag)}";
         }
         long now = clock.Now.ToUnixTimeSeconds();
         object Payload(long nbf, long exp, string audience = "HospitalUsers") => new { iss = "HospitalApi", aud = audience, sub = "BV-A999", jti = new string('A', 64), iat = nbf, nbf, exp };
-        Check(!jwt.TryValidate(Signed(Payload(now + 60, now + 120)), out _), "Future JWT rejected");
-        Check(!jwt.TryValidate(Signed(Payload(now - 60, now)), out _), "Expired JWT rejected at expiry");
-        Check(!jwt.TryValidate(Signed(Payload(now, now + 60, "OtherApp")), out _), "Wrong audience rejected");
-        Check(!jwt.TryValidate(Signed(Payload(now, now + 60), "e30"), out _), "Wrong JWT header rejected");
+        Check(!jwt.TryValidate(Encrypted(Payload(now + 60, now + 120)), out _), "Future JWT rejected");
+        Check(!jwt.TryValidate(Encrypted(Payload(now - 60, now)), out _), "Expired JWT rejected at expiry");
+        Check(!jwt.TryValidate(Encrypted(Payload(now, now + 60, "OtherApp")), out _), "Wrong audience rejected");
+        Check(!jwt.TryValidate(Encrypted(Payload(now, now + 60), "e30"), out _), "Wrong JWT header rejected");
         var standalone = new SessionStore(clock, jwt);
-        Check(standalone.Find(valid) is null, "Signed but unissued JWT cannot create session");
+        Check(standalone.Find(valid) is null, "Encrypted but unissued JWT cannot create session");
         var session = standalone.Create("BV-A999")!.Value;
         Check(standalone.Find(session.Token) is not null, "Issued JWT resolves session");
         standalone.Revoke(session.Token);

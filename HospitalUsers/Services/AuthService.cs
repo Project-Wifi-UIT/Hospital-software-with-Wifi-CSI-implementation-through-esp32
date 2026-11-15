@@ -10,10 +10,13 @@ using Microsoft.Data.SqlClient;
 namespace HospitalUsers.Services;
 
 // Dich vu dang ky va kiem tra mat khau truc tiep voi kho SQL (hoac duoc API goi lai).
-public sealed class AuthService(IUserRepository repository, IFhirObservationService? fhirObservationService = null)
+public sealed class AuthService(IUserRepository repository, IFhirObservationService? fhirObservationService = null,
+    PasswordAttempts? passwordAttempts = null)
     : IAuthService, IDoctorObservationService
 {
     private readonly IFhirObservationService fhirService = fhirObservationService ?? new FhirObservationService();
+    // VerifyCredentialsAsync dung attempts de gioi han so lan thu mat khau theo tai khoan.
+    private readonly PasswordAttempts attempts = passwordAttempts ?? new(TimeProvider.System);
     private string? currentStaffId;
     public string? CurrentToken { get; private set; }
 
@@ -87,15 +90,22 @@ public sealed class AuthService(IUserRepository repository, IFhirObservationServ
         if (errors.Count > 0) return new(false, "Vui lòng kiểm tra thông tin đăng nhập.", errors);
         try
         {
-            var user = await repository.FindAsync(identifier.Trim());
-            bool verified = await Task.Run(() => PasswordHasher.Verify(password, user?.Salt ?? DummySalt, user?.PasswordHash ?? DummyHash));
+            identifier = identifier.Trim();
+            var user = await repository.FindAsync(identifier);
+            // attemptKey gom email va ma nhan vien cua cung user vao mot bo dem.
+            string attemptKey = user is null ? "unknown:" + identifier : "user:" + user.UserId;
+            // verified la ket qua bam mat khau; blockedUntil bao thoi diem het khoa cho nguoi goi.
+            var (verified, blockedUntil) = await attempts.VerifyAsync(attemptKey,
+                () => PasswordHasher.Verify(password, user?.Salt ?? DummySalt, user?.PasswordHash ?? DummyHash));
+            if (blockedUntil is not null)
+                return new(false, "Đã nhập sai mật khẩu 5 lần. Vui lòng thử lại khi hết thời gian khóa 5 phút.", BlockedUntil: blockedUntil);
             if (user is null || !verified) return new(false, InvalidCredentials);
             return new(true, "Đã xác thực mật khẩu.", User: user);
         }
         catch (Exception ex) { return Failure(ex); }
     }
 
-    // Kiem tra chu ky JWT, doi chieu trang thai va TokenVersion moi nhat trong DB.
+    // Giai ma JWT, doi chieu trang thai va TokenVersion moi nhat trong DB.
     public async Task<OperationResult> ValidateSessionTokenAsync(string? jwtToken)
     {
         if (!JwtTokenManager.TryValidateFormatAndSignature(jwtToken, out var payload, out string error))

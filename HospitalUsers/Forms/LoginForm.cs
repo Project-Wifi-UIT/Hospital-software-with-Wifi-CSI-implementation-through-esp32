@@ -9,6 +9,10 @@ public partial class LoginForm : AppForm
     private readonly IAuthService service;
     private bool busy;
     private readonly bool adminOnly;
+    // SubmitAsync luu han khoa tung ten dang nhap; UpdateLoginAvailability kiem tra han nay.
+    private readonly Dictionary<string, DateTimeOffset> blockedLogins = new(StringComparer.OrdinalIgnoreCase);
+    // lockTimer dinh ky don han khoa va cap nhat o nhap trong UpdateLoginAvailability.
+    private readonly System.Windows.Forms.Timer lockTimer = new() { Interval = 1000 };
 
     public LoginForm() : this(new AuthService(new HospitalUsers.Data.UserRepository(
         () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
@@ -19,15 +23,27 @@ public partial class LoginForm : AppForm
         this.adminOnly = adminOnly;
         service = auth;
         InitializeComponent();
+        lockTimer.Tick += (_, _) =>
+        {
+            foreach (var entry in blockedLogins.Where(entry => entry.Value <= DateTimeOffset.UtcNow).ToArray())
+                blockedLogins.Remove(entry.Key);
+            UpdateLoginAvailability();
+            if (blockedLogins.Count == 0) lockTimer.Stop();
+        };
+        txtTenDangNhap.TextChanged += (_, _) => UpdateLoginAvailability();
+        FormClosed += (_, _) => lockTimer.Dispose();
         if (adminOnly)
         {
             Text = "Hospital administration — Tailscale";
             btnDangKy.Visible = false;
+            btnCongBenhNhan.Visible = false;
+            btnCongBenhNhan.TabStop = false;
         }
         chkHienMatKhau.CheckedChanged += (_, _) => txtMatKhau.UseSystemPasswordChar = !chkHienMatKhau.Checked;
         btnDangNhap.Click += async (_, _) => await SubmitAsync();
         btnThoat.Click += (_, _) => Close();
         btnDangKy.Click += (_, _) => OpenRegistration();
+        btnCongBenhNhan.Click += (_, _) => OpenPatientPortal();
         btnQuenMatKhau.Click += (_, _) =>
         {
             if (service is not IOtpAuthService otp) { lblThongBao.Text = "Khôi phục mật khẩu cần chế độ Internet API."; return; }
@@ -36,13 +52,32 @@ public partial class LoginForm : AppForm
         FormClosing += (_, e) => { if (busy) e.Cancel = true; };
     }
 
+    // Mo cong dang nhap danh cho benh nhan va xoa mat khau nhan vien dang nhap do.
+    private void OpenPatientPortal()
+    {
+        if (busy || adminOnly) return;
+        txtMatKhau.Clear();
+        Hide();
+        using var patientLogin = new PatientLoginForm();
+        patientLogin.ShowDialog();
+        Show();
+        txtTenDangNhap.Focus();
+    }
+
     // Xu ly gui thong tin dang nhap va hoan tat buoc xac thuc OTP/Authenticator neu co
     private async Task SubmitAsync()
     {
-        if (busy) return;
+        if (busy || !btnDangNhap.Enabled) return;
         lblLoiTaiKhoan.Text = lblLoiMatKhau.Text = lblThongBao.Text = "";
         SetBusy(true);
-        var result = await service.LoginAsync(txtTenDangNhap.Text, txtMatKhau.Text);
+        // identifier gan ket phan hoi khoa cua LoginAsync voi gia tri vua nhap.
+        string identifier = txtTenDangNhap.Text.Trim();
+        var result = await service.LoginAsync(identifier, txtMatKhau.Text);
+        if (result.BlockedUntil is { } until)
+        {
+            blockedLogins[identifier] = until;
+            lockTimer.Start();
+        }
         txtMatKhau.Clear();
         if (service is IOtpAuthService otp && (result.DeliveryTicket is not null || result.ChallengeId is not null))
             result = OtpForm.Complete(this, otp, result);
@@ -107,10 +142,18 @@ public partial class LoginForm : AppForm
     private void SetBusy(bool value)
     {
         busy = value;
-        foreach (Control c in new Control[] { txtTenDangNhap, txtMatKhau, chkHienMatKhau, btnDangNhap, btnDangKy, btnThoat, btnQuenMatKhau }) c.Enabled = !value;
+        foreach (Control c in new Control[] { txtTenDangNhap, txtMatKhau, chkHienMatKhau, btnDangNhap, btnDangKy, btnThoat, btnQuenMatKhau, btnCongBenhNhan }) c.Enabled = !value;
+        UpdateLoginAvailability();
         btnDangNhap.Text = value ? "Đang xử lý..." : "Đăng nhập";
         lblThongBao.ForeColor = Red;
         UseWaitCursor = value;
+    }
+
+    private void UpdateLoginAvailability()
+    {
+        // locked quyet dinh nut dang nhap va o mat khau co duoc su dung hay khong.
+        bool locked = blockedLogins.TryGetValue(txtTenDangNhap.Text.Trim(), out var until) && until > DateTimeOffset.UtcNow;
+        txtMatKhau.Enabled = chkHienMatKhau.Enabled = btnDangNhap.Enabled = !busy && !locked;
     }
 
     internal Task TestSubmitAsync(string identifier, string password)

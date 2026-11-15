@@ -1,5 +1,5 @@
-// Hien thi danh sach nhan vien cho duyet va gui quyet dinh len dich vu.
-// An nut tren giao dien khong thay the kiem tra quyen tren may chu.
+// Hien thi danh sach cho duyet kem tim kiem/loc theo khoa va vai tro, xem chi tiet ho so va phe duyet an toan.
+// Giu nguyen nut Quay lai/Dang xuat va ty le DPI chuan tren moi do phan giai man hinh.
 using HospitalUsers.Models;
 using HospitalUsers.Services;
 
@@ -7,25 +7,23 @@ namespace HospitalUsers.Forms;
 
 public partial class AdminForm : AppForm
 {
+    // admin va service duoc ReloadAsync va DecideAsync dung de tai va xu ly yeu cau.
     private readonly User admin;
     private readonly IAdminService service;
+    // ReloadAsync luu danh sach day du de ApplyFilter loc ma khong goi lai dich vu.
+    private IReadOnlyList<User> allPendingUsers = [];
+    // DecideAsync ghi cac quyet dinh cua phien de hien thi trong form.
+    private readonly List<ApprovalSessionLog> sessionLogs = [];
 
-    // Cho phep gian rong khung quan tri khi nguoi dung mo to cua so.
+    // Cho phep vung quan tri gian rong theo kich thuoc cua so.
     protected override bool StretchContent => true;
 
     public AdminForm() : this(new User(0, "", "", "", null, null, null, false,
         DateTime.Now, null, "", ""), new AdminService(new HospitalUsers.Data.UserRepository(
-            () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
+            () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? "")))
+    { }
 
-    // Cap nhat chieu cao dong bang va chieu cao cac panel neo theo ty le DPI hien tai.
-    protected override void ApplyDpiScale()
-    {
-        base.ApplyDpiScale();
-        float scale = Math.Max(1f, DeviceDpi / 96f);
-        ScaleDataGridView(grdYeuCauChoDuyet, scale, header96: 48, row96: 42);
-    }
-
-    // Khoi tao man hinh quan tri va gan su kien tai lai, duyet, tu choi, roi trang/dang xuat.
+    // Khoi tao man hinh quan tri va gan su kien tai lai, loc, duyet, tu choi, quay lai/dang xuat.
     public AdminForm(User admin, IAdminService service, bool standaloneSession = false)
     {
         this.admin = admin;
@@ -36,59 +34,164 @@ public partial class AdminForm : AppForm
         btnDuyet.Click += async (_, _) => await DecideAsync("APPROVED");
         btnTuChoi.Click += async (_, _) => await DecideAsync("REJECTED");
         btnDangXuat.Click += (_, _) => Close();
+        txtTimKiem.TextChanged += (_, _) => ApplyFilter();
+        cboLocKhoa.SelectedIndexChanged += (_, _) => ApplyFilter();
+        cboLocVaiTro.SelectedIndexChanged += (_, _) => ApplyFilter();
+        grdYeuCauChoDuyet.SelectionChanged += (_, _) => SyncSelectedUserDetails();
         Shown += async (_, _) => await ReloadAsync();
         FormClosing += (_, e) => { if (btnDuyet.Text == "Đang xử lý...") e.Cancel = true; };
         AcceptButton = btnTaiLai;
         CancelButton = btnDangXuat;
     }
 
-    // Tai danh sach nhan vien dang cho duyet va do vao bang hien thi.
+    // Can chuan kich thuoc form quan tri theo vung lam viec hien tai.
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        FitToWorkingArea(this, 1220, 840, 860, 640, enlargeOnHiRes: true);
+    }
+
+    // Cap nhat chieu cao tieu de va dong bang du lieu theo ty le DPI.
+    protected override void ApplyDpiScale()
+    {
+        base.ApplyDpiScale();
+        ScaleDataGridView(grdYeuCauChoDuyet, Math.Max(1f, DeviceDpi / 96f), header96: 42, row96: 38);
+    }
+
+    // Tai danh sach tai khoan dang cho duyet tu dich vu va ap dung bo loc hien tai.
     private async Task ReloadAsync()
     {
         SetBusy(true);
         lblThongBao.Text = "";
         var (users, error) = await service.LoadPendingAsync(admin);
-        grdYeuCauChoDuyet.Rows.Clear();
-        if (users is not null)
-            foreach (var u in users)
-                grdYeuCauChoDuyet.Rows.Add(u.UserId, u.StaffId, u.FullName, u.Email,
-                    u.Department ?? "Không thuộc khoa", u.RequestedRole ?? "Chưa chọn", u.CreatedAt.ToString("dd/MM/yyyy"));
+        allPendingUsers = users ?? [];
+        ApplyFilter();
+
         lblThongBao.ForeColor = error is null ? Color.FromArgb(24, 114, 76) : Red;
-        lblThongBao.Text = error ?? (users!.Count == 0 ? "Hiện không có yêu cầu đang chờ." : $"Có {users!.Count} yêu cầu chờ xử lý.");
+        lblThongBao.Text = error ?? (allPendingUsers.Count == 0
+            ? "Hiện không có yêu cầu đăng ký nào đang chờ duyệt."
+            : $"Đã tải {allPendingUsers.Count} yêu cầu đang chờ xử lý.");
         SetBusy(false);
     }
 
-    // Xac nhan voi quan tri vien, kiem tra khop vai tro de nghi roi gui quyet dinh duyet/tu choi.
+    // Loc danh sach yeu cau theo tu khoa, khoa/phong va vai tro, sau do do lai vao bang.
+    private void ApplyFilter()
+    {
+        string keyword = txtTimKiem.Text.Trim();
+        string selectedDept = cboLocKhoa.SelectedIndex > 0 ? Convert.ToString(cboLocKhoa.SelectedItem) ?? "" : "";
+        string selectedRole = cboLocVaiTro.SelectedIndex > 0 ? Convert.ToString(cboLocVaiTro.SelectedItem) ?? "" : "";
+
+        var filtered = allPendingUsers.Where(u =>
+        {
+            if (!string.IsNullOrEmpty(keyword))
+            {
+                bool match = u.StaffId.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                             || u.FullName.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                             || u.Email.Contains(keyword, StringComparison.OrdinalIgnoreCase);
+                if (!match) return false;
+            }
+            if (!string.IsNullOrEmpty(selectedDept) && !string.Equals(u.Department, selectedDept, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!string.IsNullOrEmpty(selectedRole) && !string.Equals(u.RequestedRole, selectedRole, StringComparison.OrdinalIgnoreCase))
+                return false;
+            return true;
+        }).ToList();
+
+        grdYeuCauChoDuyet.Rows.Clear();
+        foreach (var u in filtered)
+        {
+            int rowIndex = grdYeuCauChoDuyet.Rows.Add(
+                u.UserId,
+                u.StaffId,
+                u.FullName,
+                u.Email,
+                u.Department ?? "Không thuộc khoa",
+                u.RequestedRole ?? "Chưa chọn",
+                u.CreatedAt.ToString("dd/MM/yyyy"));
+            grdYeuCauChoDuyet.Rows[rowIndex].Height = grdYeuCauChoDuyet.RowTemplate.Height;
+        }
+
+        lblTongQuan.Text = $"Tổng chờ duyệt: {allPendingUsers.Count}  •  Đang hiển thị: {filtered.Count}  •  Đã xử lý trong phiên: {sessionLogs.Count}";
+        SyncSelectedUserDetails();
+    }
+
+    // Dong bo chi tiet ho so dang chon va tu dong chon dung vai tro de nghi vao o cap vai tro.
+    private void SyncSelectedUserDetails()
+    {
+        if (grdYeuCauChoDuyet.CurrentRow is null)
+        {
+            lblChiTietHoSo.Text = "Chọn một dòng trong danh sách để xem chi tiết hồ sơ và cam kết bảo mật.";
+            return;
+        }
+
+        int id = Convert.ToInt32(grdYeuCauChoDuyet.CurrentRow.Cells["UserId"].Value);
+        var user = allPendingUsers.FirstOrDefault(x => x.UserId == id);
+        if (user is null) return;
+
+        if (!string.IsNullOrEmpty(user.RequestedRole) && cboCapVaiTro.Items.Contains(user.RequestedRole))
+            cboCapVaiTro.SelectedItem = user.RequestedRole;
+
+        lblChiTietHoSo.Text =
+            $"Hồ sơ đang chọn: {user.FullName} ({user.StaffId})  |  SĐT: {user.Phone ?? "N/A"}  |  " +
+            $"Khoa: {user.Department ?? "Không thuộc khoa"}  |  Đề nghị: {user.RequestedRole}  |  " +
+            $"Cam kết bảo mật: {(user.Consent ? "Đã đồng ý" : "Chưa đồng ý")}";
+    }
+
+    // Xac nhan voi quan tri vien va gui quyet dinh duyet hoac tu choi xuong dich vu quan tri.
     private async Task DecideAsync(string decision)
     {
-        if (grdYeuCauChoDuyet.CurrentRow is null) { lblThongBao.Text = "Hãy chọn một nhân viên trong danh sách."; return; }
+        if (grdYeuCauChoDuyet.CurrentRow is null)
+        {
+            lblThongBao.ForeColor = Red;
+            lblThongBao.Text = "Hãy chọn một nhân viên trong danh sách.";
+            return;
+        }
+
         string label = decision == "APPROVED" ? "duyệt vai trò cho" : "từ chối yêu cầu của";
         string staff = Convert.ToString(grdYeuCauChoDuyet.CurrentRow.Cells["StaffId"].Value) ?? "nhân viên này";
-        if (MessageBox.Show($"Bạn muốn {label} {staff}?", "Xác nhận", MessageBoxButtons.YesNo,
-                decision == "APPROVED" ? MessageBoxIcon.Question : MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        string fullName = Convert.ToString(grdYeuCauChoDuyet.CurrentRow.Cells["Name"].Value) ?? "";
+
+        if (MessageBox.Show(this, $"Bạn muốn {label} {staff} ({fullName})?", "Xác nhận phê duyệt", MessageBoxButtons.YesNo,
+                decision == "APPROVED" ? MessageBoxIcon.Question : MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
+
         int id = Convert.ToInt32(grdYeuCauChoDuyet.CurrentRow.Cells["UserId"].Value);
         string? role = decision == "APPROVED" ? Convert.ToString(cboCapVaiTro.SelectedItem) : null;
         string requestedRole = Convert.ToString(grdYeuCauChoDuyet.CurrentRow.Cells["RequestedRole"].Value) ?? "";
+
         if (decision == "APPROVED" && role != requestedRole)
         {
+            lblThongBao.ForeColor = Red;
             lblThongBao.Text = "Chỉ được duyệt đúng vai trò nhân viên đã đề nghị.";
             return;
         }
+
         SetBusy(true);
         var result = await service.DecideAsync(admin, id, decision, role);
         lblThongBao.ForeColor = result.Success ? Color.FromArgb(24, 114, 76) : Red;
         lblThongBao.Text = result.Message;
-        if (result.Success) await ReloadAsync(); else SetBusy(false);
+
+        if (result.Success)
+        {
+            sessionLogs.Insert(0, new ApprovalSessionLog(DateTime.Now, admin.StaffId, staff, fullName, decision, role));
+            await ReloadAsync();
+        }
+        else
+        {
+            SetBusy(false);
+        }
     }
 
-    // Khoa tam cac nut dieu khien trong khi cho API/DB phan hoi.
+    // Khoa tam thoi cac control trong thoi gian cho may chu xu ly.
     private void SetBusy(bool busy)
     {
         grdYeuCauChoDuyet.Enabled = !busy;
+        txtTimKiem.Enabled = cboLocKhoa.Enabled = cboLocVaiTro.Enabled = !busy;
         cboCapVaiTro.Enabled = btnTaiLai.Enabled = btnDuyet.Enabled = btnTuChoi.Enabled = btnDangXuat.Enabled = !busy;
         btnDuyet.Text = busy ? "Đang xử lý..." : "Duyệt";
         UseWaitCursor = busy;
     }
 
+    // Phuong thuc noi bo phuc vu SelfTest kiem tra tai danh sach cho duyet.
     internal Task<(IReadOnlyList<User>? Users, string? Error)> TestLoadAsync() => service.LoadPendingAsync(admin);
 }

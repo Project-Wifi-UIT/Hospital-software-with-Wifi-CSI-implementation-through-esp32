@@ -98,21 +98,22 @@ internal static class SelfTest
         string jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
         Check(jwt == auth.CurrentToken && JwtTokenManager.TryValidateFormatAndSignature(jwt, out var payload, out _) &&
             payload!.StaffId == r.StaffId && payload.Role == "Nurse" && payload.TokenVersion == repo.Stored.TokenVersion,
-            "Login issues a signed JWT with current identity, role and version");
+            "Login issues an encrypted JWT with current identity, role and version");
         Check((await auth.ValidateSessionTokenAsync(jwt)) is { Success: true, User.Salt: "", User.PasswordHash: "" },
             "Session validation reloads a safe current profile");
         Check(!(await auth.ValidateSessionTokenAsync(login.AccessToken)).Success, "Approval invalidates the prior account version");
         foreach (string? malformed in new[] { null, "", "abc", "a.b.c", jwt + "=", new string('x', 4097) })
             Check(!JwtTokenManager.TryValidateFormatAndSignature(malformed, out _, out _), "Malformed or noncanonical JWT rejected");
+        // parts chua cac phan JWE de SelfTest thay the the xac thuc va thu kiem tra gia mao.
         string[] parts = jwt.Split('.');
-        string badSignature = parts[0] + "." + parts[1] + "." + (parts[2][0] == 'A' ? "B" : "A") + parts[2][1..];
-        Check(!JwtTokenManager.TryValidateFormatAndSignature(badSignature, out _, out _), "Tampered signature rejected");
+        parts[4] = (parts[4][0] == 'A' ? "B" : "A") + parts[4][1..];
+        Check(!JwtTokenManager.TryValidateFormatAndSignature(string.Join('.', parts), out _, out _), "Tampered authentication tag rejected");
         Check(!JwtTokenManager.TryValidateFormatAndSignature(JwtTokenManager.IssueToken(repo.Stored, TimeSpan.FromMinutes(-2)), out _, out _), "Expired JWT rejected");
         Check(!JwtTokenManager.TryValidateFormatAndSignature(JwtTokenManager.IssueToken(repo.Stored, TimeSpan.FromHours(9)), out _, out _), "Oversized JWT lifetime rejected");
         Check(!JwtTokenManager.TryValidateFormatAndSignature(JwtTokenManager.IssueToken(repo.Stored with { ApprovedRole = "Edge_Engineer" }), out _, out _), "Unsupported JWT role rejected");
         string configuredJwt = Environment.GetEnvironmentVariable("HOSPITAL_JWT_KEY")!;
         Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", new string('z', 32));
-        Check(!JwtTokenManager.TryValidateFormatAndSignature(jwt, out _, out _), "JWT signed with another key rejected");
+        Check(!JwtTokenManager.TryValidateFormatAndSignature(jwt, out _, out _), "JWT encrypted with another key rejected");
         Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", null);
         Check(!JwtTokenManager.TryValidateFormatAndSignature(jwt, out _, out _) && !(await auth.LoginAsync(r.StaffId, r.Password)).Success, "Unset JWT key fails closed");
         Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", "short");
@@ -309,6 +310,30 @@ internal static class SelfTest
             Capture(adminStandalone, output, "admin-approvals-logout.png");
         }
         using (var main = new MainForm(login.User!)) Capture(main, output, "main-staff.png");
+
+        // Kiem tra cong dang nhap benh nhan (du lieu minh hoa) va loc su kien WiFi CSI theo ABAC
+        // patientPortal duoc LoginAsync va PatientLoginForm dung de thu luong benh nhan.
+        var patientPortal = new PatientPortalService();
+        Check(!(await patientPortal.LoginAsync("sai-dinh-dang", "123")).Success,
+            "PatientPortalService rejects invalid identifier and short password");
+        // patientLogin cung cap ho so cho kiem tra dang nhap va PatientPortalForm.
+        var patientLogin = await patientPortal.LoginAsync("BN-202601", "BenhNhan@2026");
+        Check(patientLogin.Success && patientLogin.Patient?.FullName == "Trần Thị Minh Châu",
+            "PatientPortalService authenticates valid sample patient profile");
+        using (var patientLoginForm = new PatientLoginForm(patientPortal)) Capture(patientLoginForm, output, "patient-login.png");
+        using (var patientPortalForm = new PatientPortalForm(patientLogin.Patient!)) Capture(patientPortalForm, output, "patient-portal.png");
+
+        // monitoring cung cap GetLatestEventsAsync va AcknowledgeEventAsync cho cac kiem tra phan quyen.
+        var monitoring = new SimulatedMonitoringService();
+        Check((await monitoring.GetLatestEventsAsync(login.User!)).Count == 0 &&
+              !(await monitoring.AcknowledgeEventAsync("EVT-2026-091", login.User!)),
+            "Pending staff cannot view or acknowledge simulated CSI alerts");
+        // deptEvents va breakGlassEvents duoc so sanh de thu pham vi su kien theo quyen.
+        var deptEvents = await monitoring.GetLatestEventsAsync(doctorUser, breakGlassActive: false);
+        var breakGlassEvents = await monitoring.GetLatestEventsAsync(doctorUser, breakGlassActive: true);
+        Check(deptEvents.All(e => e.Department == doctorUser.Department) && breakGlassEvents.Count > deptEvents.Count,
+            "Monitoring service scopes events by department unless break-glass is enabled");
+
         using (var dummyApi = new HospitalApiClient("http://127.0.0.1:1"))
         using (var setupForm = new AuthenticatorForm(dummyApi, new OperationResult(
             false,

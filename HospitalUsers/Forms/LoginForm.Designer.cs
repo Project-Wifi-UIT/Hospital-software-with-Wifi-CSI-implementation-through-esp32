@@ -12,6 +12,7 @@ partial class LoginForm
     private TextBox txtTenDangNhap = null!;
     private Label lblLoiTaiKhoan = null!;
     private Label lblPassword = null!;
+    // InitializeComponent tao o mat khau; SubmitAsync doc va xoa sau khi dang nhap.
     private TextBox txtMatKhau = null!;
     private Label lblLoiMatKhau = null!;
     private CheckBox chkHienMatKhau = null!;
@@ -21,6 +22,7 @@ partial class LoginForm
     private Button btnThoat = null!;
     private Label lblThongBao = null!;
     private Button btnQuenMatKhau = null!;
+    private Button btnCongBenhNhan = null!;
 
     // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
@@ -218,6 +220,25 @@ partial class LoginForm
         lblThongBao.AutoSize = false;
         lblThongBao.TabStop = false;
         Content.Controls.Add(lblThongBao);
+        // Nut chuyen sang cong thong tin benh nhan o goc tren ben phai
+        btnCongBenhNhan = new Button();
+        btnCongBenhNhan.Name = "btnCongBenhNhan";
+        btnCongBenhNhan.Text = "Cổng bệnh nhân →";
+        btnCongBenhNhan.Location = new Point(576, 20);
+        btnCongBenhNhan.Size = new Size(182, 34);
+        btnCongBenhNhan.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnCongBenhNhan.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        btnCongBenhNhan.FlatStyle = FlatStyle.Flat;
+        btnCongBenhNhan.FlatAppearance.BorderSize = 1;
+        btnCongBenhNhan.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
+        btnCongBenhNhan.BackColor = Color.FromArgb(234, 244, 255);
+        btnCongBenhNhan.ForeColor = Color.FromArgb(0, 108, 239);
+        btnCongBenhNhan.Cursor = Cursors.Hand;
+        btnCongBenhNhan.UseVisualStyleBackColor = false;
+        btnCongBenhNhan.TabIndex = 7;
+        Content.Controls.Add(btnCongBenhNhan);
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
         AcceptButton = btnDangNhap;
         CancelButton = btnThoat;
         Text = "Đăng nhập | Quản lý người dùng";

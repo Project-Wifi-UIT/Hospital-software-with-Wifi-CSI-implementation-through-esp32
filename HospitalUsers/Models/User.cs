@@ -18,7 +18,9 @@ public sealed record OperationResult(bool Success, string Message,
     IReadOnlyDictionary<string, string>? Errors = null, User? User = null,
     string? ChallengeId = null, string? OtpPurpose = null, DateTimeOffset? ExpiresAt = null,
     string? RecoveryToken = null, string? DeliveryTicket = null,
-    string? AuthenticatorSecret = null, string? AuthenticatorUri = null, IReadOnlyList<string>? RecoveryCodes = null, string? AccessToken = null);
+    string? AuthenticatorSecret = null, string? AuthenticatorUri = null, IReadOnlyList<string>? RecoveryCodes = null,
+    // BlockedUntil duoc LoginForm va AuthenticatorForm dung de chan nhap.
+    string? AccessToken = null, DateTimeOffset? BlockedUntil = null);
 
 // Nhat ky bao mat khong chua mat khau hay token.
 public sealed record SecurityAuditLogEntry(long Id, string ActorStaffId, string? TargetStaffId,

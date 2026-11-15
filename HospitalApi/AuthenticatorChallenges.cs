@@ -13,8 +13,11 @@ public sealed record AuthenticatorChallenge(string Purpose, string StaffId, stri
 // Moi yeu cau het han sau 5 phut, gioi han 10000 muc va chi luu bam SHA-256 cua token.
 public sealed class AuthenticatorChallenges(TimeProvider clock)
 {
+    // Value va Expiry duoc Create, Get su dung; Attempts mac dinh la 0, duoc Get tang moi lan xac minh.
     private sealed record Entry(AuthenticatorChallenge Value, DateTimeOffset Expiry) { public int Attempts; }
+    // entries duoc Create, Get va Consume truy cap theo ban bam token.
     private readonly Dictionary<string,Entry> entries=new();
+    // gate dong bo Create, Get va Consume khi nhieu yeu cau cung truy cap.
     private readonly object gate=new();
     // Don cac yeu cau het han, kiem tra gioi han bo nho va tao token ngau nhien 32 byte.
     public (string Token,DateTimeOffset Expiry)? Create(AuthenticatorChallenge value)
@@ -31,13 +34,21 @@ public sealed class AuthenticatorChallenges(TimeProvider clock)
     }
     // Tim yeu cau theo token bam; kiem tra dung muc dich, con han va chua vuot qua 5 lan thu.
     public AuthenticatorChallenge? Get(string? token,string purpose,bool attempt=false)
+        => Get(token,purpose,attempt,out _);
+
+    // limitUntil cho Setup va Verify biet thoi diem challenge het han khi da dat gioi han.
+    public AuthenticatorChallenge? Get(string? token,string purpose,bool attempt,out DateTimeOffset? limitUntil)
     {
+        limitUntil=null;
         if(token?.Length!=64) return null;
         lock(gate)
         {
+            // hash tim entry trong entries; attempt quyet dinh co tang Attempts hay khong.
             string hash=AuthenticatorCodes.Hash(token);
-            if(!entries.TryGetValue(hash,out var entry)||entry.Expiry<=clock.GetUtcNow()||entry.Value.Purpose!=purpose||entry.Attempts>=5) return null;
+            if(!entries.TryGetValue(hash,out var entry)||entry.Expiry<=clock.GetUtcNow()||entry.Value.Purpose!=purpose) return null;
+            if(entry.Attempts>=5) { limitUntil=entry.Expiry; return null; }
             if(attempt) entry.Attempts++;
+            if(entry.Attempts==5) limitUntil=entry.Expiry;
             return entry.Value;
         }
     }
