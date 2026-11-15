@@ -26,6 +26,20 @@ partial class MainForm
     private Label lblAccessNotice = null!;
     private Button btnDangXuat = null!;
     private Button btnQuanTri = null!;
+    private Panel pnlMonitoring = null!;
+    private Label lblMonitoringTitle = null!;
+    private Label lblMonitoringSummary = null!;
+    private DataGridView grdSuKienPhong = null!;
+    private DataGridViewTextBoxColumn colEventId = null!;
+    private DataGridViewTextBoxColumn colRoomId = null!;
+    private DataGridViewTextBoxColumn colEventDept = null!;
+    private DataGridViewTextBoxColumn colEventType = null!;
+    private DataGridViewTextBoxColumn colConfidence = null!;
+    private DataGridViewTextBoxColumn colOccurredAt = null!;
+    private DataGridViewTextBoxColumn colEventStatus = null!;
+    private Button btnLamMoiSuKien = null!;
+    private Button btnXacNhanCanhBao = null!;
+    private Button btnTruyCapKhanCap = null!;
 
     protected override void Dispose(bool disposing)
     {
@@ -37,244 +51,266 @@ partial class MainForm
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
-        lblPageTitle = new Label();
-        lblPageTitle.Name = "lblPageTitle";
-        lblPageTitle.Location = new Point(48, 35);
-        lblPageTitle.Size = new Size(700, 55);
-        lblPageTitle.Font = new Font("Segoe UI", 26F, FontStyle.Bold);
-        lblPageTitle.ForeColor = Color.FromArgb(21, 49, 89);
-        lblPageTitle.Text = "Hồ sơ nhân viên";
-        lblPageTitle.AutoSize = false;
-        lblPageTitle.TabStop = false;
+
+        lblPageTitle = new Label
+        {
+            Name = "lblPageTitle",
+            Location = new Point(48, 28),
+            Size = new Size(700, 48),
+            Font = new Font("Segoe UI", 24F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 49, 89),
+            Text = "Trang chủ & Hồ sơ nhân viên",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblPageTitle);
-        lblPageSubtitle = new Label();
-        lblPageSubtitle.Name = "lblPageSubtitle";
-        lblPageSubtitle.Location = new Point(48, 99);
-        lblPageSubtitle.Size = new Size(700, 36);
-        lblPageSubtitle.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblPageSubtitle.ForeColor = Color.FromArgb(104, 123, 150);
-        lblPageSubtitle.Text = "Thông tin tài khoản và trạng thái phê duyệt.";
-        lblPageSubtitle.AutoSize = false;
-        lblPageSubtitle.TabStop = false;
+
+        lblPageSubtitle = new Label
+        {
+            Name = "lblPageSubtitle",
+            Location = new Point(48, 80),
+            Size = new Size(700, 28),
+            Font = new Font("Segoe UI", 10F, FontStyle.Regular),
+            ForeColor = Color.FromArgb(104, 123, 150),
+            Text = "Thông tin tài khoản, phân quyền ABAC và giám sát cảnh báo phòng bệnh.",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblPageSubtitle);
-        lblGreeting = new Label();
-        lblGreeting.Name = "lblGreeting";
-        lblGreeting.Location = new Point(48, 153);
-        lblGreeting.Size = new Size(710, 52);
-        lblGreeting.Font = new Font("Segoe UI", 22F, FontStyle.Bold);
-        lblGreeting.ForeColor = Color.FromArgb(21, 49, 89);
-        lblGreeting.Text = "Xin chào";
-        lblGreeting.AutoSize = false;
-        lblGreeting.TabStop = false;
+
+        lblGreeting = new Label
+        {
+            Name = "lblGreeting",
+            Location = new Point(48, 118),
+            Size = new Size(710, 44),
+            Font = new Font("Segoe UI", 20F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 49, 89),
+            Text = "Xin chào",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblGreeting);
-        lblField0 = new Label();
-        lblField0.Name = "lblField0";
-        lblField0.Location = new Point(48, 222);
-        lblField0.Size = new Size(298, 34);
-        lblField0.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblField0.ForeColor = Color.FromArgb(104, 123, 150);
-        lblField0.Text = "Mã nhân viên";
-        lblField0.AutoSize = false;
-        lblField0.TabStop = false;
-        Content.Controls.Add(lblField0);
-        lblValue0 = new Label();
-        lblValue0.Name = "lblValue0";
-        lblValue0.Location = new Point(362, 222);
-        lblValue0.Size = new Size(396, 34);
-        lblValue0.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblValue0.ForeColor = Color.FromArgb(21, 49, 89);
-        lblValue0.Text = "—";
-        lblValue0.AutoSize = false;
-        lblValue0.TabStop = false;
-        Content.Controls.Add(lblValue0);
-        lblField1 = new Label();
-        lblField1.Name = "lblField1";
-        lblField1.Location = new Point(48, 270);
-        lblField1.Size = new Size(298, 34);
-        lblField1.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblField1.ForeColor = Color.FromArgb(104, 123, 150);
-        lblField1.Text = "Email nội bộ";
-        lblField1.AutoSize = false;
-        lblField1.TabStop = false;
-        Content.Controls.Add(lblField1);
-        lblValue1 = new Label();
-        lblValue1.Name = "lblValue1";
-        lblValue1.Location = new Point(362, 270);
-        lblValue1.Size = new Size(396, 34);
-        lblValue1.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblValue1.ForeColor = Color.FromArgb(21, 49, 89);
-        lblValue1.Text = "—";
-        lblValue1.AutoSize = false;
-        lblValue1.TabStop = false;
-        Content.Controls.Add(lblValue1);
-        lblField2 = new Label();
-        lblField2.Name = "lblField2";
-        lblField2.Location = new Point(48, 318);
-        lblField2.Size = new Size(298, 34);
-        lblField2.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblField2.ForeColor = Color.FromArgb(104, 123, 150);
-        lblField2.Text = "Số điện thoại";
-        lblField2.AutoSize = false;
-        lblField2.TabStop = false;
-        Content.Controls.Add(lblField2);
-        lblValue2 = new Label();
-        lblValue2.Name = "lblValue2";
-        lblValue2.Location = new Point(362, 318);
-        lblValue2.Size = new Size(396, 34);
-        lblValue2.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblValue2.ForeColor = Color.FromArgb(21, 49, 89);
-        lblValue2.Text = "—";
-        lblValue2.AutoSize = false;
-        lblValue2.TabStop = false;
-        Content.Controls.Add(lblValue2);
-        lblField3 = new Label();
-        lblField3.Name = "lblField3";
-        lblField3.Location = new Point(48, 366);
-        lblField3.Size = new Size(298, 34);
-        lblField3.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblField3.ForeColor = Color.FromArgb(104, 123, 150);
-        lblField3.Text = "Khoa / Phòng";
-        lblField3.AutoSize = false;
-        lblField3.TabStop = false;
-        Content.Controls.Add(lblField3);
-        lblValue3 = new Label();
-        lblValue3.Name = "lblValue3";
-        lblValue3.Location = new Point(362, 366);
-        lblValue3.Size = new Size(396, 34);
-        lblValue3.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblValue3.ForeColor = Color.FromArgb(21, 49, 89);
-        lblValue3.Text = "—";
-        lblValue3.AutoSize = false;
-        lblValue3.TabStop = false;
-        Content.Controls.Add(lblValue3);
-        lblField4 = new Label();
-        lblField4.Name = "lblField4";
-        lblField4.Location = new Point(48, 414);
-        lblField4.Size = new Size(298, 34);
-        lblField4.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblField4.ForeColor = Color.FromArgb(104, 123, 150);
-        lblField4.Text = "Vai trò đề nghị";
-        lblField4.AutoSize = false;
-        lblField4.TabStop = false;
-        Content.Controls.Add(lblField4);
-        lblValue4 = new Label();
-        lblValue4.Name = "lblValue4";
-        lblValue4.Location = new Point(362, 414);
-        lblValue4.Size = new Size(396, 34);
-        lblValue4.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblValue4.ForeColor = Color.FromArgb(21, 49, 89);
-        lblValue4.Text = "—";
-        lblValue4.AutoSize = false;
-        lblValue4.TabStop = false;
-        Content.Controls.Add(lblValue4);
-        lblField5 = new Label();
-        lblField5.Name = "lblField5";
-        lblField5.Location = new Point(48, 462);
-        lblField5.Size = new Size(298, 34);
-        lblField5.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblField5.ForeColor = Color.FromArgb(104, 123, 150);
-        lblField5.Text = "Trạng thái phê duyệt";
-        lblField5.AutoSize = false;
-        lblField5.TabStop = false;
-        Content.Controls.Add(lblField5);
-        lblValue5 = new Label();
-        lblValue5.Name = "lblValue5";
-        lblValue5.Location = new Point(362, 462);
-        lblValue5.Size = new Size(396, 34);
-        lblValue5.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblValue5.ForeColor = Color.FromArgb(21, 49, 89);
-        lblValue5.Text = "—";
-        lblValue5.AutoSize = false;
-        lblValue5.TabStop = false;
-        Content.Controls.Add(lblValue5);
-        lblField6 = new Label();
-        lblField6.Name = "lblField6";
-        lblField6.Location = new Point(48, 510);
-        lblField6.Size = new Size(298, 34);
-        lblField6.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblField6.ForeColor = Color.FromArgb(104, 123, 150);
-        lblField6.Text = "Ngày tạo (giờ máy chủ)";
-        lblField6.AutoSize = false;
-        lblField6.TabStop = false;
-        Content.Controls.Add(lblField6);
-        lblValue6 = new Label();
-        lblValue6.Name = "lblValue6";
-        lblValue6.Location = new Point(362, 510);
-        lblValue6.Size = new Size(396, 34);
-        lblValue6.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblValue6.ForeColor = Color.FromArgb(21, 49, 89);
-        lblValue6.Text = "—";
-        lblValue6.AutoSize = false;
-        lblValue6.TabStop = false;
-        Content.Controls.Add(lblValue6);
-        lblField7 = new Label();
-        lblField7.Name = "lblField7";
-        lblField7.Location = new Point(48, 558);
-        lblField7.Size = new Size(298, 34);
-        lblField7.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblField7.ForeColor = Color.FromArgb(104, 123, 150);
-        lblField7.Text = "Đăng nhập gần nhất (giờ máy chủ)";
-        lblField7.AutoSize = false;
-        lblField7.TabStop = false;
-        Content.Controls.Add(lblField7);
-        lblValue7 = new Label();
-        lblValue7.Name = "lblValue7";
-        lblValue7.Location = new Point(362, 558);
-        lblValue7.Size = new Size(396, 34);
-        lblValue7.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblValue7.ForeColor = Color.FromArgb(21, 49, 89);
-        lblValue7.Text = "—";
-        lblValue7.AutoSize = false;
-        lblValue7.TabStop = false;
-        Content.Controls.Add(lblValue7);
-        lblAccessNotice = new Label();
-        lblAccessNotice.Name = "lblAccessNotice";
-        lblAccessNotice.Location = new Point(48, 620);
-        lblAccessNotice.Size = new Size(710, 64);
-        lblAccessNotice.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblAccessNotice.ForeColor = Color.FromArgb(104, 123, 150);
-        lblAccessNotice.Text = "";
-        lblAccessNotice.AutoSize = false;
-        lblAccessNotice.TabStop = false;
+
+        string[] fieldNames =
+        [
+            "Mã nhân viên", "Email nội bộ", "Số điện thoại", "Khoa / Phòng",
+            "Vai trò đề nghị", "Trạng thái phê duyệt", "Ngày tạo (giờ máy chủ)", "Đăng nhập gần nhất"
+        ];
+        Label[] fieldLabels = new Label[8];
+        Label[] valueLabels = new Label[8];
+
+        for (int i = 0; i < 8; i++)
+        {
+            int y = 172 + i * 36;
+            fieldLabels[i] = new Label
+            {
+                Name = $"lblField{i}",
+                Location = new Point(48, y),
+                Size = new Size(298, 28),
+                Font = new Font("Segoe UI", 10F, FontStyle.Regular),
+                ForeColor = Color.FromArgb(104, 123, 150),
+                Text = fieldNames[i],
+                AutoSize = false,
+                TabStop = false
+            };
+            valueLabels[i] = new Label
+            {
+                Name = $"lblValue{i}",
+                Location = new Point(362, y),
+                Size = new Size(396, 28),
+                Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(21, 49, 89),
+                Text = "—",
+                AutoSize = false,
+                TabStop = false
+            };
+            Content.Controls.Add(fieldLabels[i]);
+            Content.Controls.Add(valueLabels[i]);
+        }
+
+        lblField0 = fieldLabels[0]; lblValue0 = valueLabels[0];
+        lblField1 = fieldLabels[1]; lblValue1 = valueLabels[1];
+        lblField2 = fieldLabels[2]; lblValue2 = valueLabels[2];
+        lblField3 = fieldLabels[3]; lblValue3 = valueLabels[3];
+        lblField4 = fieldLabels[4]; lblValue4 = valueLabels[4];
+        lblField5 = fieldLabels[5]; lblValue5 = valueLabels[5];
+        lblField6 = fieldLabels[6]; lblValue6 = valueLabels[6];
+        lblField7 = fieldLabels[7]; lblValue7 = valueLabels[7];
+
+        lblAccessNotice = new Label
+        {
+            Name = "lblAccessNotice",
+            Location = new Point(48, 468),
+            Size = new Size(710, 44),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Regular),
+            ForeColor = Color.FromArgb(104, 123, 150),
+            Text = "",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblAccessNotice);
-        btnDangXuat = new Button();
-        btnDangXuat.Name = "btnDangXuat";
-        btnDangXuat.Location = new Point(48, 704);
-        btnDangXuat.Size = new Size(210, 44);
-        btnDangXuat.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnDangXuat.ForeColor = Color.FromArgb(21, 49, 89);
-        btnDangXuat.Text = "Đăng xuất";
-        btnDangXuat.FlatStyle = FlatStyle.Flat;
-        btnDangXuat.FlatAppearance.BorderSize = 1;
-        btnDangXuat.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnDangXuat.BackColor = Color.White;
-        btnDangXuat.Cursor = Cursors.Hand;
-        btnDangXuat.UseVisualStyleBackColor = false;
-        btnDangXuat.TabIndex = 0;
-        btnDangXuat.BackColor = Color.FromArgb(0, 108, 239);
-        btnDangXuat.ForeColor = Color.White;
+
+        btnDangXuat = new Button
+        {
+            Name = "btnDangXuat",
+            Location = new Point(48, 520),
+            Size = new Size(190, 42),
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            Text = "Đăng xuất",
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(0, 108, 239),
+            ForeColor = Color.White,
+            Cursor = Cursors.Hand,
+            UseVisualStyleBackColor = false,
+            TabIndex = 0
+        };
         btnDangXuat.FlatAppearance.BorderSize = 0;
         Content.Controls.Add(btnDangXuat);
-        btnQuanTri = new Button();
-        btnQuanTri.Name = "btnQuanTri";
-        btnQuanTri.Location = new Point(280, 704);
-        btnQuanTri.Size = new Size(260, 44);
-        btnQuanTri.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnQuanTri.ForeColor = Color.FromArgb(21, 49, 89);
-        btnQuanTri.Text = "Quản trị yêu cầu";
-        btnQuanTri.FlatStyle = FlatStyle.Flat;
+
+        btnQuanTri = new Button
+        {
+            Name = "btnQuanTri",
+            Location = new Point(254, 520),
+            Size = new Size(230, 42),
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            Text = "Quản trị yêu cầu",
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(0, 108, 239),
+            Cursor = Cursors.Hand,
+            UseVisualStyleBackColor = false,
+            TabIndex = 1,
+            Visible = false
+        };
         btnQuanTri.FlatAppearance.BorderSize = 1;
         btnQuanTri.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnQuanTri.BackColor = Color.White;
-        btnQuanTri.Cursor = Cursors.Hand;
-        btnQuanTri.UseVisualStyleBackColor = false;
-        btnQuanTri.TabIndex = 1;
-        btnQuanTri.ForeColor = Color.FromArgb(0, 108, 239);
         Content.Controls.Add(btnQuanTri);
-        btnQuanTri.Visible = false;
+
+        // Khu vực giám sát cảm biến WiFi Sensing (hiển thị cho tài khoản đã duyệt / Admin)
+        pnlMonitoring = new Panel
+        {
+            Name = "pnlMonitoring",
+            Location = new Point(48, 578),
+            Size = new Size(710, 270),
+            BackColor = Color.FromArgb(248, 251, 255),
+            BorderStyle = BorderStyle.FixedSingle,
+            Visible = false
+        };
+        Content.Controls.Add(pnlMonitoring);
+
+        lblMonitoringTitle = new Label
+        {
+            Name = "lblMonitoringTitle",
+            Location = new Point(12, 10),
+            Size = new Size(420, 26),
+            Font = new Font("Segoe UI", 11F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 49, 89),
+            Text = "Giám sát sự kiện WiFi Sensing (ESP32 CSI)",
+            TabStop = false
+        };
+        pnlMonitoring.Controls.Add(lblMonitoringTitle);
+
+        lblMonitoringSummary = new Label
+        {
+            Name = "lblMonitoringSummary",
+            Location = new Point(12, 36),
+            Size = new Size(680, 22),
+            Font = new Font("Segoe UI", 9F, FontStyle.Regular),
+            ForeColor = Color.FromArgb(24, 114, 76),
+            Text = "Đang tải dữ liệu giám sát...",
+            TabStop = false
+        };
+        pnlMonitoring.Controls.Add(lblMonitoringSummary);
+
+        grdSuKienPhong = new DataGridView
+        {
+            Name = "grdSuKienPhong",
+            Location = new Point(12, 64),
+            Size = new Size(684, 150),
+            ReadOnly = true,
+            AllowUserToAddRows = false,
+            AllowUserToDeleteRows = false,
+            MultiSelect = false,
+            SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+            RowHeadersVisible = false,
+            BackgroundColor = Color.White,
+            BorderStyle = BorderStyle.None,
+            EnableHeadersVisualStyles = false,
+            TabStop = false
+        };
+        grdSuKienPhong.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(235, 244, 255);
+        grdSuKienPhong.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(21, 49, 89);
+        grdSuKienPhong.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        grdSuKienPhong.ColumnHeadersHeight = 32;
+        grdSuKienPhong.RowTemplate.Height = 30;
+        pnlMonitoring.Controls.Add(grdSuKienPhong);
+
+        colEventId = new DataGridViewTextBoxColumn { Name = "colEventId", HeaderText = "Mã sự kiện", Visible = false };
+        colRoomId = new DataGridViewTextBoxColumn { Name = "colRoomId", HeaderText = "Phòng", FillWeight = 70 };
+        colEventDept = new DataGridViewTextBoxColumn { Name = "colEventDept", HeaderText = "Khoa", FillWeight = 95 };
+        colEventType = new DataGridViewTextBoxColumn { Name = "colEventType", HeaderText = "Sự kiện", FillWeight = 125 };
+        colConfidence = new DataGridViewTextBoxColumn { Name = "colConfidence", HeaderText = "Độ tin cậy", FillWeight = 70 };
+        colOccurredAt = new DataGridViewTextBoxColumn { Name = "colOccurredAt", HeaderText = "Thời điểm", FillWeight = 95 };
+        colEventStatus = new DataGridViewTextBoxColumn { Name = "colEventStatus", HeaderText = "Trạng thái", FillWeight = 115 };
+        grdSuKienPhong.Columns.AddRange(colEventId, colRoomId, colEventDept, colEventType, colConfidence, colOccurredAt, colEventStatus);
+
+        btnLamMoiSuKien = new Button
+        {
+            Name = "btnLamMoiSuKien",
+            Location = new Point(12, 222),
+            Size = new Size(140, 36),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            Text = "Làm mới",
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(0, 108, 239),
+            Cursor = Cursors.Hand,
+            TabIndex = 2,
+            TabStop = false
+        };
+        btnLamMoiSuKien.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
+        pnlMonitoring.Controls.Add(btnLamMoiSuKien);
+
+        btnXacNhanCanhBao = new Button
+        {
+            Name = "btnXacNhanCanhBao",
+            Location = new Point(164, 222),
+            Size = new Size(195, 36),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            Text = "Xác nhận tiếp nhận",
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(0, 108, 239),
+            ForeColor = Color.White,
+            Cursor = Cursors.Hand,
+            TabIndex = 3,
+            TabStop = false
+        };
+        btnXacNhanCanhBao.FlatAppearance.BorderSize = 0;
+        pnlMonitoring.Controls.Add(btnXacNhanCanhBao);
+
+        btnTruyCapKhanCap = new Button
+        {
+            Name = "btnTruyCapKhanCap",
+            Location = new Point(516, 222),
+            Size = new Size(180, 36),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            Text = "Truy cập khẩn cấp",
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(184, 48, 62),
+            Cursor = Cursors.Hand,
+            TabIndex = 4,
+            TabStop = false
+        };
+        btnTruyCapKhanCap.FlatAppearance.BorderColor = Color.FromArgb(184, 48, 62);
+        pnlMonitoring.Controls.Add(btnTruyCapKhanCap);
+
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MinimumSize = new Size(640, 680);
         AcceptButton = btnDangXuat;
         CancelButton = btnDangXuat;
-        Text = "Hồ sơ cá nhân | Quản lý người dùng";
+        Text = "Trang chủ | Hệ thống quản lý bệnh viện";
         Name = "MainForm";
         ResumeLayout(false);
     }

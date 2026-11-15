@@ -24,6 +24,32 @@ public partial class LoginForm : AppForm
             txtMatKhau.Clear(); using var recovery = new ForgotPasswordForm(otp, txtTenDangNhap.Text); recovery.ShowDialog(this);
         };
         FormClosing += (_, e) => { if (busy) e.Cancel = true; };
+
+        var btnCongBenhNhan = new Button
+        {
+            Name = "btnCongBenhNhan",
+            Text = "Cổng bệnh nhân →",
+            Location = new Point(536, 24),
+            Size = new Size(170, 34),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(234, 244, 255),
+            ForeColor = Blue,
+            Cursor = Cursors.Hand,
+            TabIndex = 7
+        };
+        btnCongBenhNhan.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
+        btnCongBenhNhan.Click += (_, _) =>
+        {
+            if (busy) return;
+            txtMatKhau.Clear();
+            Hide();
+            using var patientLogin = new PatientLoginForm();
+            patientLogin.ShowDialog();
+            Show();
+            txtTenDangNhap.Focus();
+        };
+        Content.Controls.Add(btnCongBenhNhan);
     }
 
     private async Task SubmitAsync()

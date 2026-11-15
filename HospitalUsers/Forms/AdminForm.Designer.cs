@@ -6,6 +6,10 @@ partial class AdminForm
     private System.ComponentModel.IContainer? components;
     private Label lblPageTitle = null!;
     private Label lblPageSubtitle = null!;
+    private Label lblTongQuan = null!;
+    private TextBox txtTimKiem = null!;
+    private ComboBox cboLocKhoa = null!;
+    private ComboBox cboLocVaiTro = null!;
     private DataGridView grdYeuCauChoDuyet = null!;
     private DataGridViewTextBoxColumn colUserId = null!;
     private DataGridViewTextBoxColumn colStaffId = null!;
@@ -14,6 +18,7 @@ partial class AdminForm
     private DataGridViewTextBoxColumn colDepartment = null!;
     private DataGridViewTextBoxColumn colRequestedRole = null!;
     private DataGridViewTextBoxColumn colCreatedAt = null!;
+    private Label lblChiTietHoSo = null!;
     private Label lblRole = null!;
     private ComboBox cboCapVaiTro = null!;
     private Button btnTaiLai = null!;
@@ -31,167 +36,242 @@ partial class AdminForm
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
-        lblPageTitle = new Label();
-        lblPageTitle.Name = "lblPageTitle";
-        lblPageTitle.Location = new Point(48, 35);
-        lblPageTitle.Size = new Size(700, 55);
-        lblPageTitle.Font = new Font("Segoe UI", 26F, FontStyle.Bold);
-        lblPageTitle.ForeColor = Color.FromArgb(21, 49, 89);
-        lblPageTitle.Text = "Quản trị tài khoản";
-        lblPageTitle.AutoSize = false;
-        lblPageTitle.TabStop = false;
+
+        lblPageTitle = new Label
+        {
+            Name = "lblPageTitle",
+            Location = new Point(48, 28),
+            Size = new Size(710, 48),
+            Font = new Font("Segoe UI", 24F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 49, 89),
+            Text = "Quản trị phê duyệt tài khoản",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblPageTitle);
-        lblPageSubtitle = new Label();
-        lblPageSubtitle.Name = "lblPageSubtitle";
-        lblPageSubtitle.Location = new Point(48, 99);
-        lblPageSubtitle.Size = new Size(700, 36);
-        lblPageSubtitle.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblPageSubtitle.ForeColor = Color.FromArgb(104, 123, 150);
-        lblPageSubtitle.Text = "Xem và xử lý yêu cầu đăng ký của nhân viên.";
-        lblPageSubtitle.AutoSize = false;
-        lblPageSubtitle.TabStop = false;
+
+        lblPageSubtitle = new Label
+        {
+            Name = "lblPageSubtitle",
+            Location = new Point(48, 80),
+            Size = new Size(710, 26),
+            Font = new Font("Segoe UI", 10F, FontStyle.Regular),
+            ForeColor = Color.FromArgb(104, 123, 150),
+            Text = "Xét duyệt hồ sơ nhân viên y tế và kỹ sư hệ thống theo đúng vai trò đề nghị.",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblPageSubtitle);
-        grdYeuCauChoDuyet = new DataGridView();
-        grdYeuCauChoDuyet.Name = "grdYeuCauChoDuyet";
-        grdYeuCauChoDuyet.Location = new Point(48, 158);
-        grdYeuCauChoDuyet.Size = new Size(710, 370);
-        grdYeuCauChoDuyet.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        grdYeuCauChoDuyet.ForeColor = Color.FromArgb(21, 49, 89);
-        grdYeuCauChoDuyet.TabIndex = 0;
-        grdYeuCauChoDuyet.ReadOnly = true;
-        grdYeuCauChoDuyet.AllowUserToAddRows = false;
-        grdYeuCauChoDuyet.AllowUserToDeleteRows = false;
-        grdYeuCauChoDuyet.MultiSelect = false;
-        grdYeuCauChoDuyet.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        grdYeuCauChoDuyet.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        grdYeuCauChoDuyet.RowHeadersVisible = false;
-        grdYeuCauChoDuyet.BackgroundColor = Color.White;
-        grdYeuCauChoDuyet.BorderStyle = BorderStyle.None;
-        grdYeuCauChoDuyet.EnableHeadersVisualStyles = false;
+
+        lblTongQuan = new Label
+        {
+            Name = "lblTongQuan",
+            Location = new Point(48, 114),
+            Size = new Size(710, 26),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(0, 108, 239),
+            Text = "Tổng chờ duyệt: 0",
+            AutoSize = false,
+            TabStop = false
+        };
+        Content.Controls.Add(lblTongQuan);
+
+        txtTimKiem = new TextBox
+        {
+            Name = "txtTimKiem",
+            Location = new Point(48, 148),
+            Size = new Size(310, 32),
+            Font = new Font("Segoe UI", 10F, FontStyle.Regular),
+            ForeColor = Color.FromArgb(21, 49, 89),
+            BorderStyle = BorderStyle.FixedSingle,
+            BackColor = Color.FromArgb(250, 252, 255),
+            PlaceholderText = "Tìm theo Mã NV, Họ tên hoặc Email...",
+            TabIndex = 5
+        };
+        Content.Controls.Add(txtTimKiem);
+
+        cboLocKhoa = new ComboBox
+        {
+            Name = "cboLocKhoa",
+            Location = new Point(370, 148),
+            Size = new Size(190, 32),
+            Font = new Font("Segoe UI", 10F, FontStyle.Regular),
+            ForeColor = Color.FromArgb(21, 49, 89),
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            TabIndex = 6
+        };
+        cboLocKhoa.Items.Add("Tất cả khoa/phòng");
+        cboLocKhoa.Items.AddRange(HospitalUsers.Services.Validation.Departments);
+        cboLocKhoa.SelectedIndex = 0;
+        Content.Controls.Add(cboLocKhoa);
+
+        cboLocVaiTro = new ComboBox
+        {
+            Name = "cboLocVaiTro",
+            Location = new Point(572, 148),
+            Size = new Size(186, 32),
+            Font = new Font("Segoe UI", 10F, FontStyle.Regular),
+            ForeColor = Color.FromArgb(21, 49, 89),
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            TabIndex = 7
+        };
+        cboLocVaiTro.Items.Add("Tất cả vai trò");
+        cboLocVaiTro.Items.AddRange(HospitalUsers.Services.Validation.Roles);
+        cboLocVaiTro.SelectedIndex = 0;
+        Content.Controls.Add(cboLocVaiTro);
+
+        grdYeuCauChoDuyet = new DataGridView
+        {
+            Name = "grdYeuCauChoDuyet",
+            Location = new Point(48, 192),
+            Size = new Size(710, 300),
+            Font = new Font("Segoe UI", 10F, FontStyle.Regular),
+            ForeColor = Color.FromArgb(21, 49, 89),
+            TabIndex = 0,
+            ReadOnly = true,
+            AllowUserToAddRows = false,
+            AllowUserToDeleteRows = false,
+            MultiSelect = false,
+            SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+            RowHeadersVisible = false,
+            BackgroundColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+            EnableHeadersVisualStyles = false,
+            ColumnHeadersHeight = 40,
+            ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing
+        };
         grdYeuCauChoDuyet.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(235, 244, 255);
         grdYeuCauChoDuyet.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(21, 49, 89);
         grdYeuCauChoDuyet.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        grdYeuCauChoDuyet.ColumnHeadersHeight = 44;
-        grdYeuCauChoDuyet.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
-        grdYeuCauChoDuyet.RowTemplate.Height = 40;
+        grdYeuCauChoDuyet.RowTemplate.Height = 36;
         grdYeuCauChoDuyet.DefaultCellStyle.SelectionBackColor = Color.FromArgb(221, 237, 255);
         grdYeuCauChoDuyet.DefaultCellStyle.SelectionForeColor = Color.FromArgb(21, 49, 89);
         grdYeuCauChoDuyet.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 251, 255);
         Content.Controls.Add(grdYeuCauChoDuyet);
-        colUserId = new DataGridViewTextBoxColumn();
-        colUserId.Name = "UserId";
-        colUserId.HeaderText = "ID";
-        grdYeuCauChoDuyet.Columns.Add(colUserId);
-        colStaffId = new DataGridViewTextBoxColumn();
-        colStaffId.Name = "StaffId";
-        colStaffId.HeaderText = "Mã nhân viên";
-        grdYeuCauChoDuyet.Columns.Add(colStaffId);
-        colName = new DataGridViewTextBoxColumn();
-        colName.Name = "Name";
-        colName.HeaderText = "Họ và tên";
-        grdYeuCauChoDuyet.Columns.Add(colName);
-        colEmail = new DataGridViewTextBoxColumn();
-        colEmail.Name = "Email";
-        colEmail.HeaderText = "Email";
-        grdYeuCauChoDuyet.Columns.Add(colEmail);
-        colDepartment = new DataGridViewTextBoxColumn();
-        colDepartment.Name = "Department";
-        colDepartment.HeaderText = "Khoa";
-        grdYeuCauChoDuyet.Columns.Add(colDepartment);
-        colRequestedRole = new DataGridViewTextBoxColumn();
-        colRequestedRole.Name = "RequestedRole";
-        colRequestedRole.HeaderText = "Vai trò đề nghị";
-        grdYeuCauChoDuyet.Columns.Add(colRequestedRole);
-        colCreatedAt = new DataGridViewTextBoxColumn();
-        colCreatedAt.Name = "CreatedAt";
-        colCreatedAt.HeaderText = "Ngày đăng ký";
-        grdYeuCauChoDuyet.Columns.Add(colCreatedAt);
-        colUserId.Visible = false;
-        colCreatedAt.FillWeight = 75;
-        lblRole = new Label();
-        lblRole.Name = "lblRole";
-        lblRole.Location = new Point(48, 555);
-        lblRole.Size = new Size(710, 28);
-        lblRole.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblRole.ForeColor = Color.FromArgb(21, 49, 89);
-        lblRole.Text = "Cấp vai trò";
-        lblRole.AutoSize = false;
-        lblRole.TabStop = false;
+
+        colUserId = new DataGridViewTextBoxColumn { Name = "UserId", HeaderText = "ID", Visible = false };
+        colStaffId = new DataGridViewTextBoxColumn { Name = "StaffId", HeaderText = "Mã nhân viên" };
+        colName = new DataGridViewTextBoxColumn { Name = "Name", HeaderText = "Họ và tên" };
+        colEmail = new DataGridViewTextBoxColumn { Name = "Email", HeaderText = "Email" };
+        colDepartment = new DataGridViewTextBoxColumn { Name = "Department", HeaderText = "Khoa" };
+        colRequestedRole = new DataGridViewTextBoxColumn { Name = "RequestedRole", HeaderText = "Vai trò đề nghị" };
+        colCreatedAt = new DataGridViewTextBoxColumn { Name = "CreatedAt", HeaderText = "Ngày đăng ký", FillWeight = 75 };
+        grdYeuCauChoDuyet.Columns.AddRange(colUserId, colStaffId, colName, colEmail, colDepartment, colRequestedRole, colCreatedAt);
+
+        lblChiTietHoSo = new Label
+        {
+            Name = "lblChiTietHoSo",
+            Location = new Point(48, 502),
+            Size = new Size(710, 42),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Regular),
+            ForeColor = Color.FromArgb(21, 49, 89),
+            BackColor = Color.FromArgb(245, 249, 255),
+            Padding = new Padding(8, 4, 8, 4),
+            Text = "Chọn một dòng trong danh sách để xem chi tiết hồ sơ.",
+            AutoSize = false,
+            TabStop = false
+        };
+        Content.Controls.Add(lblChiTietHoSo);
+
+        lblRole = new Label
+        {
+            Name = "lblRole",
+            Location = new Point(48, 554),
+            Size = new Size(710, 26),
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 49, 89),
+            Text = "Cấp vai trò (phải khớp với vai trò nhân viên đã đề nghị)",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblRole);
-        cboCapVaiTro = new ComboBox();
-        cboCapVaiTro.Name = "cboCapVaiTro";
-        cboCapVaiTro.Location = new Point(48, 590);
-        cboCapVaiTro.Size = new Size(210, 34);
-        cboCapVaiTro.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        cboCapVaiTro.ForeColor = Color.FromArgb(21, 49, 89);
-        cboCapVaiTro.TabIndex = 1;
-        cboCapVaiTro.DropDownStyle = ComboBoxStyle.DropDownList;
+
+        cboCapVaiTro = new ComboBox
+        {
+            Name = "cboCapVaiTro",
+            Location = new Point(48, 586),
+            Size = new Size(210, 34),
+            Font = new Font("Segoe UI", 11F, FontStyle.Regular),
+            ForeColor = Color.FromArgb(21, 49, 89),
+            TabIndex = 1,
+            DropDownStyle = ComboBoxStyle.DropDownList
+        };
         cboCapVaiTro.Items.AddRange(new object[] { "Doctor", "Nurse", "Edge_Engineer" });
         cboCapVaiTro.SelectedIndex = 0;
         Content.Controls.Add(cboCapVaiTro);
-        btnTaiLai = new Button();
-        btnTaiLai.Name = "btnTaiLai";
-        btnTaiLai.Location = new Point(280, 586);
-        btnTaiLai.Size = new Size(128, 44);
-        btnTaiLai.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnTaiLai.ForeColor = Color.FromArgb(21, 49, 89);
-        btnTaiLai.Text = "Tải lại";
-        btnTaiLai.FlatStyle = FlatStyle.Flat;
+
+        btnTaiLai = new Button
+        {
+            Name = "btnTaiLai",
+            Location = new Point(280, 582),
+            Size = new Size(128, 44),
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            Text = "Tải lại",
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(0, 108, 239),
+            Cursor = Cursors.Hand,
+            UseVisualStyleBackColor = false,
+            TabIndex = 2
+        };
         btnTaiLai.FlatAppearance.BorderSize = 1;
         btnTaiLai.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnTaiLai.BackColor = Color.White;
-        btnTaiLai.Cursor = Cursors.Hand;
-        btnTaiLai.UseVisualStyleBackColor = false;
-        btnTaiLai.TabIndex = 2;
-        btnTaiLai.ForeColor = Color.FromArgb(0, 108, 239);
         Content.Controls.Add(btnTaiLai);
-        btnDuyet = new Button();
-        btnDuyet.Name = "btnDuyet";
-        btnDuyet.Location = new Point(426, 586);
-        btnDuyet.Size = new Size(155, 44);
-        btnDuyet.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnDuyet.ForeColor = Color.FromArgb(21, 49, 89);
-        btnDuyet.Text = "Duyệt";
-        btnDuyet.FlatStyle = FlatStyle.Flat;
-        btnDuyet.FlatAppearance.BorderSize = 1;
-        btnDuyet.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnDuyet.BackColor = Color.White;
-        btnDuyet.Cursor = Cursors.Hand;
-        btnDuyet.UseVisualStyleBackColor = false;
-        btnDuyet.TabIndex = 3;
-        btnDuyet.BackColor = Color.FromArgb(0, 108, 239);
-        btnDuyet.ForeColor = Color.White;
+
+        btnDuyet = new Button
+        {
+            Name = "btnDuyet",
+            Location = new Point(426, 582),
+            Size = new Size(155, 44),
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            Text = "Duyệt",
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(0, 108, 239),
+            ForeColor = Color.White,
+            Cursor = Cursors.Hand,
+            UseVisualStyleBackColor = false,
+            TabIndex = 3
+        };
         btnDuyet.FlatAppearance.BorderSize = 0;
         Content.Controls.Add(btnDuyet);
-        btnTuChoi = new Button();
-        btnTuChoi.Name = "btnTuChoi";
-        btnTuChoi.Location = new Point(599, 586);
-        btnTuChoi.Size = new Size(159, 44);
-        btnTuChoi.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnTuChoi.ForeColor = Color.FromArgb(21, 49, 89);
-        btnTuChoi.Text = "Từ chối";
-        btnTuChoi.FlatStyle = FlatStyle.Flat;
+
+        btnTuChoi = new Button
+        {
+            Name = "btnTuChoi",
+            Location = new Point(599, 582),
+            Size = new Size(159, 44),
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            Text = "Từ chối",
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.White,
+            ForeColor = Color.FromArgb(0, 108, 239),
+            Cursor = Cursors.Hand,
+            UseVisualStyleBackColor = false,
+            TabIndex = 4
+        };
         btnTuChoi.FlatAppearance.BorderSize = 1;
         btnTuChoi.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnTuChoi.BackColor = Color.White;
-        btnTuChoi.Cursor = Cursors.Hand;
-        btnTuChoi.UseVisualStyleBackColor = false;
-        btnTuChoi.TabIndex = 4;
-        btnTuChoi.ForeColor = Color.FromArgb(0, 108, 239);
         Content.Controls.Add(btnTuChoi);
-        lblThongBao = new Label();
-        lblThongBao.Name = "lblThongBao";
-        lblThongBao.Location = new Point(48, 646);
-        lblThongBao.Size = new Size(710, 60);
-        lblThongBao.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblThongBao.ForeColor = Color.FromArgb(184, 48, 62);
-        lblThongBao.Text = "";
-        lblThongBao.AutoSize = false;
-        lblThongBao.TabStop = false;
+
+        lblThongBao = new Label
+        {
+            Name = "lblThongBao",
+            Location = new Point(48, 640),
+            Size = new Size(710, 56),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Regular),
+            ForeColor = Color.FromArgb(184, 48, 62),
+            Text = "",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblThongBao);
+
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MinimumSize = new Size(640, 680);
         AcceptButton = btnTaiLai;
         Text = "Quản trị phê duyệt | Quản lý người dùng";
         Name = "AdminForm";
         ResumeLayout(false);
     }
-}
+}   

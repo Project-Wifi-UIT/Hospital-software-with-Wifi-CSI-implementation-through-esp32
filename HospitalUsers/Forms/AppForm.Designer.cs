@@ -4,7 +4,7 @@ namespace HospitalUsers.Forms;
 partial class AppForm
 {
     private System.ComponentModel.IContainer? components;
-    private Panel pnlSidebar = null!;
+    protected Panel pnlSidebar = null!;
     protected Panel Content = null!;
     private Label lblBrandMark = null!;
     private Label lblBrand = null!;
