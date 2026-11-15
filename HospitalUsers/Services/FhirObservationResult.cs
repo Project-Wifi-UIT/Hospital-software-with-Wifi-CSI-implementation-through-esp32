@@ -24,4 +24,16 @@ public enum FhirObservationOutcome
 // Ban ghi ket qua tra ve tu dich vu chuyen doi FHIR, gom trang thai xu ly va chuoi JSON FHIR neu thanh cong.
 public sealed record FhirObservationResult(
     FhirObservationOutcome Outcome,
-    string? FhirJson = null);
+    string? FhirJson = null)
+{
+    // Quy doi trang thai kiem tra FHIR thanh thong bao tieng Viet thong nhat giua API va giao dien.
+    public string ToMessage(string dataLabel = "Dữ liệu CSI") => Outcome switch
+    {
+        FhirObservationOutcome.Success => "Đã chuyển đổi thành công sang chuẩn FHIR R4.",
+        FhirObservationOutcome.MissingPatientId => "Mã bệnh nhân không được để trống.",
+        FhirObservationOutcome.MissingCsiData => $"{dataLabel} không được để trống.",
+        FhirObservationOutcome.InvalidPatientId => "Mã bệnh nhân không hợp lệ (tối đa 64 ký tự: chữ, số, dấu chấm và dấu gạch ngang).",
+        FhirObservationOutcome.InvalidCsiLength => $"{dataLabel} vượt quá kích thước cho phép.",
+        _ => $"Không thể chuyển đổi {dataLabel.ToLowerInvariant()}."
+    };
+}

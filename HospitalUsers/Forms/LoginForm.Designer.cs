@@ -59,8 +59,8 @@ partial class LoginForm
         // Truong nhap email noi bo hoac ma nhan vien va nhan bao loi
         lblIdentifier = new Label();
         lblIdentifier.Name = "lblIdentifier";
-        lblIdentifier.Location = new Point(100, 235);
-        lblIdentifier.Size = new Size(606, 28);
+        lblIdentifier.Location = new Point(100, 232);
+        lblIdentifier.Size = new Size(606, 30);
         lblIdentifier.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         lblIdentifier.ForeColor = Color.FromArgb(21, 49, 89);
         lblIdentifier.Text = "Email nội bộ / Mã nhân viên *";
@@ -69,8 +69,8 @@ partial class LoginForm
         Content.Controls.Add(lblIdentifier);
         txtTenDangNhap = new TextBox();
         txtTenDangNhap.Name = "txtTenDangNhap";
-        txtTenDangNhap.Location = new Point(100, 270);
-        txtTenDangNhap.Size = new Size(606, 34);
+        txtTenDangNhap.Location = new Point(100, 268);
+        txtTenDangNhap.Size = new Size(606, 36);
         txtTenDangNhap.Font = new Font("Segoe UI", 12F, FontStyle.Regular);
         txtTenDangNhap.ForeColor = Color.FromArgb(21, 49, 89);
         txtTenDangNhap.Text = "";
@@ -93,8 +93,8 @@ partial class LoginForm
         // Truong nhap mat khau, checkbox hien mat khau va nut quen mat khau
         lblPassword = new Label();
         lblPassword.Name = "lblPassword";
-        lblPassword.Location = new Point(100, 355);
-        lblPassword.Size = new Size(606, 28);
+        lblPassword.Location = new Point(100, 352);
+        lblPassword.Size = new Size(606, 30);
         lblPassword.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         lblPassword.ForeColor = Color.FromArgb(21, 49, 89);
         lblPassword.Text = "Mật khẩu *";
@@ -103,8 +103,8 @@ partial class LoginForm
         Content.Controls.Add(lblPassword);
         txtMatKhau = new TextBox();
         txtMatKhau.Name = "txtMatKhau";
-        txtMatKhau.Location = new Point(100, 390);
-        txtMatKhau.Size = new Size(606, 34);
+        txtMatKhau.Location = new Point(100, 388);
+        txtMatKhau.Size = new Size(606, 36);
         txtMatKhau.Font = new Font("Segoe UI", 12F, FontStyle.Regular);
         txtMatKhau.ForeColor = Color.FromArgb(21, 49, 89);
         txtMatKhau.Text = "";

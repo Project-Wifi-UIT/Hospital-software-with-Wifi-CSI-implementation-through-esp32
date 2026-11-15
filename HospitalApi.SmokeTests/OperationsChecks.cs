@@ -154,6 +154,49 @@ internal static class OperationsChecks
         nurse = Token(1);
         Check(await Send(HttpMethod.Get, "/api/csi/rooms/R1", token: nurse) == HttpStatusCode.Forbidden && await Send(HttpMethod.Get, "/api/csi/rooms/R2", token: nurse) == HttpStatusCode.OK, "Reassigned nurse gets only new room");
         Check(await Send(HttpMethod.Put, "/api/admin/users/BV-N001/revoke-sessions", token: admin) == HttpStatusCode.OK && await Send(HttpMethod.Get, "/api/me", token: nurse) == HttpStatusCode.Unauthorized, "Administrative revoke invalidates JWT");
+
+        // Kiem tra tuyen gui quan sat benh nhan cua Bac si (/api/fhir/observations) theo phan quyen va chuan FHIR R4
+        const string doctorObsRoute = "/api/fhir/observations";
+        var obsInput = new DoctorObservationInputDto("BN-001", "Mach 80 bpm, SpO2 99%", "Nguyen Van An", "R1", "Vital Signs");
+        Check(await Send(HttpMethod.Post, doctorObsRoute, obsInput, privatePath: false) == HttpStatusCode.Unauthorized,
+            "Doctor observation route requires login on public path");
+        Check(await Send(HttpMethod.Post, doctorObsRoute, obsInput) == HttpStatusCode.Unauthorized,
+            "Doctor observation route requires login");
+        string activeNurse = Token(1);
+        Check(await Send(HttpMethod.Post, doctorObsRoute, obsInput, token: pending) == HttpStatusCode.Forbidden &&
+            await Send(HttpMethod.Post, doctorObsRoute, obsInput, token: activeNurse) == HttpStatusCode.Forbidden &&
+            await Send(HttpMethod.Post, doctorObsRoute, obsInput, token: admin) == HttpStatusCode.Forbidden,
+            "Only approved Doctor can submit patient observation");
+        Check(await Send(HttpMethod.Post, doctorObsRoute, obsInput with { PatientId = " " }, token: doctor) == HttpStatusCode.BadRequest &&
+            await Send(HttpMethod.Post, doctorObsRoute, obsInput with { ObservationData = new string('x', 65537) }, token: doctor) == HttpStatusCode.BadRequest,
+            "Doctor observation rejects blank patientId or oversized payload");
+        using (var obsReq = new HttpRequestMessage(HttpMethod.Post, doctorObsRoute) { Content = JsonContent.Create(obsInput) })
+        {
+            obsReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", doctor);
+            obsReq.Headers.Add(PrivateSocketTestFilter.Header, "private");
+            using var obsResp = await http.SendAsync(obsReq);
+            Check(obsResp.StatusCode == HttpStatusCode.OK, "Approved Doctor observation returns HTTP 200");
+            var obsDto = await obsResp.Content.ReadFromJsonAsync<FhirObservationResponseDto>();
+            string? obsJson = obsDto?.Data;
+            Check(!string.IsNullOrWhiteSpace(obsJson) && obsJson.Contains("\"Observation\"") &&
+                obsJson.Contains("Patient/BN-001") && obsJson.Contains("Practitioner/BV-D001") &&
+                obsJson.Contains("Room: R1") && obsJson.Contains("Vital Signs"),
+                "Doctor observation converts to FHIR R4 Observation JSON without SQL schema changes");
+        }
+
+        // Kiem tra co che tai lai ho so (PENDING -> APPROVED) van giu phien hop le 1 lan, sau do thu hoi binh thuong
+        string pendingReloadToken = app.Services.GetRequiredService<SessionStore>()
+            .Create(users.Users[3].StaffId, AuthenticatorService.SessionVersion(users.Users[3], credentials.Records[3]), pendingApproval: true)!.Value.Token;
+        Check(await Send(HttpMethod.Get, "/api/me", token: pendingReloadToken) == HttpStatusCode.OK,
+            "Pending session can poll profile via api/me");
+        users.Users[3] = users.Users[3] with { ApprovalStatus = "APPROVED", ApprovedRole = "Doctor", TokenVersion = users.Users[3].TokenVersion + 1 };
+        Check(await Send(HttpMethod.Get, "/api/me", token: pendingReloadToken) == HttpStatusCode.OK &&
+            await Send(HttpMethod.Post, doctorObsRoute, obsInput, token: pendingReloadToken) == HttpStatusCode.OK,
+            "Reload upgrades PENDING session once after admin approves account as Doctor");
+        users.Users[3] = users.Users[3] with { TokenVersion = users.Users[3].TokenVersion + 1 };
+        Check(await Send(HttpMethod.Get, "/api/me", token: pendingReloadToken) == HttpStatusCode.Unauthorized,
+            "Upgraded session is still invalidated by subsequent token version change");
+
         using var apiClient = new HospitalApiClient(http.BaseAddress!.ToString());
         var verifiedSession = await apiClient.ValidateSessionTokenAsync(doctor);
         Check(verifiedSession.Success && verifiedSession.User?.StaffId == "BV-D001" && verifiedSession.AccessToken == doctor,

@@ -16,4 +16,11 @@ public partial class ConfidentialityForm : Form
         txtAgreement.SelectionStart = 0;
         txtAgreement.SelectionLength = 0;
     }
+
+    // Can chuan kich thuoc hop thoai thoa thuan bao mat theo man hinh hien tai tranh bi tran hoac qua nho.
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        AppForm.FitToWorkingArea(this, 820, 640, 560, 420, enlargeOnHiRes: true);
+    }
 }

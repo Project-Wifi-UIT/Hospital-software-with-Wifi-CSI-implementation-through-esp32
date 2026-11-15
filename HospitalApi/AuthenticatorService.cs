@@ -129,7 +129,8 @@ public sealed class AuthenticatorService(IUserRepository users,IAuthenticatorRep
         var latest=await credentials.Get(current.UserId);
         if(latest?.Id!=credential.Id) return Invalid();
         var loginTime=await users.UpdateLastLoginAsync(current.UserId);
-        var session=sessions.Create(current.StaffId,SessionVersion(current,credential));
+        // Danh dau phien bat dau o trang thai PENDING de ho tro tai lai khi admin duyet ma khong bo qua thu hoi phien.
+        var session=sessions.Create(current.StaffId,SessionVersion(current,credential),current.ApprovalStatus=="PENDING");
         return session is null?(new(false,"Máy chủ đang bận."),503):(new(true,"Đăng nhập thành công.",User:UserProfile.From(current with {LastLogin=loginTime}),AccessToken:session.Value.Token,ExpiresAt:session.Value.ExpiresAt),200);
     }
     // Dat mat khau moi sau khi da xac minh ma khoi phuc va thu hoi moi phien dang nhap cu.

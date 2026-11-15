@@ -37,3 +37,11 @@ public sealed record FhirObservationResponseDto
     // Chuoi JSON bieu dien tai nguyen FHIR R4 Observation da duoc dong goi.
     public string Data { get; init; } = string.Empty;
 }
+
+// Du lieu dau vao khi Bac si (Doctor) gui thong tin va quan sat benh nhan tu giao dien WinForms.
+public sealed record DoctorObservationInputDto(
+    string? PatientId,
+    string? ObservationData,
+    string? PatientName = null,
+    string? RoomNumber = null,
+    string? ObservationType = null);

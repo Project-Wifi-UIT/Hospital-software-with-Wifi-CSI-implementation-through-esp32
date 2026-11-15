@@ -72,12 +72,13 @@ public partial class LoginForm : AppForm
         Hide();
         if (adminOnly)
         {
-            using var admin = new AdminForm(result.User!, (IAdminService)service);
+            using var admin = new AdminForm(result.User!, (IAdminService)service, standaloneSession: true);
             admin.ShowDialog();
         }
         else
         {
-            using var main = new MainForm(result.User!, service as IAdminService);
+            // Truyen ca authService (service) de MainForm co the tai lai ho so va gui quan sat cho Bac si.
+            using var main = new MainForm(result.User!, service as IAdminService, service);
             main.ShowDialog();
         }
         await service.LogoutAsync();

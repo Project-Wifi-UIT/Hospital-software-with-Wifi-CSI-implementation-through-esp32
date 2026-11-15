@@ -121,7 +121,8 @@ public static class ApiHost
                 var size = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                 if (size is { IsReadOnly: false }) size.MaxRequestBodySize = 65536;
             }
-            else if (ctx.Request.Path.Equals("/api/FhirObservation/receive-csi", StringComparison.OrdinalIgnoreCase))
+            else if (ctx.Request.Path.Equals("/api/FhirObservation/receive-csi", StringComparison.OrdinalIgnoreCase)
+                || ctx.Request.Path.Equals("/api/fhir/observations", StringComparison.OrdinalIgnoreCase))
             {
                 var size = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                 if (size is { IsReadOnly: false }) size.MaxRequestBodySize = 256 * 1024;
@@ -149,11 +150,30 @@ public static class ApiHost
         authenticated.AddEndpointFilter(async (context, next) =>
         {
             var ctx = context.HttpContext;
-            var session = ctx.RequestServices.GetRequiredService<SessionStore>().Find(Token(ctx));
+            var sessionStore = ctx.RequestServices.GetRequiredService<SessionStore>();
+            string? bearer = Token(ctx);
+            var session = sessionStore.Find(bearer);
             if (session is null) return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
             var user = await ctx.RequestServices.GetRequiredService<IUserRepository>().FindAsync(session.StaffId);
             var authenticator = user is null ? null : await ctx.RequestServices.GetRequiredService<IAuthenticatorRepository>().Get(user.UserId);
-            if (user is null || user.ApprovalStatus is "SUSPENDED" or "REJECTED" || authenticator is null || session.CredentialVersion != AuthenticatorService.SessionVersion(user,authenticator)) return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
+            if (user is null || user.ApprovalStatus is "SUSPENDED" or "REJECTED" || authenticator is null)
+                return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
+
+            string currentVersion = AuthenticatorService.SessionVersion(user, authenticator);
+            if (session.CredentialVersion != currentVersion)
+            {
+                // Cho phep phien dang cho duyet (PENDING) tu dong nang cap 1 lan duy nhat khi admin duyet thanh APPROVED.
+                // Cac thao tac thu hoi phien, doi mat khau, khoa tai khoan hay doi phong van lam lech version va bi tu choi 401.
+                bool approvedTransition = session.PendingApproval
+                    && user.ApprovalStatus == "APPROVED"
+                    && user.TokenVersion > 1
+                    && session.CredentialVersion == AuthenticatorService.SessionVersion(
+                        user with { TokenVersion = user.TokenVersion - 1 }, authenticator);
+                if (!approvedTransition)
+                    return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
+                sessionStore.MarkApproved(bearer!, currentVersion);
+            }
+
             ctx.Items["AuthenticatedUser"] = user;
             return await next(context);
         });
