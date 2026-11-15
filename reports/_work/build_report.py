@@ -1,3 +1,5 @@
+# Tao bao cao Word giai thich ma nguon va hinh kien truc.
+# Cac moc dong va noi dung bao cao la du lieu lich su, can soat lai khi tao ban moi.
 from pathlib import Path
 import json
 import re

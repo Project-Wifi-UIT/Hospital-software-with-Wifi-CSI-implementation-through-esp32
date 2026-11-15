@@ -1,6 +1,49 @@
 # Hospital API deployment
 
+Current branch integration: see [JWT, account management and CSI](../docs/FRIEND-INTEGRATION.md)
+for migration 005, required JWT configuration, device keys and the new routes.
+The integration is locally tested with synthetic storage; SQL and deployment
+validation remain separate. The historical deployment instructions below are not
+sufficient for this branch without those additions.
+
+> **Authenticator update:** current source uses authenticator app codes and recovery codes. Follow [the current authentication contract and VM deployment guide](../docs/AUTHENTICATOR.md). The email OTP implementation and SMTP runbook below describe the previous release and are retained for migration/rollback reference; email send/resend endpoints now return 410. Deploy the matching updated Windows client.
+
+## Overview
+
 The Windows Forms client sends HTTPS requests to [api.uitenglishclub.link](https://api.uitenglishclub.link). A named Cloudflare Tunnel forwards traffic to the ASP.NET Core API at `http://127.0.0.1:18081` on Ubuntu. The API uses SQL Server at `127.0.0.1:1433` and sends OTP mail through SMTP. The Windows client needs only the public HTTPS URL and an authorized account.
+
+This is the deployment arrangement documented for the project; it is not a live availability check. [HospitalApi.csproj](./HospitalApi.csproj) builds a `net10.0` ASP.NET Core application with Microsoft.Data.SqlClient and MailKit. It compiles shared repository, model, password hashing, authentication, administration, and validation source files from `HospitalUsers`; those types are not separate implementations owned by this directory.
+
+## Interface
+
+| Source / public boundary | Contract |
+| --- | --- |
+| [Program.cs](./Program.cs): `Program.Main`, `ApiHost.Build` | Starts the HTTP application and registers the [endpoint reference](#endpoint-reference). `Build` accepts optional `IUserRepository`, `TimeProvider`, and `IOtpEmailSender` substitutions. `--check-otp-config` builds the host without serving HTTP, checks SMTP settings and password-reset procedure access, prints booleans, and returns exit code 0 only when both checks pass. |
+| [OtpAuthService.cs](./OtpAuthService.cs): `BeginRegistration`, `BeginLogin`, `BeginRecovery`, `Send`, `Resend`, `Verify`, `Reset` | Coordinates validation and the delivery-ticket → OTP challenge → registration/session/recovery-grant workflow. Each operation returns an `ApiResult` and HTTP status. |
+| [OtpStore.cs](./OtpStore.cs): `OtpPayload`, `OtpIssue`, `OtpStore` | Holds OTP challenges, send histories, delivery tickets, and recovery grants. Exposes `Issue`, `Peek`, `Consume`, `CreateDeliveryTicket`, `DeliveryTicket`, `CreateRecoveryGrant`, `RecoveryGrant`, `Cancel`, `InvalidateUser`, and `CredentialVersion`. |
+| [SessionStore.cs](./SessionStore.cs): `SessionStore`, `Session` | `Create`, `Find`, `Revoke`, and `RevokeUser` manage bearer sessions with staff ID, credential version, and expiry. |
+| [OtpMail.cs](./OtpMail.cs): `IOtpEmailSender`, `SmtpOtpEmailSender`, `OtpMailQueue` | `IsConfigured`/`SendAsync` define the mail boundary. `Enqueue` submits real recipients to the background worker; a null recipient is a recovery decoy that does not send email. |
+| [Deployment helpers](./deployment/README.md) | Ubuntu environment loading, Gmail configuration, API user service, and the historical Quick Tunnel unit. |
+
+Request/response records and database/service contracts come from the compile-linked `HospitalUsers` files listed in `HospitalApi.csproj`. Runtime database access uses `HOSPITAL_DB_CONNECTION`; SMTP uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM` (`ApiHost.Build`, `SmtpOtpEmailSender`).
+
+## Invariants
+
+- `ApiHost.Build` sets the request-body limit to 16,384 bytes, processes one forwarded proxy hop with the framework's loopback trust defaults, and applies per-IP fixed-window rate limits: 120 requests/minute globally and 12/minute on the seven explicitly marked registration/login/recovery/OTP/reset endpoints. Rejection returns 429; logout uses only the global limiter.
+- `ApiHost.Build` sets `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. `/health` reports process liveness without querying SQL or SMTP. The `/api` protected group reloads the account and verifies the session credential version; its `/admin` subgroup additionally requires `IsAdmin`.
+- `OtpStore.Issue` creates six-digit codes valid for five minutes, with at least 60 seconds between sends and at most five sends/hour per purpose and recipient key. `OtpAuthService.Send` uses the supplied email as the key; `Resend` uses the real recipient email or the previous challenge ID for a recovery decoy. It caps live challenges at 10,000 and send-history keys at 20,000. `Consume` requires the matching purpose and permits at most five failed attempts; successful consumption removes the challenge.
+- `OtpStore.CreateDeliveryTicket` and `CreateRecoveryGrant` each cap their store at 10,000 and expire tokens after five minutes. Tickets/grants and sessions use SHA-256 token digests; challenge codes use a per-process HMAC key (`OtpStore.Digest`, `SessionStore.Digest`). All these stores are in memory and guarded by locks.
+- `SessionStore.Create` caps sessions at 10,000 with an eight-hour expiry. `OtpStore.CredentialVersion` binds sessions and login/recovery challenges to the account salt, password hash, and lowercased email. A process restart discards these sessions and outstanding OTP state.
+- `OtpAuthService.BeginRegistration` validates and hashes the password before storing a pending payload, clearing its plaintext password/confirmation fields. `Verify` inserts the account only after valid registration OTP. `BeginRecovery`/`Send` create non-delivering decoys for unknown or mismatched recovery accounts so the challenge response does not confirm account existence.
+- `OtpAuthService.Reset` validates the new password and confirmation, rejects reuse of the current password, consumes the recovery grant, conditionally updates the stored password, and then revokes that user's sessions and OTP state.
+- `OtpMailQueue` has a 1,000-item bounded channel and uses nonblocking `TryWrite`. Queue rejection cancels the new challenge and returns 503. The worker skips invalidated/expired challenges and cancels a challenge if delivery fails. An accepted challenge response does not establish email delivery.
+- `SmtpOtpEmailSender.IsConfigured` checks only username, password, and sender presence. `SendAsync` defaults to `smtp.gmail.com:587`, uses implicit TLS on port 465 and STARTTLS otherwise, and sets a 15-second SMTP timeout.
+
+## Side Effects
+
+- `OtpAuthService` calls the shared repository to read accounts, create verified registrations, update last-login timestamps, and reset password hashes. `ApiHost.Build` invokes the shared `AdminService` for pending-account reads and approval/rejection changes.
+- `OtpStore` and `SessionStore` allocate cryptographic randomness and mutate process-local state; `OtpMailQueue.ExecuteAsync` asynchronously sends mail through `IOtpEmailSender`. SMTP failures cancel the corresponding challenge and log only the exception type.
+- `Program.Main` starts the HTTP server via `RunAsync`. Middleware registered by `ApiHost.Build` emits response headers and maps unexpected exceptions to a generic 503 response with exception-type-only logging. `Program.Main --check-otp-config` contacts SQL through `UserRepository.CanResetPasswordAsync`; it does not test SMTP delivery.
 
 ## Use the existing deployment
 
@@ -152,9 +195,11 @@ GO
 | POST | `/api/auth/logout` | Revoke the bearer session |
 | GET | `/api/me` | Get the signed-in user's profile |
 | GET | `/api/admin/pending` | List pending registrations for an administrator |
-| POST | `/api/admin/users/{id}/decision` | Approve or reject a registration as an administrator |
+| POST | `/api/admin/users/{id:int}/decision` | Approve or reject a registration as an administrator; `id` is an integer user ID |
 
-Protected calls use `Authorization: Bearer <accessToken>`. The server rechecks the account and admin access on protected requests. Sessions expire after eight hours and are stored in memory. The API trusts forwarded headers from its loopback connector and limits authentication requests to 12 per minute per client IP and all requests to 120 per minute per IP.
+Protected calls use `Authorization: Bearer <accessToken>`. The server rechecks the account and credential version on protected requests, and admin access on admin requests (`ApiHost.Build`). Sessions expire after eight hours and are stored in memory (`SessionStore.Create`). The request limits and loopback proxy boundary are specified in [Invariants](#invariants).
+
+## Verification
 
 Run isolated API/OTP checks without contacting the deployed SQL Server or SMTP service:
 

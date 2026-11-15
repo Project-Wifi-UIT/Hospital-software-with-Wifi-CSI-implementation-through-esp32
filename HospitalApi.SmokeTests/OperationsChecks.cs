@@ -1,0 +1,173 @@
+// Thu JWT, khoa tai khoan, phan phong va gui lai CSI qua API.
+// Kho gia chi chung minh cach API xu ly; khong chung minh giao dich SQL that.
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using HospitalApi;
+using HospitalUsers.Models;
+using HospitalUsers.Services;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+// Thu duong dan that tren may nay, dung tai khoan va thiet bi gia, khong cham du lieu that.
+internal static class OperationsChecks
+{
+    // Kiem tra phat hanh/thu hoi JWT, khoa thiet bi, CSI ingest idempotency va thu hoi phien khi khoa/doi phong
+    public static async Task Run()
+    {
+        int count = 0;
+        void Check(bool ok, string label) { if (!ok) throw new Exception("FAIL: " + label); count++; Console.WriteLine("PASS: " + label); }
+        var clock = new MutableClock();
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        var jwt = new JwtTokenManager(key, clock);
+        string valid = jwt.Issue("BV-A999", clock.Now.AddHours(8));
+        Check(jwt.TryValidate(valid, out var id) && id == "BV-A999", "JWT round trip");
+        Check(!new JwtTokenManager(RandomNumberGenerator.GetBytes(32), clock).TryValidate(valid, out _), "Wrong signing key rejected");
+        Check(!jwt.TryValidate(valid + "x", out _) && !jwt.TryValidate(new string('x', 2049), out _), "Tampered and oversized JWT rejected");
+        bool missingKey = false;
+        try { JwtTokenManager.FromConfiguration(new ConfigurationBuilder().Build(), clock); }
+        catch (InvalidOperationException) { missingKey = true; }
+        Check(missingKey, "Missing JWT key fails closed");
+        var emptyDevices = new DeviceApiKeyValidator(new ConfigurationBuilder().Build());
+        Check(!emptyDevices.Verify("esp1", Convert.ToBase64String(key)), "Missing device configuration denies access");
+        string Signed(object payload, string? header = null)
+        {
+            string B64(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            string unsigned = (header ?? valid.Split('.')[0]) + "." + B64(JsonSerializer.SerializeToUtf8Bytes(payload));
+            return unsigned + "." + B64(HMACSHA256.HashData(key, Encoding.ASCII.GetBytes(unsigned)));
+        }
+        long now = clock.Now.ToUnixTimeSeconds();
+        object Payload(long nbf, long exp, string audience = "HospitalUsers") => new { iss = "HospitalApi", aud = audience, sub = "BV-A999", jti = new string('A', 64), iat = nbf, nbf, exp };
+        Check(!jwt.TryValidate(Signed(Payload(now + 60, now + 120)), out _), "Future JWT rejected");
+        Check(!jwt.TryValidate(Signed(Payload(now - 60, now)), out _), "Expired JWT rejected at expiry");
+        Check(!jwt.TryValidate(Signed(Payload(now, now + 60, "OtherApp")), out _), "Wrong audience rejected");
+        Check(!jwt.TryValidate(Signed(Payload(now, now + 60), "e30"), out _), "Wrong JWT header rejected");
+        var standalone = new SessionStore(clock, jwt);
+        Check(standalone.Find(valid) is null, "Signed but unissued JWT cannot create session");
+        var session = standalone.Create("BV-A999")!.Value;
+        Check(standalone.Find(session.Token) is not null, "Issued JWT resolves session");
+        standalone.Revoke(session.Token);
+        Check(standalone.Find(session.Token) is null, "Logout revokes JWT immediately");
+        // Khoi tao host API trong bo nho kem tai khoan admin/nurse/doctor/pending va khoa thiet bi gia
+        var users = new MemoryRepository();
+        users.Users[1] = users.Users[99] with { UserId = 1, StaffId = "BV-N001", IsAdmin = false, ApprovedRole = "Nurse", ManagedRoom = "R1" };
+        users.Users[2] = users.Users[99] with { UserId = 2, StaffId = "BV-D001", IsAdmin = false, ApprovedRole = "Doctor" };
+        users.Users[3] = users.Users[1] with { UserId = 3, StaffId = "BV-P001", ApprovalStatus = "PENDING", ApprovedRole = null };
+        var credentials = new MemoryAuthenticators(users);
+        foreach (int userId in users.Users.Keys) credentials.Records[userId] = new("unused", Guid.NewGuid(), 0, null);
+        var repo = new MemoryOperations(users);
+        string deviceKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        await using var app = ApiHost.Build([
+            "--HOSPITAL_JWT_KEY=" + Convert.ToBase64String(key), "--Logging:LogLevel:Default=None", "--Logging:EventLog:LogLevel:Default=None",
+            "--HOSPITAL_ADMIN_TAILSCALE_IP=100.84.120.104", "--CsiDevices:0:Id=esp1", "--CsiDevices:0:Key=" + deviceKey, "--CsiDevices:0:Rooms=R1,R2"
+        ], users, clock, credentials, new MfaSecretProtector(RandomNumberGenerator.GetBytes(32)), services =>
+        {
+            services.AddSingleton<IStartupFilter, PrivateSocketTestFilter>();
+            services.AddSingleton<IOperationsRepository>(repo);
+        });
+        app.Urls.Add("http://127.0.0.1:0"); await app.StartAsync();
+        using var http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+        { BaseAddress = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
+        string Token(int userId) => app.Services.GetRequiredService<SessionStore>().Create(users.Users[userId].StaffId, AuthenticatorService.SessionVersion(users.Users[userId], credentials.Records[userId]))!.Value.Token;
+        string admin = Token(99), nurse = Token(1), doctor = Token(2), pending = Token(3);
+        async Task<HttpStatusCode> Send(HttpMethod method, string path, object? body = null, string? token = null, bool device = false, bool privatePath = true)
+        {
+            using var request = new HttpRequestMessage(method, path);
+            if (body is not null) request.Content = JsonContent.Create(body);
+            if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (device) { request.Headers.Add("X-Device-Id", "esp1"); request.Headers.Add(DeviceApiKeyValidator.HeaderName, deviceKey); }
+            if (privatePath) request.Headers.Add(PrivateSocketTestFilter.Header, "private");
+            using var response = await http.SendAsync(request); return response.StatusCode;
+        }
+        // Kiem tra xac thuc thiet bi, gioi han byte UTF-8, idempotency va doc du lieu CSI theo phong
+        var upload = new CsiUpload(1, "esp1", "capture1", 1, "R1", clock.Now, "1,2,3");
+        const string ingest = "/api/csi/records";
+        Check(await Send(HttpMethod.Post, ingest, upload) == HttpStatusCode.Unauthorized, "CSI needs device credentials");
+        Check(await Send(HttpMethod.Post, ingest, upload, admin) == HttpStatusCode.Unauthorized, "User JWT cannot upload as device");
+        Check(await Send(HttpMethod.Post, ingest, upload with { RoomNumber = "R3" }, device: true) == HttpStatusCode.Forbidden, "Device cannot write unassigned room");
+        Check(await Send(HttpMethod.Post, ingest, upload with { DeviceId = "esp2" }, device: true) == HttpStatusCode.Forbidden, "Device identity cannot be forged in payload");
+        Check(await Send(HttpMethod.Post, ingest, upload with { SchemaVersion = 2 }, device: true) == HttpStatusCode.BadRequest, "Unknown CSI schema rejected");
+        Check(await Send(HttpMethod.Post, ingest, upload with { Sequence = -1 }, device: true) == HttpStatusCode.BadRequest, "Negative sequence rejected");
+        Check(await Send(HttpMethod.Post, ingest, upload with { Data = new string('界', 3000) }, device: true) == HttpStatusCode.BadRequest, "CSI size measured in UTF8 bytes");
+        Check(await Send(HttpMethod.Post, ingest, upload with { Data = new string('x', 70000) }, device: true) == HttpStatusCode.RequestEntityTooLarge, "CSI HTTP body cap enforced");
+        using (var request = new HttpRequestMessage(HttpMethod.Post, ingest))
+        {
+            request.Headers.Add("X-Device-Id", "esp1"); request.Headers.Add(DeviceApiKeyValidator.HeaderName, deviceKey);
+            request.Content = new StringContent("{", Encoding.UTF8, "application/json");
+            using var response = await http.SendAsync(request);
+            Check(response.StatusCode == HttpStatusCode.BadRequest, "Malformed CSI JSON rejected");
+        }
+        Check(repo.Rows.Count == 0, "Rejected uploads never reach storage");
+        Check(await Send(HttpMethod.Post, ingest, upload, device: true) == HttpStatusCode.Created, "Valid CSI stored");
+        Check(await Send(HttpMethod.Post, ingest, upload, device: true) == HttpStatusCode.OK && repo.Rows.Count == 1, "Retry does not duplicate CSI");
+        Check(await Send(HttpMethod.Post, ingest, upload with { Data = "changed" }, device: true) == HttpStatusCode.Conflict && repo.Rows.Count == 1, "Conflicting retry rejected");
+        repo.FailWrite = true;
+        Check(await Send(HttpMethod.Post, ingest, upload with { Sequence = 2 }, device: true) == HttpStatusCode.ServiceUnavailable && repo.Rows.Count == 1, "Storage failure returns 503");
+        repo.FailWrite = false;
+        Check(await Send(HttpMethod.Get, "/api/csi/rooms/R1") == HttpStatusCode.Unauthorized, "CSI read requires session");
+        Check(await Send(HttpMethod.Get, "/api/csi/rooms/R1", token: pending) == HttpStatusCode.Forbidden, "Pending staff cannot read CSI");
+        Check(await Send(HttpMethod.Get, "/api/csi/rooms/R1", token: nurse) == HttpStatusCode.OK, "Nurse reads assigned room");
+        Check(await Send(HttpMethod.Get, "/api/csi/rooms/R2", token: nurse) == HttpStatusCode.Forbidden, "Nurse cannot read other room");
+        Check(await Send(HttpMethod.Get, "/api/csi/rooms/R2", token: doctor) == HttpStatusCode.OK, "Approved doctor reads another room");
+        // Kiem tra thay doi trang thai tai khoan (tam khoa/mo khoa/gan phong/thu hoi phien) va vo hieu JWT cu
+        const string suspend = "/api/admin/users/BV-N001/suspend";
+        Check(await Send(HttpMethod.Put, suspend, token: admin, privatePath: false) == HttpStatusCode.NotFound, "New admin route concealed on public path");
+        Check(await Send(HttpMethod.Put, suspend, token: nurse) == HttpStatusCode.Forbidden, "Staff cannot suspend accounts");
+        Check(await Send(HttpMethod.Put, suspend) == HttpStatusCode.Unauthorized, "Admin mutation requires login");
+        Check(await Send(HttpMethod.Put, "/api/admin/users/BV-A999/suspend", token: admin) == HttpStatusCode.Conflict, "Administrator cannot be suspended");
+        Check(await Send(HttpMethod.Put, suspend, token: admin) == HttpStatusCode.OK, "Admin suspends staff");
+        Check(await Send(HttpMethod.Get, "/api/me", token: nurse) == HttpStatusCode.Unauthorized, "Suspension invalidates existing JWT");
+        Check(await Send(HttpMethod.Put, "/api/admin/users/BV-N001/unsuspend", token: admin) == HttpStatusCode.OK, "Admin restores suspended staff");
+        Check(await Send(HttpMethod.Get, "/api/me", token: nurse) == HttpStatusCode.Unauthorized, "Restoring account does not restore old JWT");
+        nurse = Token(1);
+        Check(await Send(HttpMethod.Put, "/api/admin/users/BV-N001/room", new RoomAssignment("R2"), admin) == HttpStatusCode.OK, "Admin assigns nurse room");
+        Check(await Send(HttpMethod.Get, "/api/me", token: nurse) == HttpStatusCode.Unauthorized, "Room reassignment revokes previous session");
+        nurse = Token(1);
+        Check(await Send(HttpMethod.Get, "/api/csi/rooms/R1", token: nurse) == HttpStatusCode.Forbidden && await Send(HttpMethod.Get, "/api/csi/rooms/R2", token: nurse) == HttpStatusCode.OK, "Reassigned nurse gets only new room");
+        Check(await Send(HttpMethod.Put, "/api/admin/users/BV-N001/revoke-sessions", token: admin) == HttpStatusCode.OK && await Send(HttpMethod.Get, "/api/me", token: nurse) == HttpStatusCode.Unauthorized, "Administrative revoke invalidates JWT");
+        using var apiClient = new HospitalApiClient(http.BaseAddress!.ToString());
+        var verifiedSession = await apiClient.ValidateSessionTokenAsync(doctor);
+        Check(verifiedSession.Success && verifiedSession.User?.StaffId == "BV-D001" && verifiedSession.AccessToken == doctor,
+            "HospitalApiClient validates active server session via api/me");
+        Check(!(await apiClient.ValidateSessionTokenAsync(nurse)).Success && !(await apiClient.ValidateSessionTokenAsync("not-a-token")).Success,
+            "HospitalApiClient rejects revoked and invalid session tokens via api/me");
+        Console.WriteLine($"{count} JWT/account/CSI checks passed (in-memory storage; not SQL transaction evidence).");
+        await app.StopAsync();
+    }
+}
+
+// Kho du lieu gia chi dung trong kiem thu; khong thay the kiem thu giao dich SQL.
+internal sealed class MemoryOperations(MemoryRepository users) : IOperationsRepository
+{
+    public readonly List<CsiUpload> Rows = [];
+    public bool FailWrite;
+    // Mo phong doi trang thai tai khoan va tang TokenVersion
+    public Task<bool> ChangeAccount(string actor, string target, string action, string? room)
+    {
+        var admin = users.Users.Values.SingleOrDefault(x => x.StaffId == actor);
+        var user = users.Users.Values.SingleOrDefault(x => x.StaffId == target);
+        if (admin is not { IsAdmin: true } || user is null || user.TokenVersion == int.MaxValue) return Task.FromResult(false);
+        if (action == "suspend" && (user.IsAdmin || user.ApprovalStatus != "APPROVED") || action == "unsuspend" && (user.IsAdmin || user.ApprovalStatus != "SUSPENDED") || action == "assign-room" && (user.IsAdmin || user.ApprovedRole != "Nurse" || user.ApprovalStatus != "APPROVED")) return Task.FromResult(false);
+        users.Users[user.UserId] = user with { TokenVersion = user.TokenVersion + 1, ManagedRoom = action == "assign-room" ? room! : user.ManagedRoom, ApprovalStatus = action == "suspend" ? "SUSPENDED" : action == "unsuspend" ? "APPROVED" : user.ApprovalStatus };
+        return Task.FromResult(true);
+    }
+    // Mo phong ghi ban ghi CSI voi kiem tra trung lap/xung dot trong bo nho
+    public Task<IngestResult> Ingest(CsiUpload input)
+    {
+        if (FailWrite) throw new IOException("Simulated storage failure");
+        lock (Rows)
+        {
+            var previous = Rows.SingleOrDefault(x => x.DeviceId == input.DeviceId && x.SessionId == input.SessionId && x.Sequence == input.Sequence);
+            if (previous is not null) return Task.FromResult(previous == input ? IngestResult.Duplicate : IngestResult.Conflict);
+            Rows.Add(input); return Task.FromResult(IngestResult.Created);
+        }
+    }
+    // Mo phong doc danh sach ban ghi CSI theo ma phong
+    public Task<IReadOnlyList<CsiRecord>?> ReadRoom(string actor, string room, int limit) => Task.FromResult<IReadOnlyList<CsiRecord>?>(Rows.Where(x => x.RoomNumber == room).Take(limit).Select((x, i) => new CsiRecord(i + 1, x.DeviceId!, x.SessionId!, x.Sequence, room, x.CapturedAt, x.Data!)).ToArray());
+}

@@ -1,3 +1,5 @@
+// Tao cac man hinh xem thu va chuyen qua lai giua chung.
+// Du lieu va ma xac thuc chi la mo phong; co the chup nhieu kich thuoc cua so.
 using System.Drawing.Drawing2D;
 
 namespace HospitalManagement;
@@ -20,6 +22,7 @@ public sealed class MainForm : Form
     private bool _terms, _remember = true, _arranging;
     private DateTime _registeredAt;
 
+    // Khoi tao cua so xem thu, tai anh ben trai va gan su kien resize/timer
     public MainForm()
     {
         AutoScaleMode = AutoScaleMode.None;
@@ -38,7 +41,9 @@ public sealed class MainForm : Form
         Navigate(Screen.Login); ArrangeShell();
     }
 
+    // Quy doi don vi pixel theo DPI hien tai
     private int U(float value) => (int)Math.Round(value * DeviceDpi / 96f);
+    // An/hien panel anh ben trai va can giua khung noi dung khi doi kich thuoc
     private void ArrangeShell()
     {
         if (_page is null || WindowState == FormWindowState.Minimized) return;
@@ -51,6 +56,7 @@ public sealed class MainForm : Form
         _arranging = false; Arrange();
     }
 
+    // Tinh chieu rong/cao the trang theo man hinh dang xem va cap nhat cuon doc
     private void Arrange()
     {
         if (_page is null || _arranging || _host.ClientSize.Width < 100) return;
@@ -74,6 +80,7 @@ public sealed class MainForm : Form
         finally { _host.ResumeLayout(true); _arranging = false; }
     }
 
+    // Ve anh minh hoa ben trai hoac to nen xanh nhat neu khong co file anh
     private void PaintSidebar(object? sender, PaintEventArgs e)
     {
         if (_reference is not null)
@@ -85,6 +92,7 @@ public sealed class MainForm : Form
         else e.Graphics.Clear(Color.FromArgb(215, 236, 255));
     }
 
+    // Chuyen doi giua cac man hinh xem thu va dat lai trang thai tam
     private void Navigate(Screen screen)
     {
         _timer.Stop(); AcceptButton = null; _status = null; _countdown = null; _resend = null; _otp = null;
@@ -102,6 +110,7 @@ public sealed class MainForm : Form
         if (IsHandleCreated) BeginInvoke(new Action(() => _host.AutoScrollPosition = Point.Empty));
     }
 
+    // Cac ham dung nhanh control van ban, tieu de, nut bam, o nhap va thanh chia
     private Label TextBlock(string text, float size = 11, bool bold = false, bool center = false, Color? color = null) =>
         new() { Text = text, Font = Theme.Font(size, bold), ForeColor = color ?? Theme.Navy, TextAlign = center ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleLeft, BackColor = Color.White, UseMnemonic = false };
 
@@ -159,6 +168,7 @@ public sealed class MainForm : Form
         return row;
     }
 
+    // Dung giao dien man hinh dang nhap xem thu
     private void BuildLogin()
     {
         Header("Đăng nhập", "Truy cập hệ thống quản lý bệnh viện");
@@ -183,6 +193,7 @@ public sealed class MainForm : Form
         _page.Block(Link("Xem thử với tài khoản mẫu", () => { _values["loginEmail"] = "nguyenvana@hospital.vn"; _values["loginPass"] = "Hospital@2026"; Navigate(Screen.LoginOtp); }, true), 26, 0);
     }
 
+    // Dung giao dien man hinh dang ky 2 cot va kiem tra hop le mo phong
     private void BuildRegister()
     {
         Header("Đăng ký tài khoản mới", "Tạo tài khoản để sử dụng hệ thống quản lý bệnh viện");
@@ -220,17 +231,20 @@ public sealed class MainForm : Form
         AcceptButton = next;
         _page.Block(Actions(Button("Quay lại", () => Navigate(Screen.Login), false), next), 48, 0);
     }
+    // Dien nhanh du lieu mau vao form dang ky
     private void FillRegistration()
     {
         _values["name"] = "Nguyễn Văn A"; _values["employee"] = "NV001"; _values["email"] = "nguyenvana@hospital.vn";
         _values["phone"] = "0901234567"; _values["department"] = "Khoa Nội"; _values["room"] = "Phòng khám 101";
         _values["password"] = _values["confirm"] = "Hospital@2026"; _terms = true; Navigate(Screen.Register);
     }
+    // An bot ky tu email khi hien thi thong bao gui OTP
     private static string Mask(string value)
     {
         int at = value.IndexOf('@'); return at > 0 ? value[..1] + new string('*', Math.Min(7, Math.Max(3, at - 1))) + value[at..] : "n*******@hospital.vn";
     }
 
+    // Dung giao dien nhap ma OTP 6 chu so cho dang ky hoac dang nhap
     private void BuildOtp(bool registration)
     {
         if (!registration) _page.Block(new Illustration { Kind = "mail", BackColor = Color.White }, 76, 8);
@@ -260,12 +274,14 @@ public sealed class MainForm : Form
         else { _page.Block(confirm, 52, 16); Divider(); _page.Block(Link("Đổi tài khoản", () => Navigate(Screen.Login), true), 28, 0); }
         _seconds = registration ? 120 : 300; _resendSeconds = 30; UpdateCountdown(); _timer.Start();
     }
+    // Cap nhat bo dem nguoc hieu luc OTP va thoi gian cho gui lai
     private void UpdateCountdown()
     {
         if (_countdown is not null) _countdown.Text = _seconds == 0 ? "Mã đã hết hạn · Vui lòng gửi lại" : $"Mã có hiệu lực trong {_seconds / 60:00}:{_seconds % 60:00}";
         if (_resend is not null) { _resend.Enabled = _resendSeconds == 0; _resend.Text = _resendSeconds == 0 ? "Gửi lại mã" : $"Gửi lại mã ({_resendSeconds:00}s)"; }
     }
 
+    // Dung giao dien cho admin duyet sau khi dang ky xem thu
     private void BuildWaiting()
     {
         Paragraph("Đăng ký tài khoản", 18, true, true, gap: 12);
@@ -286,6 +302,7 @@ public sealed class MainForm : Form
         _page.Block(new Notice { Caption = "Bạn sẽ nhận thông báo qua email khi tài khoản được phê duyệt. Trong thời gian chờ, tài khoản chưa thể đăng nhập.", BackColor = Color.White }, width => width < 540 ? 88 : 68, 18);
         var home = Button("Về trang chủ", () => Navigate(Screen.Login)); AcceptButton = home; _page.Block(home, 52, 0);
     }
+    // Cho phep nhan Esc de quay lai man hinh truoc
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (keyData == Keys.Escape && _screen != Screen.Login) { Navigate(_screen == Screen.RegisterOtp ? Screen.Register : Screen.Login); return true; }
@@ -293,6 +310,7 @@ public sealed class MainForm : Form
     }
     protected override void Dispose(bool disposing) { if (disposing) { _timer.Dispose(); _reference?.Dispose(); } base.Dispose(disposing); }
 
+    // Chup anh giao dien o nhieu kich thuoc cua so va kiem tra khong bi thanh cuon ngang
     internal void CapturePreviews(string directory)
     {
         Directory.CreateDirectory(directory);
@@ -318,6 +336,7 @@ public sealed class MainForm : Form
         Hide();
     }
 
+    // Tu dong kiem tra resize, an/hien mat khau, dan OTP va luong het han
     private void ValidatePreviewFlow(string directory)
     {
         var checks = new List<string>();

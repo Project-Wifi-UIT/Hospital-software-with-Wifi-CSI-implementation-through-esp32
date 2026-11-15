@@ -1,3 +1,5 @@
+# Kiem tra noi dung va pham vi dong ma trong bao cao da tao.
+# Day la kiem tra bao cao, khong thay the build hoac kiem thu ung dung.
 from pathlib import Path
 import json
 from docx import Document

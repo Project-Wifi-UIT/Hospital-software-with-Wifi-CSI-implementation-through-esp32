@@ -1,14 +1,18 @@
+// Giu danh sach phien dang nhap con hieu luc trong bo nho.
+// Dang xuat xoa phien ngay; khoi dong lai may chu se ket thuc tat ca phien.
 using System.Security.Cryptography;
 
 namespace HospitalApi;
 
 // Restarting the process ends all sessions. Only SHA-256 token digests are stored.
-public sealed class SessionStore(TimeProvider clock)
+// Chi luu ban bam SHA-256 cua JWT trong bo nho de thu hoi tuc thi khi dang xuat hoac doi quyen.
+public sealed class SessionStore(TimeProvider clock, JwtTokenManager jwt)
 {
     private readonly Dictionary<string, Session> sessions = new();
     private readonly object gate = new();
     public sealed record Session(string StaffId, DateTimeOffset ExpiresAt, string? CredentialVersion = null);
 
+    // Don phien het han, gioi han toi da 10000 phien, cap JWT moi va luu ban bam kem phien ban thong tin.
     public (string Token, DateTimeOffset ExpiresAt)? Create(string staffId, string? credentialVersion = null)
     {
         lock (gate)
@@ -16,34 +20,39 @@ public sealed class SessionStore(TimeProvider clock)
             foreach (var key in sessions.Where(x => x.Value.ExpiresAt <= clock.GetUtcNow()).Select(x => x.Key).ToArray())
                 sessions.Remove(key);
             if (sessions.Count >= 10000) return null;
-            string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var expiry = clock.GetUtcNow().AddHours(8);
+            // Ve co chu ky van phai nam trong danh sach nay de dang xuat co tac dung ngay.
+            string token = jwt.Issue(staffId, expiry);
             sessions[Digest(token)] = new(staffId, expiry, credentialVersion);
             return (token, expiry);
         }
     }
 
+    // Xac thuc chu ky JWT truoc, sau do kiem tra phien con ton tai trong bo nho va khop staffId.
     public Session? Find(string? token)
     {
-        if (token is null || token.Length != 64) return null;
+        if (!jwt.TryValidate(token, out var staffId)) return null;
         lock (gate)
         {
-            string digest = Digest(token);
+            string digest = Digest(token!);
             if (!sessions.TryGetValue(digest, out var session)) return null;
-            if (session.ExpiresAt > clock.GetUtcNow()) return session;
+            if (session.ExpiresAt > clock.GetUtcNow() && session.StaffId == staffId) return session;
             sessions.Remove(digest);
             return null;
         }
     }
+    // Xoa phien theo token khi nguoi dung bam dang xuat.
     public void Revoke(string? token)
     {
-        if (token is null || token.Length != 64) return;
+        if (token is null || token.Length > 2048) return;
         lock (gate) sessions.Remove(Digest(token));
     }
+    // Thu hoi toan bo phien cua mot nhan vien (dung khi doi mat khau, reset MFA hoac khoa tai khoan).
     public void RevokeUser(string staffId)
     {
         lock (gate)
             foreach (var key in sessions.Where(x => x.Value.StaffId == staffId).Select(x => x.Key).ToArray()) sessions.Remove(key);
     }
+    // Bam token bang SHA-256 de khong giu JWT goc trong bo nho phien.
     private static string Digest(string token) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
 }

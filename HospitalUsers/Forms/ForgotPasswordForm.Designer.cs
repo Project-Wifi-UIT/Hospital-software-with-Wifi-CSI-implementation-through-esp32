@@ -1,3 +1,5 @@
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh ForgotPasswordForm.
+// Xu ly khi bam nut nam trong ForgotPasswordForm.cs; Dispose don tai nguyen khi dong cua so.
 #nullable enable
 namespace HospitalUsers.Forms;
 
@@ -17,6 +19,7 @@ partial class ForgotPasswordForm
     private Button btnDoiMatKhau = null!;
     private Button btnHuy = null!;
     private Label lblThongBao = null!;
+    // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
     {
         if (disposing) components?.Dispose();
@@ -26,6 +29,7 @@ partial class ForgotPasswordForm
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
+        // Tieu de va huong dan 2 buoc khoi phuc mat khau
         lblTitle = new Label();
         lblTitle.Name = "lblTitle";
         lblTitle.Location = new Point(48, 35);
@@ -42,10 +46,11 @@ partial class ForgotPasswordForm
         lblSubtitle.Size = new Size(710, 70);
         lblSubtitle.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
         lblSubtitle.ForeColor = Color.FromArgb(21, 49, 89);
-        lblSubtitle.Text = "01 Xác thực email bằng OTP  →  02 Đặt mật khẩu mới\nSau khi đổi mật khẩu, bạn cần đăng nhập lại.";
+        lblSubtitle.Text = "01 Nhập mã khôi phục đã lưu  →  02 Đặt mật khẩu mới\nMỗi mã chỉ dùng một lần. Không cần truy cập email.";
         lblSubtitle.AutoSize = false;
         lblSubtitle.TabStop = false;
         Content.Controls.Add(lblSubtitle);
+        // O nhap ma nhan vien/email va nut xac minh ma khoi phuc
         lblTaiKhoan = new Label();
         lblTaiKhoan.Name = "lblTaiKhoan";
         lblTaiKhoan.Location = new Point(48, 200);
@@ -72,7 +77,7 @@ partial class ForgotPasswordForm
         btnNhanMa.Size = new Size(214, 44);
         btnNhanMa.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
         btnNhanMa.ForeColor = Color.FromArgb(21, 49, 89);
-        btnNhanMa.Text = "Nhận OTP";
+        btnNhanMa.Text = "Dùng mã khôi phục";
         btnNhanMa.FlatStyle = FlatStyle.Flat;
         btnNhanMa.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
         btnNhanMa.BackColor = Color.White;
@@ -82,6 +87,7 @@ partial class ForgotPasswordForm
         btnNhanMa.FlatAppearance.BorderSize = 0;
         btnNhanMa.TabIndex = 1;
         Content.Controls.Add(btnNhanMa);
+        // Cap o nhap mat khau moi va xac nhan mat khau (mo khoa o buoc 2)
         lblMatKhauMoi = new Label();
         lblMatKhauMoi.Name = "lblMatKhauMoi";
         lblMatKhauMoi.Location = new Point(48, 342);
@@ -136,6 +142,7 @@ partial class ForgotPasswordForm
         lblHint.AutoSize = false;
         lblHint.TabStop = false;
         Content.Controls.Add(lblHint);
+        // Nut doi mat khau, nut huy, nhan thong bao va thuoc tinh form
         btnDoiMatKhau = new Button();
         btnDoiMatKhau.Name = "btnDoiMatKhau";
         btnDoiMatKhau.Location = new Point(416, 666);

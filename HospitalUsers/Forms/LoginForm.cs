@@ -1,3 +1,5 @@
+// Nhan tai khoan, mat khau va mo buoc xac thuc tiep theo.
+// Xoa o mat khau sau khi gui; dang xuat khi dong man hinh da dang nhap.
 using HospitalUsers.Services;
 
 namespace HospitalUsers.Forms;
@@ -6,14 +8,22 @@ public partial class LoginForm : AppForm
 {
     private readonly IAuthService service;
     private bool busy;
+    private readonly bool adminOnly;
 
     public LoginForm() : this(new AuthService(new HospitalUsers.Data.UserRepository(
         () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
 
-    public LoginForm(IAuthService auth)
+    // Khoi tao form dang nhap, gan su kien nut bam va an nut dang ky neu chi danh cho admin
+    public LoginForm(IAuthService auth, bool adminOnly = false)
     {
+        this.adminOnly = adminOnly;
         service = auth;
         InitializeComponent();
+        if (adminOnly)
+        {
+            Text = "Hospital administration — Tailscale";
+            btnDangKy.Visible = false;
+        }
         chkHienMatKhau.CheckedChanged += (_, _) => txtMatKhau.UseSystemPasswordChar = !chkHienMatKhau.Checked;
         btnDangNhap.Click += async (_, _) => await SubmitAsync();
         btnThoat.Click += (_, _) => Close();
@@ -26,6 +36,7 @@ public partial class LoginForm : AppForm
         FormClosing += (_, e) => { if (busy) e.Cancel = true; };
     }
 
+    // Xu ly gui thong tin dang nhap va hoan tat buoc xac thuc OTP/Authenticator neu co
     private async Task SubmitAsync()
     {
         if (busy) return;
@@ -50,13 +61,31 @@ public partial class LoginForm : AppForm
         }
         txtMatKhau.Clear();
         chkHienMatKhau.Checked = false;
+        // Kiem tra quyen quan tri neu dang mo che do chi danh cho admin
+        if (adminOnly && (result.User is not { IsAdmin: true } || service is not IAdminService))
+        {
+            await service.LogoutAsync();
+            lblThongBao.Text = "An administrator account is required.";
+            return;
+        }
+        // Mo man hinh quan tri hoac man hinh chinh tuy vai tro roi dang xuat khi dong
         Hide();
-        using (var main = new MainForm(result.User!, service as IAdminService)) main.ShowDialog();
+        if (adminOnly)
+        {
+            using var admin = new AdminForm(result.User!, (IAdminService)service);
+            admin.ShowDialog();
+        }
+        else
+        {
+            using var main = new MainForm(result.User!, service as IAdminService);
+            main.ShowDialog();
+        }
         await service.LogoutAsync();
         Show();
         txtMatKhau.Focus();
     }
 
+    // Mo form dang ky va tu dien ma nhan vien neu dang ky thanh cong
     private void OpenRegistration()
     {
         txtMatKhau.Clear();
@@ -73,6 +102,7 @@ public partial class LoginForm : AppForm
         txtMatKhau.Focus();
     }
 
+    // Khoa/mo khoa cac control nhap lieu khi dang goi dich vu
     private void SetBusy(bool value)
     {
         busy = value;

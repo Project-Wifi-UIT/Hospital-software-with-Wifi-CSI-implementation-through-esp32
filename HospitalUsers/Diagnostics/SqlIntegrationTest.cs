@@ -1,3 +1,5 @@
+// Thu dang ky va dang nhap voi database duoc cau hinh.
+// Co tao tai khoan thu trong database; doc huong dan truoc khi chay.
 using HospitalUsers.Data;
 using HospitalUsers.Forms;
 using HospitalUsers.Models;
@@ -6,8 +8,10 @@ using HospitalUsers.Services;
 
 namespace HospitalUsers.Diagnostics;
 
+// Kiem thu tich hop dang ky/dang nhap truc tiep voi SQL Server qua HOSPITAL_DB_CONNECTION
 internal static class SqlIntegrationTest
 {
+    // Khoi chay form an thuc thi kiem thu SQL va ghi log ra sql-test.txt
     internal static void Run(string output)
     {
         Directory.CreateDirectory(output);
@@ -15,13 +19,22 @@ internal static class SqlIntegrationTest
         host.Shown += async (_, _) =>
         {
             var log = new List<string> { "UTC: " + DateTimeOffset.UtcNow.ToString("O") };
+            string? previousJwtKey = Environment.GetEnvironmentVariable("HOSPITAL_JWT_KEY");
+            if (string.IsNullOrWhiteSpace(previousJwtKey))
+                Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
             try { await Execute(output, log); }
             catch (Exception ex) { log.Add("FAIL: " + ex.GetType().Name); Environment.ExitCode = 1; }
-            finally { File.WriteAllLines(Path.Combine(output, "sql-test.txt"), log); host.Close(); }
+            finally
+            {
+                Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", previousJwtKey);
+                File.WriteAllLines(Path.Combine(output, "sql-test.txt"), log);
+                host.Close();
+            }
         };
         Application.Run(host);
     }
 
+    // Tao tai khoan thu ngau nhien va kiem tra rang buoc UNIQUE, PBKDF2, LastLogin
     private static async Task Execute(string output, List<string> log)
     {
         void Check(bool ok, string text) { if (!ok) throw new InvalidOperationException(text); log.Add("PASS: " + text); }
@@ -69,6 +82,7 @@ internal static class SqlIntegrationTest
         log.Add("Test accounts remain PENDING with no admin permission; generated password was not logged or retained.");
     }
 
+    // Chup anh trang thai LoginForm/MainForm khi kiem thu SQL
     private static void Capture(Form form, string output, string name)
     {
         form.Show(); form.Refresh(); Application.DoEvents();

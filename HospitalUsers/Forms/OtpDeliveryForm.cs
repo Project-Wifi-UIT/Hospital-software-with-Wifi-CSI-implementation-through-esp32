@@ -1,3 +1,5 @@
+// Giu man hinh nhan email cua luong OTP cu.
+// API hien tai tra 410 cho gui email OTP; dang nhap moi dung AuthenticatorForm.
 using HospitalUsers.Models;
 using HospitalUsers.Services;
 
@@ -9,6 +11,7 @@ public partial class OtpDeliveryForm : AppForm
     private string ticket = "";
     private bool busy;
     public OperationResult? Result { get; private set; }
+    // Khoi tao hop thoai xac nhan email nhan ma OTP
     public OtpDeliveryForm()
     {
         InitializeComponent();
@@ -16,8 +19,10 @@ public partial class OtpDeliveryForm : AppForm
         btnHuy.Click += (_, _) => Close();
         FormClosing += (_, e) => e.Cancel = busy;
     }
+    // Gan dich vu OTP, phieu giao ma va email mac dinh
     public OtpDeliveryForm(IOtpAuthService auth, string deliveryTicket, string email = "") : this()
     { service = auth; ticket = deliveryTicket; txtEmail.Text = email; }
+    // Gui yeu cau phat ma OTP qua email va dong hop thoai khi co challenge
     private async Task SendAsync()
     {
         if (busy || service is null) return;

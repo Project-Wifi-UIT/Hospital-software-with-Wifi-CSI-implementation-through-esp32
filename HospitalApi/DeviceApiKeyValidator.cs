@@ -1,0 +1,39 @@
+// Kiem tra khoa rieng cua thiet bi va phong thiet bi duoc phep gui.
+// Thieu cau hinh thi tu choi; khong co khoa mac dinh de dung chung.
+using System.Security.Cryptography;
+
+namespace HospitalApi;
+
+// Moi thiet bi co khoa rieng va danh sach phong duoc gui. Khong dung khoa chung.
+public sealed class DeviceApiKeyValidator
+{
+    public const string HeaderName = "X-Device-Api-Key";
+    private readonly Dictionary<string, (byte[] Key, HashSet<string> Rooms)> devices = new(StringComparer.Ordinal);
+    // Doc danh sach thiet bi CSI va danh sach phong hop le tu cau hinh; sai dinh dang se chan khoi dong.
+    public DeviceApiKeyValidator(IConfiguration configuration)
+    {
+        foreach (var entry in configuration.GetSection("CsiDevices").GetChildren())
+        {
+            string? id = entry["Id"];
+            var rooms = (entry["Rooms"] ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (!CsiRules.IsName(id) || !TryDecodeKey(entry["Key"], out var key) || rooms.Length == 0 || rooms.Any(x => !CsiRules.IsName(x)))
+                throw new InvalidOperationException("Invalid CSI device configuration.");
+            devices.Add(id!, (key, rooms.ToHashSet(StringComparer.Ordinal)));
+        }
+    }
+    // So sanh khoa thiet bi theo thoi gian hang so (FixedTimeEquals) de chong do tim theo thoi gian.
+    public bool Verify(string? id, string? supplied)
+    {
+        if (id is null || !devices.TryGetValue(id, out var device) || !TryDecodeKey(supplied, out var bytes)) return false;
+        return CryptographicOperations.FixedTimeEquals(device.Key, bytes);
+    }
+    // Kiem tra thiet bi co duoc phep gui du lieu cho phong chi dinh hay khong.
+    public bool Allows(string id, string room) => devices.TryGetValue(id, out var device) && device.Rooms.Contains(room);
+    // Yeu cau khoa la chuoi Base64 chuan 44 ky tu dai dien cho dung 32 byte ngau nhien.
+    public static bool TryDecodeKey(string? text, out byte[] bytes)
+    {
+        bytes = new byte[32];
+        return text?.Length == 44 && Convert.TryFromBase64String(text, bytes, out int written)
+            && written == 32 && Convert.ToBase64String(bytes) == text;
+    }
+}

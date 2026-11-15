@@ -1,3 +1,5 @@
+# Tao bao cao PDF tu noi dung va anh bang chung da luu.
+# Bao cao phan anh thoi diem cu; script khong tu chay lai kiem thu hien tai.
 from pathlib import Path
 from xml.sax.saxutils import escape
 from reportlab.pdfgen import canvas

@@ -1,3 +1,5 @@
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh OtpForm.
+// Xu ly khi bam nut nam trong OtpForm.cs; Dispose don tai nguyen khi dong cua so.
 #nullable enable
 namespace HospitalUsers.Forms;
 
@@ -14,6 +16,7 @@ partial class OtpForm
     private Button btnHuy = null!;
     private Label lblThongBao = null!;
     private System.Windows.Forms.Timer timerCountdown = null!;
+    // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
     {
         if (disposing) components?.Dispose();
@@ -23,6 +26,7 @@ partial class OtpForm
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
+        // Tieu de va huong dan nhap ma OTP 6 chu so
         lblTitle = new Label();
         lblTitle.Name = "lblTitle";
         lblTitle.Location = new Point(48, 35);
@@ -43,6 +47,7 @@ partial class OtpForm
         lblSubtitle.AutoSize = false;
         lblSubtitle.TabStop = false;
         Content.Controls.Add(lblSubtitle);
+        // O nhap ma OTP va nhan dem nguoc hieu luc
         lblOtp = new Label();
         lblOtp.Name = "lblOtp";
         lblOtp.Location = new Point(80, 224);
@@ -74,6 +79,7 @@ partial class OtpForm
         lblCountdown.AutoSize = false;
         lblCountdown.TabStop = false;
         Content.Controls.Add(lblCountdown);
+        // Cum nut xac thuc, gui lai ma, huy, timer dem nguoc va nhan thong bao
         btnXacThuc = new Button();
         btnXacThuc.Name = "btnXacThuc";
         btnXacThuc.Location = new Point(80, 405);

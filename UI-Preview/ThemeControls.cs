@@ -1,8 +1,11 @@
+// Ve nut bam, o nhap, bieu tuong va bo cuc cho ban xem thu.
+// Tinh lai kich thuoc khi cua so thay doi va giu noi dung nguoi dung da nhap.
 using System.Drawing.Drawing2D;
 using System.ComponentModel;
 
 namespace HospitalManagement;
 
+// Bang mau, font chu, bo goc va bo ve icon vector dung chung cho UI-Preview
 internal static class Theme
 {
     public static readonly Color Navy = Color.FromArgb(14, 47, 96);
@@ -38,11 +41,13 @@ internal static class Theme
     }
 }
 
+// Panel bat DoubleBuffered de giam nhap nhay khi ve lai
 internal class CanvasPanel : Panel
 {
     public CanvasPanel() { DoubleBuffered = true; }
 }
 
+// Khung the trang co do bong nhe chua noi dung form
 internal sealed class CardPanel : CanvasPanel
 {
     protected override void OnPaint(PaintEventArgs e)
@@ -57,6 +62,7 @@ internal sealed class CardPanel : CanvasPanel
     }
 }
 
+// Nut bam tuy chinh ho tro trang thai hover/nhan va nut chinh/phu
 internal sealed class ModernButton : Button
 {
     [DefaultValue(true)] public bool Primary { get; set; } = true;
@@ -85,6 +91,7 @@ internal sealed class ModernButton : Button
     }
 }
 
+// O nhap lieu/ComboBox co icon ben trai, vien bao focus/loi va nut hien mat khau
 internal sealed class InputSurface : CanvasPanel
 {
     public readonly TextBox? Editor;
@@ -131,6 +138,7 @@ internal sealed class InputSurface : CanvasPanel
     }
 }
 
+// Nhom nhan tieu de bat buoc (*) va InputSurface di kem
 internal sealed class Field : CanvasPanel
 {
     public InputSurface Input { get; }
@@ -144,6 +152,7 @@ internal sealed class Field : CanvasPanel
     protected override void OnResize(EventArgs e) { base.OnResize(e); var s = DeviceDpi / 96f; _label.SetBounds(0, 0, Width, (int)(22 * s)); Input.SetBounds(0, (int)(26 * s), Width, (int)(46 * s)); }
 }
 
+// Thanh tien trinh 3 buoc dang ky tai khoan
 internal sealed class Stepper : CanvasPanel
 {
     [DefaultValue(0)] public int Step { get; set; }
@@ -165,6 +174,7 @@ internal sealed class Stepper : CanvasPanel
     }
 }
 
+// Vong tron bieu tuong minh hoa cho man hinh OTP va cho duyet
 internal sealed class Illustration : CanvasPanel
 {
     [DefaultValue("mail")] public string Kind { get; set; } = "mail";
@@ -177,6 +187,7 @@ internal sealed class Illustration : CanvasPanel
     }
 }
 
+// Hop thong bao thong tin hoac canh bao mau vang
 internal sealed class Notice : CanvasPanel
 {
     [DefaultValue("")] public string Caption { get; set; } = "";
@@ -191,6 +202,7 @@ internal sealed class Notice : CanvasPanel
     }
 }
 
+// Bo sap xep cac khoi giao dien theo chieu doc co tinh lai chieu cao
 // Layout is recalculated on resize without replacing controls or losing their values.
 internal sealed class PageStack : CanvasPanel
 {
@@ -207,6 +219,7 @@ internal sealed class PageStack : CanvasPanel
     }
 }
 
+// Luoi chia 2 cot tu dong chuyen 1 cot khi cua so hep
 internal sealed class FieldGrid : CanvasPanel
 {
     [DefaultValue(false)] public bool ForceSingleColumn { get; set; }
@@ -220,6 +233,7 @@ internal sealed class FieldGrid : CanvasPanel
     }
 }
 
+// Cum 6 o nhap ma OTP ho tro tu chuyen o, Backspace va dan chuoi 6 so
 internal sealed class OtpInput : CanvasPanel
 {
     private readonly InputSurface[] _boxes = new InputSurface[6];

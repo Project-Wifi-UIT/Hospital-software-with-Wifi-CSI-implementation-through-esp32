@@ -1,3 +1,5 @@
+// Gui yeu cau tu ung dung Windows den may chu va doc ket qua.
+// Giu ve dang nhap trong bo nho; khong giu khoa ky JWT hay mat khau database.
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -5,22 +7,29 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
-public sealed class HospitalApiClient : IOtpAuthService, IAdminService, IDisposable
+public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IDisposable
 {
     public const string Unavailable = "Không thể kết nối máy chủ bệnh viện. Hãy kiểm tra Internet và thử lại.";
     private readonly HttpClient http;
     private string? token;
 
-    public HospitalApiClient(string baseUrl)
+    // Kiem tra URL may chu: bat buoc HTTPS (hoac HTTP rieng tren Tailscale/loopback khi thu) va tat tu chuyen huong.
+    public HospitalApiClient(string baseUrl, bool privateAdmin = false)
     {
         var uri = new Uri(baseUrl, UriKind.Absolute);
-        if (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback))
+        bool tailnet = IPAddress.TryParse(uri.Host, out var ip) && ip.GetAddressBytes() is var bytes
+            && bytes.Length == 4 && bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127;
+        if (privateAdmin && (!tailnet || uri.Port != 18082 || uri.AbsolutePath != "/"))
+            throw new ArgumentException("Admin access requires the server Tailscale IPv4 address on port 18082.");
+        if (uri.Scheme != "https" && !(uri.Scheme == "http" && (uri.IsLoopback || privateAdmin && tailnet)))
             throw new ArgumentException("API requires HTTPS (HTTP allowed only on loopback for tests).");
         if (uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0)
             throw new ArgumentException("Use an API base URL without credentials, query, or fragment.");
-        http = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(15) };
+        http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = !privateAdmin })
+            { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(15) };
     }
 
+    // Kiem tra bieu mau dang ky truoc o client roi gui len /api/auth/register.
     public async Task<OperationResult> RegisterAsync(Registration input)
     {
         var errors = Validation.Register(input);
@@ -28,6 +37,7 @@ public sealed class HospitalApiClient : IOtpAuthService, IAdminService, IDisposa
         return await AuthRequestAsync("api/auth/register", input, false);
     }
 
+    // Xoa token cu trong bo nho roi gui thong tin dang nhap len /api/auth/login.
     public async Task<OperationResult> LoginAsync(string identifier, string password)
     {
         var errors = Validation.Login(identifier, password);
@@ -36,6 +46,7 @@ public sealed class HospitalApiClient : IOtpAuthService, IAdminService, IDisposa
         return await AuthRequestAsync("api/auth/login", new LoginRequest(identifier, password), true);
     }
 
+    // Ham dung chung gui yeu cau xac thuc POST, xu ly gioi han toc do/5xx va luu AccessToken khi hoan tat.
     private async Task<OperationResult> AuthRequestAsync<T>(string path, T body, bool login)
     {
         try
@@ -52,13 +63,16 @@ public sealed class HospitalApiClient : IOtpAuthService, IAdminService, IDisposa
                 if (result.User is null || string.IsNullOrWhiteSpace(result.AccessToken)) return new(false, Unavailable);
                 token = result.AccessToken;
             }
-            return new(result.Success && result.ChallengeId is null && result.DeliveryTicket is null, result.Message, result.Errors, result.User?.ToUser(), result.ChallengeId, result.OtpPurpose, result.ExpiresAt, result.RecoveryToken, result.DeliveryTicket);
+            return new(result.Success && result.ChallengeId is null && result.DeliveryTicket is null, result.Message, result.Errors, result.User?.ToUser(), result.ChallengeId, result.OtpPurpose, result.ExpiresAt, result.RecoveryToken, result.DeliveryTicket,
+                result.AuthenticatorSecret,result.AuthenticatorUri,result.RecoveryCodes, AccessToken: result.AccessToken);
         }
         catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
     }
 
+    // Cac ham goi API xac thuc TOTP, thiet lap ung dung, khoi phuc mat khau va lay ho so /api/me.
     public Task<OperationResult> SendOtpAsync(string ticket, string email) => AuthRequestAsync("api/auth/otp/send", new OtpDeliveryRequest(ticket, email), false);
-    public Task<OperationResult> VerifyOtpAsync(string id, string code, string purpose) => AuthRequestAsync("api/auth/otp/verify", new OtpRequest(id, code, purpose), purpose == "login");
+    public Task<OperationResult> VerifyOtpAsync(string id, string code, string purpose) => AuthRequestAsync("api/auth/otp/verify", new OtpRequest(id, code, purpose), purpose is "login" or "totp-login");
+    public Task<OperationResult> BeginAuthenticatorSetupAsync(string id,string enrollmentToken) => AuthRequestAsync("api/auth/authenticator/setup",new AuthenticatorSetupRequest(id,enrollmentToken),false);
     public Task<OperationResult> ResendOtpAsync(string id) => AuthRequestAsync("api/auth/otp/resend", new ResendRequest(id), false);
     public Task<OperationResult> BeginRecoveryAsync(string identifier) => AuthRequestAsync("api/auth/forgot-password", new RecoveryRequest(identifier), false);
     public Task<OperationResult> ResetPasswordAsync(string ticket, string password, string confirmation) => AuthRequestAsync("api/auth/reset-password", new PasswordResetRequest(ticket, password, confirmation), false);
@@ -69,6 +83,7 @@ public sealed class HospitalApiClient : IOtpAuthService, IAdminService, IDisposa
         return (await response.Content.ReadFromJsonAsync<ApiResult>())?.User?.ToUser();
     }
 
+    // Tai danh sach cho duyet va gui quyet dinh duyet/tu choi qua duong quan tri rieng.
     public async Task<(IReadOnlyList<User>? Users, string? Error)> LoadPendingAsync(User admin)
     {
         try
@@ -97,6 +112,7 @@ public sealed class HospitalApiClient : IOtpAuthService, IAdminService, IDisposa
         catch (Exception ex) when (IsNetworkFailure(ex)) { return (false, Unavailable); }
     }
 
+    // Bao may chu thu hoi phien va luon xoa token trong bo nho client du mang co loi.
     public async Task LogoutAsync()
     {
         try { using var response = await SendAsync(HttpMethod.Post, "api/auth/logout"); }
@@ -104,7 +120,72 @@ public sealed class HospitalApiClient : IOtpAuthService, IAdminService, IDisposa
         finally { token = null; }
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, DecisionRequest? body = null)
+    // Ung dung chi gui ve cho may chu kiem tra, khong can giu khoa ky JWT.
+    // Goi lenh quan tri tai khoan (thu hoi phien, khoa tam, mo khoa, phan phong).
+    public async Task<(bool Success, string Message)> ChangeAccountAsync(string staffId, string action, string? room = null)
+    {
+        if (action is not ("revoke-sessions" or "suspend" or "unsuspend" or "room"))
+            return (false, "Thao tác không hợp lệ.");
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Put, $"api/admin/users/{Uri.EscapeDataString(staffId)}/{action}",
+                action == "room" ? new RoomAssignment(room) : null);
+            if (!response.IsSuccessStatusCode) return (false, ErrorFor(response.StatusCode));
+            var result = await response.Content.ReadFromJsonAsync<ApiResult>();
+            return (result?.Success == true, result?.Message ?? Unavailable);
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return (false, Unavailable); }
+    }
+
+    // Doc cac ban ghi CSI gan nhat cua mot phong theo quyen cua tai khoan dang dang nhap.
+    public async Task<CsiResponse> GetRoomCsiAsync(string room, int limit = 20)
+    {
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Get, $"api/csi/rooms/{Uri.EscapeDataString(room)}?limit={limit}");
+            if (!response.IsSuccessStatusCode) return new(false, ErrorFor(response.StatusCode));
+            return await response.Content.ReadFromJsonAsync<CsiResponse>() ?? new(false, Unavailable);
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
+    }
+
+    // Xac thuc phien dang nhap qua GET api/me tren may chu thay vi kiem tra cuc bo.
+    public async Task<OperationResult> ValidateSessionTokenAsync(string? jwtToken)
+    {
+        string? effectiveToken = string.IsNullOrWhiteSpace(jwtToken) ? token : jwtToken.Trim();
+        if (string.IsNullOrWhiteSpace(effectiveToken))
+            return new(false, "Thiếu JWT token.");
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "api/me");
+            try { request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", effectiveToken); }
+            catch (FormatException) { return new(false, "Định dạng JWT không hợp lệ."); }
+
+            using var response = await http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) return new(false, ErrorFor(response.StatusCode));
+
+            var result = await response.Content.ReadFromJsonAsync<ApiResult>();
+            if (result is not { Success: true, User: not null }) return new(false, Unavailable);
+
+            string message = string.IsNullOrWhiteSpace(result.Message) ? "Phiên hợp lệ." : result.Message;
+            return new(true, message, User: result.User.ToUser(), AccessToken: effectiveToken);
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
+    }
+
+    // API tu kiem tra quyen; User tu giao dien khong cap quyen quan tri.
+    public Task<(bool Success, string Message)> RevokeSessionsAsync(User admin, string targetStaffId) =>
+        ChangeAccountAsync(targetStaffId, "revoke-sessions");
+    public Task<(bool Success, string Message)> SuspendUserAsync(User admin, string targetStaffId) =>
+        ChangeAccountAsync(targetStaffId, "suspend");
+    public Task<(bool Success, string Message)> UnsuspendUserAsync(User admin, string targetStaffId) =>
+        ChangeAccountAsync(targetStaffId, "unsuspend");
+    public Task<(bool Success, string Message)> AssignNurseRoomAsync(User admin, string nurseStaffId, string roomNumber) =>
+        ChangeAccountAsync(nurseStaffId, "room", roomNumber);
+
+    // Dinh kem Bearer token neu da dang nhap va gui yeu cau HTTP den API.
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null)
     {
         using var request = new HttpRequestMessage(method, path);
         if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);

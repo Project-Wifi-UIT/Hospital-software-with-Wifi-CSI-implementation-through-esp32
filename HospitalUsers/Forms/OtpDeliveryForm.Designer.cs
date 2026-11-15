@@ -1,3 +1,5 @@
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh OtpDeliveryForm.
+// Xu ly khi bam nut nam trong OtpDeliveryForm.cs; Dispose don tai nguyen khi dong cua so.
 #nullable enable
 namespace HospitalUsers.Forms;
 
@@ -12,6 +14,7 @@ partial class OtpDeliveryForm
     private Button btnGuiMa = null!;
     private Button btnHuy = null!;
     private Label lblThongBao = null!;
+    // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
     {
         if (disposing) components?.Dispose();
@@ -21,6 +24,7 @@ partial class OtpDeliveryForm
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
+        // Tieu de va huong dan xac nhan email nhan ma OTP
         lblTitle = new Label();
         lblTitle.Name = "lblTitle";
         lblTitle.Location = new Point(48, 35);
@@ -41,6 +45,7 @@ partial class OtpDeliveryForm
         lblSubtitle.AutoSize = false;
         lblSubtitle.TabStop = false;
         Content.Controls.Add(lblSubtitle);
+        // Truong nhap dia chi email va ghi chu
         lblEmail = new Label();
         lblEmail.Name = "lblEmail";
         lblEmail.Location = new Point(80, 226);
@@ -71,6 +76,7 @@ partial class OtpDeliveryForm
         lblHint.AutoSize = false;
         lblHint.TabStop = false;
         Content.Controls.Add(lblHint);
+        // Cum nut gui ma OTP, huy va nhan thong bao loi
         btnGuiMa = new Button();
         btnGuiMa.Name = "btnGuiMa";
         btnGuiMa.Location = new Point(80, 439);

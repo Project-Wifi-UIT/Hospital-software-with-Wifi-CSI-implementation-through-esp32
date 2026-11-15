@@ -35,3 +35,11 @@ test-output/
 tmp/
 output/
 reports/_work/
+.agents/
+.codex/
+.postman/
+docs/
+AGENTS.md
+project_goal.md
+HospitalApi/deployment/configure-smtp.py
+HospitalApi.SmokeTests/README.md

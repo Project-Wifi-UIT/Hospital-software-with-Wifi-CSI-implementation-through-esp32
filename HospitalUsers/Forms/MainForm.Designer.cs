@@ -1,3 +1,5 @@
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh MainForm.
+// Xu ly khi bam nut nam trong MainForm.cs; Dispose don tai nguyen khi dong cua so.
 #nullable enable
 namespace HospitalUsers.Forms;
 
@@ -27,6 +29,7 @@ partial class MainForm
     private Button btnDangXuat = null!;
     private Button btnQuanTri = null!;
 
+    // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
     {
         if (disposing) components?.Dispose();
@@ -37,6 +40,7 @@ partial class MainForm
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
+        // Tieu de trang va loi chao nguoi dung
         lblPageTitle = new Label();
         lblPageTitle.Name = "lblPageTitle";
         lblPageTitle.Location = new Point(48, 35);
@@ -67,6 +71,7 @@ partial class MainForm
         lblGreeting.AutoSize = false;
         lblGreeting.TabStop = false;
         Content.Controls.Add(lblGreeting);
+        // Danh sach 8 cap nhan-gia tri hien thi ho so ca nhan (lblField0..7, lblValue0..7)
         lblField0 = new Label();
         lblField0.Name = "lblField0";
         lblField0.Location = new Point(48, 222);
@@ -227,6 +232,7 @@ partial class MainForm
         lblValue7.AutoSize = false;
         lblValue7.TabStop = false;
         Content.Controls.Add(lblValue7);
+        // Nhan thong bao pham vi truy cap, nut dang xuat va nut mo man hinh quan tri
         lblAccessNotice = new Label();
         lblAccessNotice.Name = "lblAccessNotice";
         lblAccessNotice.Location = new Point(48, 620);

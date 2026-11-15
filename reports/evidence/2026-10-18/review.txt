@@ -1,0 +1,9 @@
+Review date: 2026-10-18
+Branch: feature/UI, base commit b6e2044
+Build: dotnet build HospitalManagement.csproj; succeeded, 0 warnings, 0 errors.
+Local change: exclude nested bin/obj from default project items to avoid stale generated source files from other branches.
+CapturePreviews: 20 screenshots produced and layout guards completed (see layout.txt).
+ValidatePreviewFlow: first two checks completed; stopped on third check:
+System.InvalidOperationException: Narrow registration switches to one column.
+MainForm.cs line 331; input ClientSize 760 x 600; observed DPI 96.
+Later interaction checks were not executed. No live API, SMTP or SQL test rerun in this review.

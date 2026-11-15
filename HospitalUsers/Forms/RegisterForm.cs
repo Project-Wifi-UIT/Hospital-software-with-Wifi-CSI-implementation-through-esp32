@@ -1,3 +1,5 @@
+// Doc thong tin dang ky, bao loi tung o va gui yeu cau.
+// Vai tro duoc chon chi la de nghi; may chu can duyet truoc khi cho xem CSI.
 using HospitalUsers.Models;
 using HospitalUsers.Services;
 
@@ -14,6 +16,7 @@ public partial class RegisterForm : AppForm
     public RegisterForm() : this(new AuthService(new HospitalUsers.Data.UserRepository(
         () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
 
+    // Khoi tao form dang ky, lien ket thoa thuan bao mat va cac control nhap lieu
     public RegisterForm(IAuthService auth)
     {
         service = auth;
@@ -45,6 +48,7 @@ public partial class RegisterForm : AppForm
         btnDangKy.Click += async (_, _) => await SubmitAsync();
         foreach (var pair in fields)
             pair.Value.Leave += (_, _) => ValidateField(pair.Key);
+        // Tinh diem do manh mat khau theo 5 tieu chi va kiem tra lai o xac nhan
         ((TextBox)fields["Password"]).TextChanged += (_, _) =>
         {
             var p = Value("Password");
@@ -57,6 +61,7 @@ public partial class RegisterForm : AppForm
         FormClosing += (_, e) => { if (busy) e.Cancel = true; };
     }
 
+    // Helpers doc gia tri control, tao model Registration va kiem tra hop le tung truong
     private string Value(string key) => fields[key].Text;
     private Registration Read()
     {
@@ -67,6 +72,7 @@ public partial class RegisterForm : AppForm
     }
     private void ValidateField(string key) => errors[key].Text = Validation.Register(Read()).GetValueOrDefault(key, "");
 
+    // Gui yeu cau dang ky tai khoan va hoan tat xac thuc OTP neu can
     private async Task SubmitAsync()
     {
         if (busy) return;

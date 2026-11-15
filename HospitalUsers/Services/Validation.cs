@@ -1,3 +1,5 @@
+// Kiem tra cac o nhap nhu ma nhan vien, email, dien thoai va mat khau.
+// Dang ky chi cho chon Bac si hoac Dieu duong; quyen quan tri khong tu dang ky.
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -5,12 +7,15 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
+// Quy tac kiem tra du lieu nhap dung chung giua giao dien Windows va API may chu.
 public static class Validation
 {
-    public static readonly string[] Roles = ["Doctor", "Nurse", "Edge_Engineer"];
+    public static readonly string[] Roles = ["Doctor", "Nurse"];
     public static readonly string[] Departments = ["Cấp cứu", "Nội tổng hợp", "Ngoại tổng hợp", "Hồi sức", "CNTT"];
     public static string EmailDomain => "hospitalX.vn";
+    // Kiem tra ma nhan vien theo mau BV-XXXX..XXXXXXX.
     public static bool IsStaffId(string value) => Regex.IsMatch(value, @"\ABV-[A-Z0-9]{4,7}\z");
+    // Kiem tra dinh dang email va ten mien nam trong danh sach cho phep.
     public static bool IsEmail(string value)
     {
         if (value.Length > 100 || !Regex.IsMatch(value, @"\A[A-Z0-9_%+-]+(?:\.[A-Z0-9_%+-]+)*@[A-Z0-9.-]+\z", RegexOptions.IgnoreCase)) return false;
@@ -21,6 +26,7 @@ public static class Validation
     }
     public static string NormalizeName(string name) => Regex.Replace(name.Trim().Normalize(), @"\s+", " ");
 
+    // Kiem tra toan bo truong dang ky va tra ve ban do loi theo tung ten o nhap.
     public static Dictionary<string, string> Register(Registration input)
     {
         var errors = new Dictionary<string, string>();
@@ -40,6 +46,7 @@ public static class Validation
         return errors;
     }
 
+    // Bat buoc mat khau dai 12-64 ky tu, du 4 nhom ky tu va khong chua ten hoac ten email.
     public static string? PasswordError(string p, string name, string email)
     {
         if (p.Length is < 12 or > 64 || !p.Any(char.IsUpper) || !p.Any(char.IsLower) ||
@@ -56,6 +63,7 @@ public static class Validation
         return null;
     }
 
+    // Kiem tra dinh dang ma nhan vien/email va do dai mat khau truoc khi gui dang nhap.
     public static Dictionary<string, string> Login(string identifier, string password)
     {
         var errors = new Dictionary<string, string>();
@@ -65,6 +73,7 @@ public static class Validation
         return errors;
     }
 
+    // Bo dau tieng Viet va chu thuong hoa de so sanh tranh mat khau chua ten nguoi dung.
     private static string Fold(string value) => new string(value.Normalize(NormalizationForm.FormD)
         .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
         .ToArray()).Replace('đ', 'd').Replace('Đ', 'D').ToLowerInvariant();

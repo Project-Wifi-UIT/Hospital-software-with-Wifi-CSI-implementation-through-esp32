@@ -1,3 +1,5 @@
+// Xu ly mat khau va luong SQL truc tiep cua bai tap.
+// Dang nhap qua Internet phai di tiep qua AuthenticatorService de kiem tra TOTP.
 using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
@@ -5,16 +7,31 @@ using Microsoft.Data.SqlClient;
 
 namespace HospitalUsers.Services;
 
+// Dich vu dang ky va kiem tra mat khau truc tiep voi kho SQL (hoac duoc API goi lai).
 public sealed class AuthService(IUserRepository repository) : IAuthService
 {
-    public Task LogoutAsync() => Task.CompletedTask;
+    private string? currentStaffId;
+    public string? CurrentToken { get; private set; }
+
+    public async Task LogoutAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(currentStaffId))
+        {
+            try { await repository.RevokeSessionsAsync(currentStaffId, currentStaffId); }
+            catch { /* Van xoa phien cuc bo khi loi ket noi. */ }
+        }
+        currentStaffId = null;
+        CurrentToken = null;
+    }
     public const string InvalidCredentials = "Mã nhân viên/Email hoặc mật khẩu không chính xác.";
     public const string ConnectionError = "Không thể kết nối cơ sở dữ liệu. Vui lòng kiểm tra máy chủ và kết nối SSH rồi thử lại.";
     private const string Duplicate = "Mã nhân viên hoặc email đã được sử dụng.";
     // A dummy PBKDF2 verification keeps unknown-user work comparable to a wrong password.
+    // Chay bam PBKDF2 gia khi khong tim thay tai khoan de thoi gian phan hoi dong deu, tranh do tai khoan.
     private const string DummySalt = "AAAAAAAAAAAAAAAAAAAAAA==";
     private const string DummyHash = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
+    // Kiem tra du lieu dau vao, bam mat khau bang PBKDF2 va luu ho so dang ky moi.
     public async Task<OperationResult> RegisterAsync(Registration input)
     {
         var errors = Validation.Register(input);
@@ -32,19 +49,34 @@ public sealed class AuthService(IUserRepository repository) : IAuthService
         catch (Exception ex) { return Failure(ex); }
     }
 
+    // Dang nhap SQL truc tiep: kiem tra trang thai, cap nhat gio va cap JWT.
     public async Task<OperationResult> LoginAsync(string identifier, string password)
     {
         var verified = await VerifyCredentialsAsync(identifier, password);
         if (!verified.Success) return verified;
+
+        var user = verified.User!;
+        if (user.ApprovalStatus == "SUSPENDED")
+            return new(false, "Tài khoản đã bị tạm khóa (SUSPENDED).");
+
+        if (user.ApprovalStatus == "REJECTED") return new(false, InvalidCredentials);
+
         try
         {
-            var lastLogin = await repository.UpdateLastLoginAsync(verified.User!.UserId);
-            return new(true, "Đăng nhập thành công.", User: verified.User with { LastLogin = lastLogin, Salt = "", PasswordHash = "" });
+            var lastLogin = await repository.UpdateLastLoginAsync(user.UserId);
+            var safeUser = user with { LastLogin = lastLogin, Salt = "", PasswordHash = "" };
+
+            // Cap JWT co nhung StaffId, Role, Department va TokenVersion
+            string jwt = JwtTokenManager.IssueToken(safeUser);
+            currentStaffId = safeUser.StaffId;
+            CurrentToken = jwt;
+
+            return new(true, "Đăng nhập thành công.", User: safeUser, AccessToken: jwt);
         }
         catch (Exception ex) { return Failure(ex); }
     }
 
-    // Server-side password check only. Login timestamps/sessions wait for OTP.
+    // Chi kiem tra mat khau; ben goi kiem tra trang thai va TOTP truoc khi cap phien.
     public async Task<OperationResult> VerifyCredentialsAsync(string identifier, string password)
     {
         var errors = Validation.Login(identifier, password);
@@ -59,6 +91,31 @@ public sealed class AuthService(IUserRepository repository) : IAuthService
         catch (Exception ex) { return Failure(ex); }
     }
 
+    // Kiem tra chu ky JWT, doi chieu trang thai va TokenVersion moi nhat trong DB.
+    public async Task<OperationResult> ValidateSessionTokenAsync(string? jwtToken)
+    {
+        if (!JwtTokenManager.TryValidateFormatAndSignature(jwtToken, out var payload, out string error))
+            return new(false, error);
+
+        try
+        {
+            var user = await repository.FindAsync(payload!.StaffId);
+            if (user is null || user.ApprovalStatus == "SUSPENDED" || user.ApprovalStatus == "REJECTED")
+                return new(false, "Tài khoản không còn hoạt động hoặc đã bị khóa.");
+
+            if (user.TokenVersion != payload.TokenVersion)
+                return new(false, "JWT đã bị thu hồi (TokenVersion không khớp).");
+
+            string currentRole = user.IsAdmin ? "Admin" : (user.ApprovedRole ?? user.RequestedRole ?? "Nurse");
+            if (!string.Equals(currentRole, payload.Role, StringComparison.Ordinal))
+                return new(false, "Quyền truy cập của tài khoản đã thay đổi.");
+
+            return new(true, "Phiên hợp lệ.", User: user with { Salt = "", PasswordHash = "" }, AccessToken: jwtToken);
+        }
+        catch (Exception ex) { return Failure(ex); }
+    }
+
+    // Chuyen doi ngoai le he thong thanh thong bao than thien cho giao dien.
     private static OperationResult Failure(Exception ex) => ex switch
     {
         ConfigurationException => new(false, "Chưa có cấu hình kết nối. Hãy mở ứng dụng bằng Start-App.ps1."),

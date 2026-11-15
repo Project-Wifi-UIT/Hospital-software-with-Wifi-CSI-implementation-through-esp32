@@ -1,3 +1,5 @@
+// Hien thi danh sach nhan vien cho duyet va gui quyet dinh len dich vu.
+// An nut tren giao dien khong thay the kiem tra quyen tren may chu.
 using HospitalUsers.Models;
 using HospitalUsers.Services;
 
@@ -12,6 +14,7 @@ public partial class AdminForm : AppForm
         DateTime.Now, null, "", ""), new AdminService(new HospitalUsers.Data.UserRepository(
             () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
 
+    // Khoi tao man hinh quan tri va gan su kien tai lai, duyet, tu choi va chan dong khi dang xu ly.
     public AdminForm(User admin, IAdminService service)
     {
         this.admin = admin;
@@ -25,6 +28,7 @@ public partial class AdminForm : AppForm
         AcceptButton = btnTaiLai;
     }
 
+    // Tai danh sach nhan vien dang cho duyet va do vao bang hien thi.
     private async Task ReloadAsync()
     {
         SetBusy(true);
@@ -40,6 +44,7 @@ public partial class AdminForm : AppForm
         SetBusy(false);
     }
 
+    // Xac nhan voi quan tri vien, kiem tra khop vai tro de nghi roi gui quyet dinh duyet/tu choi.
     private async Task DecideAsync(string decision)
     {
         if (grdYeuCauChoDuyet.CurrentRow is null) { lblThongBao.Text = "Hãy chọn một nhân viên trong danh sách."; return; }
@@ -62,6 +67,7 @@ public partial class AdminForm : AppForm
         if (result.Success) await ReloadAsync(); else SetBusy(false);
     }
 
+    // Khoa tam cac nut dieu khien trong khi cho API/DB phan hoi.
     private void SetBusy(bool busy)
     {
         grdYeuCauChoDuyet.Enabled = !busy;
