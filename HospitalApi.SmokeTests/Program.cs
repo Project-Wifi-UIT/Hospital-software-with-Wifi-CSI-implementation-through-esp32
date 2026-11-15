@@ -1,10 +1,30 @@
-// Chon bo kiem thu va tao kho tai khoan gia cho cac bai thu.
+// Chon bo kiem thu, tao kho tai khoan gia va xuat anh bao cao ket qua SmokeTests.
 // Mac dinh khong ket noi database that; --sql-integration la che do rieng.
 using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
-if(args.Contains("--sql-integration")) { await AuthenticatorSqlChecks.Run(); await OperationsSqlChecks.Run(); }
-else { await OperationsChecks.Run(); await AuthenticatorChecks.Run(); }
+
+var originalOut = Console.Out;
+using var recorder = new SmokeTestLogRecorder(originalOut);
+Console.SetOut(recorder);
+try
+{
+    if(args.Contains("--sql-integration")) { await AuthenticatorSqlChecks.Run(); await OperationsSqlChecks.Run(); }
+    else { await OperationsChecks.Run(); await AuthenticatorChecks.Run(); }
+}
+finally
+{
+    Console.SetOut(originalOut);
+}
+if (!args.Contains("--sql-integration"))
+{
+    int outIdx = Array.IndexOf(args, "--output");
+    string outputDir = outIdx >= 0 && outIdx + 1 < args.Length
+        ? args[outIdx + 1]
+        : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "test-output", "smoke-tests"));
+    string pngPath = SmokeTestImageWriter.WriteReport(recorder.Lines, outputDir);
+    Console.WriteLine($"Saved smoke test picture: {pngPath}");
+}
 // Dong ho gia lap cho phep tua thoi gian de kiem thu het han OTP va khoa tai khoan
 sealed class MutableClock : TimeProvider
 {

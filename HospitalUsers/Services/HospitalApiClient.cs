@@ -3,11 +3,12 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using HospitalUsers.DTOs.FhirObservation;
 using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
-public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IDisposable
+public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IDoctorObservationService, IDisposable
 {
     public const string Unavailable = "Không thể kết nối máy chủ bệnh viện. Hãy kiểm tra Internet và thử lại.";
     private readonly HttpClient http;
@@ -25,7 +26,7 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
             throw new ArgumentException("API requires HTTPS (HTTP allowed only on loopback for tests).");
         if (uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0)
             throw new ArgumentException("Use an API base URL without credentials, query, or fragment.");
-        http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = !privateAdmin })
+        http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = !privateAdmin && !uri.IsLoopback })
             { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(15) };
     }
 
@@ -172,6 +173,72 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
             return new(true, message, User: result.User.ToUser(), AccessToken: effectiveToken);
         }
         catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
+    }
+
+    // Tai lai ho so nguoi dung qua GET api/me de cap nhat trang thai phe duyet sau khi dang nhap.
+    public async Task<OperationResult> RefreshProfileAsync(User currentUser)
+    {
+        var result = await ValidateSessionTokenAsync(null);
+        if (!result.Success || result.User is null) return result;
+        string msg = result.User.ApprovalStatus == "APPROVED" && currentUser.ApprovalStatus != "APPROVED"
+            ? "Tài khoản đã được quản trị viên phê duyệt."
+            : "Đã cập nhật trạng thái hồ sơ mới nhất.";
+        return result with { Message = msg };
+    }
+
+    // Gui thong tin va quan sat benh nhan cua Bac si len POST api/fhir/observations de dong goi chuan FHIR R4.
+    public async Task<DoctorObservationResult> SendPatientObservationAsync(User doctor, DoctorObservationInputDto input)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+            return new(false, "Phiên đăng nhập đã hết hạn. Vui lòng đăng xuất và đăng nhập lại.");
+
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Post, "api/fhir/observations", input);
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+                return new(false, ErrorFor(HttpStatusCode.Unauthorized));
+            if (response.StatusCode == HttpStatusCode.Forbidden)
+                return new(false, "Chỉ Bác sĩ (Doctor) đã được duyệt mới được phép gửi quan sát bệnh nhân.");
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return new(false, "Máy chủ API chưa hỗ trợ tuyến /api/fhir/observations. Hãy cập nhật và khởi động lại HospitalApi.");
+            if (response.StatusCode == HttpStatusCode.RequestEntityTooLarge)
+                return new(false, "Dữ liệu quan sát vượt quá dung lượng cho phép.");
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                return new(false, ErrorFor(HttpStatusCode.TooManyRequests));
+            if ((int)response.StatusCode >= 500)
+                return new(false, Unavailable);
+
+            if (response.StatusCode == HttpStatusCode.BadRequest)
+            {
+                string? msg = await TryReadErrorMessageAsync(response);
+                return new(false, string.IsNullOrWhiteSpace(msg) ? "Thông tin bệnh nhân hoặc quan sát không hợp lệ." : msg);
+            }
+
+            if (!response.IsSuccessStatusCode)
+                return new(false, Unavailable);
+
+            var payload = await response.Content.ReadFromJsonAsync<FhirObservationResponseDto>();
+            if (payload is null || string.IsNullOrWhiteSpace(payload.Data))
+                return new(false, Unavailable);
+
+            return new(true, string.IsNullOrWhiteSpace(payload.Message) ? "Đã gửi quan sát bệnh nhân." : payload.Message, payload.Data);
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
+    }
+
+    // Doc thong diep loi JSON tra ve (co the dung truong Message hoac message) tu API.
+    private static async Task<string?> TryReadErrorMessageAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            using var doc = await System.Text.Json.JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+            if (doc.RootElement.TryGetProperty("message", out var lower) && lower.ValueKind == System.Text.Json.JsonValueKind.String)
+                return lower.GetString();
+            if (doc.RootElement.TryGetProperty("Message", out var upper) && upper.ValueKind == System.Text.Json.JsonValueKind.String)
+                return upper.GetString();
+        }
+        catch (System.Text.Json.JsonException) { }
+        return null;
     }
 
     // API tu kiem tra quyen; User tu giao dien khong cap quyen quan tri.

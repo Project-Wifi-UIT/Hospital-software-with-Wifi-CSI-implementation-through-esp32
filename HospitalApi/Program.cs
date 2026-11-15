@@ -5,6 +5,7 @@ using System.Threading.RateLimiting;
 using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Services;
+using HospitalUsers.Services.FhirObservation;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -58,13 +59,17 @@ public static class ApiHost
         builder.Services.AddScoped<AuthenticatorService>();
         builder.Services.AddScoped<AuthService>();
         builder.Services.AddScoped<AdminService>();
-        // Gioi han tan suat theo IP: 12 yeu cau/phut cho xac thuc va 120 yeu cau/phut cho toan API.
+        builder.Services.AddSingleton<IFhirObservationService>(sp => new FhirObservationService(sp.GetRequiredService<TimeProvider>()));
+        // Gioi han tan suat theo IP: 12 yeu cau/phut cho xac thuc, 60 yeu cau/phut cho luong thiet bi CSI-FHIR va 120 yeu cau/phut cho toan API.
         builder.Services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = 429;
             o.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
                 { PermitLimit = 12, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
+            o.AddPolicy("device-csi", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+                { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
             o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
@@ -108,13 +113,19 @@ public static class ApiHost
             }
         });
         app.UseRateLimiter();
-        // Ban ghi CSI co the can nhieu ky tu JSON hon so byte du lieu ben trong.
+        // Ban ghi CSI co the can nhieu ky tu JSON hon so byte du lieu ben trong (64 KiB cho /api/csi/records, 256 KiB cho /api/FhirObservation/receive-csi).
         app.Use(async (ctx, next) =>
         {
             if (ctx.Request.Path.Equals("/api/csi/records", StringComparison.OrdinalIgnoreCase))
             {
                 var size = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                 if (size is { IsReadOnly: false }) size.MaxRequestBodySize = 65536;
+            }
+            else if (ctx.Request.Path.Equals("/api/FhirObservation/receive-csi", StringComparison.OrdinalIgnoreCase)
+                || ctx.Request.Path.Equals("/api/fhir/observations", StringComparison.OrdinalIgnoreCase))
+            {
+                var size = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+                if (size is { IsReadOnly: false }) size.MaxRequestBodySize = 256 * 1024;
             }
             await next();
         });
@@ -139,11 +150,30 @@ public static class ApiHost
         authenticated.AddEndpointFilter(async (context, next) =>
         {
             var ctx = context.HttpContext;
-            var session = ctx.RequestServices.GetRequiredService<SessionStore>().Find(Token(ctx));
+            var sessionStore = ctx.RequestServices.GetRequiredService<SessionStore>();
+            string? bearer = Token(ctx);
+            var session = sessionStore.Find(bearer);
             if (session is null) return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
             var user = await ctx.RequestServices.GetRequiredService<IUserRepository>().FindAsync(session.StaffId);
             var authenticator = user is null ? null : await ctx.RequestServices.GetRequiredService<IAuthenticatorRepository>().Get(user.UserId);
-            if (user is null || user.ApprovalStatus is "SUSPENDED" or "REJECTED" || authenticator is null || session.CredentialVersion != AuthenticatorService.SessionVersion(user,authenticator)) return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
+            if (user is null || user.ApprovalStatus is "SUSPENDED" or "REJECTED" || authenticator is null)
+                return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
+
+            string currentVersion = AuthenticatorService.SessionVersion(user, authenticator);
+            if (session.CredentialVersion != currentVersion)
+            {
+                // Cho phep phien dang cho duyet (PENDING) tu dong nang cap 1 lan duy nhat khi admin duyet thanh APPROVED.
+                // Cac thao tac thu hoi phien, doi mat khau, khoa tai khoan hay doi phong van lam lech version va bi tu choi 401.
+                bool approvedTransition = session.PendingApproval
+                    && user.ApprovalStatus == "APPROVED"
+                    && user.TokenVersion > 1
+                    && session.CredentialVersion == AuthenticatorService.SessionVersion(
+                        user with { TokenVersion = user.TokenVersion - 1 }, authenticator);
+                if (!approvedTransition)
+                    return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
+                sessionStore.MarkApproved(bearer!, currentVersion);
+            }
+
             ctx.Items["AuthenticatedUser"] = user;
             return await next(context);
         });

@@ -1,15 +1,19 @@
 // Xu ly mat khau va luong SQL truc tiep cua bai tap.
 // Dang nhap qua Internet phai di tiep qua AuthenticatorService de kiem tra TOTP.
 using HospitalUsers.Data;
+using HospitalUsers.DTOs.FhirObservation;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
+using HospitalUsers.Services.FhirObservation;
 using Microsoft.Data.SqlClient;
 
 namespace HospitalUsers.Services;
 
 // Dich vu dang ky va kiem tra mat khau truc tiep voi kho SQL (hoac duoc API goi lai).
-public sealed class AuthService(IUserRepository repository) : IAuthService
+public sealed class AuthService(IUserRepository repository, IFhirObservationService? fhirObservationService = null)
+    : IAuthService, IDoctorObservationService
 {
+    private readonly IFhirObservationService fhirService = fhirObservationService ?? new FhirObservationService();
     private string? currentStaffId;
     public string? CurrentToken { get; private set; }
 
@@ -113,6 +117,77 @@ public sealed class AuthService(IUserRepository repository) : IAuthService
             return new(true, "Phiên hợp lệ.", User: user with { Salt = "", PasswordHash = "" }, AccessToken: jwtToken);
         }
         catch (Exception ex) { return Failure(ex); }
+    }
+
+    // Tai lai ho so nguoi dung trong phien hien tai (ho tro cap nhat trang thai tu PENDING sang APPROVED ma khong can dang xuat).
+    public async Task<OperationResult> RefreshProfileAsync(User currentUser)
+    {
+        if (string.IsNullOrWhiteSpace(CurrentToken))
+            return new(false, "Phiên đăng nhập chưa được khởi tạo hoặc đã kết thúc. Vui lòng đăng nhập lại.");
+
+        if (!JwtTokenManager.TryValidateFormatAndSignature(CurrentToken, out var payload, out string error))
+            return new(false, error);
+
+        try
+        {
+            var latest = await repository.FindAsync(payload!.StaffId);
+            if (latest is null)
+            {
+                currentStaffId = null;
+                CurrentToken = null;
+                return new(false, "Tài khoản không còn tồn tại trong hệ thống.");
+            }
+
+            var safeUser = latest with { Salt = "", PasswordHash = "" };
+            if (latest.ApprovalStatus == "SUSPENDED")
+            {
+                currentStaffId = null;
+                CurrentToken = null;
+                return new(false, "Tài khoản đã bị tạm khóa (SUSPENDED).", User: safeUser);
+            }
+
+            if (latest.ApprovalStatus == "REJECTED")
+            {
+                currentStaffId = null;
+                CurrentToken = null;
+                return new(false, "Yêu cầu tài khoản đã bị từ chối.", User: safeUser);
+            }
+
+            // Chi tu dong cap lai JWT cuc bo neu tai khoan vua chuyen dung 1 buoc tu PENDING sang APPROVED.
+            string expectedRole = latest.IsAdmin ? "Admin" : (latest.ApprovedRole ?? latest.RequestedRole ?? "Nurse");
+            if (currentUser.ApprovalStatus == "PENDING"
+                && latest.ApprovalStatus == "APPROVED"
+                && latest.TokenVersion == payload.TokenVersion + 1
+                && string.Equals(expectedRole, payload.Role, StringComparison.Ordinal))
+            {
+                CurrentToken = JwtTokenManager.IssueToken(safeUser);
+                return new(true, "Tài khoản đã được quản trị viên phê duyệt.", User: safeUser, AccessToken: CurrentToken);
+            }
+
+            if (latest.TokenVersion != payload.TokenVersion || !string.Equals(expectedRole, payload.Role, StringComparison.Ordinal))
+                return new(false, "Phiên đăng nhập đã hết hiệu lực hoặc quyền đã thay đổi. Vui lòng đăng nhập lại.");
+
+            return new(true, "Đã cập nhật trạng thái hồ sơ mới nhất.", User: safeUser, AccessToken: CurrentToken);
+        }
+        catch (Exception ex) { return Failure(ex); }
+    }
+
+    // Cho phep Bac si da duoc duyet gui thong tin / quan sat benh nhan sang dinh dang FHIR R4 trong che do SQL truc tiep.
+    public async Task<DoctorObservationResult> SendPatientObservationAsync(User doctor, DoctorObservationInputDto input)
+    {
+        var session = await ValidateSessionTokenAsync(CurrentToken);
+        if (!session.Success || session.User is null)
+            return new(false, session.Message);
+
+        var activeUser = session.User;
+        if (activeUser.IsAdmin || activeUser.ApprovalStatus != "APPROVED" || activeUser.ApprovedRole != "Doctor")
+            return new(false, "Chỉ Bác sĩ (Doctor) đã được quản trị viên duyệt mới có thể gửi quan sát bệnh nhân.");
+
+        var converted = fhirService.ConvertDoctorObservation(input, activeUser.StaffId, activeUser.FullName);
+        if (converted.Outcome != FhirObservationOutcome.Success || string.IsNullOrWhiteSpace(converted.FhirJson))
+            return new(false, converted.ToMessage("Thông tin quan sát"));
+
+        return new(true, "Đã ghi nhận và chuyển đổi thông tin bệnh nhân sang chuẩn FHIR R4.", converted.FhirJson);
     }
 
     // Chuyen doi ngoai le he thong thanh thong bao than thien cho giao dien.

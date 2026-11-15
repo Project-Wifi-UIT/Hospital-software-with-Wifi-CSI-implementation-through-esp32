@@ -10,22 +10,36 @@ public partial class AdminForm : AppForm
     private readonly User admin;
     private readonly IAdminService service;
 
+    // Cho phep gian rong khung quan tri khi nguoi dung mo to cua so.
+    protected override bool StretchContent => true;
+
     public AdminForm() : this(new User(0, "", "", "", null, null, null, false,
         DateTime.Now, null, "", ""), new AdminService(new HospitalUsers.Data.UserRepository(
             () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
 
-    // Khoi tao man hinh quan tri va gan su kien tai lai, duyet, tu choi va chan dong khi dang xu ly.
-    public AdminForm(User admin, IAdminService service)
+    // Cap nhat chieu cao dong bang va chieu cao cac panel neo theo ty le DPI hien tai.
+    protected override void ApplyDpiScale()
+    {
+        base.ApplyDpiScale();
+        float scale = Math.Max(1f, DeviceDpi / 96f);
+        ScaleDataGridView(grdYeuCauChoDuyet, scale, header96: 48, row96: 42);
+    }
+
+    // Khoi tao man hinh quan tri va gan su kien tai lai, duyet, tu choi, roi trang/dang xuat.
+    public AdminForm(User admin, IAdminService service, bool standaloneSession = false)
     {
         this.admin = admin;
         this.service = service;
         InitializeComponent();
+        btnDangXuat.Text = standaloneSession ? "Đăng xuất" : "Quay lại";
         btnTaiLai.Click += async (_, _) => await ReloadAsync();
         btnDuyet.Click += async (_, _) => await DecideAsync("APPROVED");
         btnTuChoi.Click += async (_, _) => await DecideAsync("REJECTED");
+        btnDangXuat.Click += (_, _) => Close();
         Shown += async (_, _) => await ReloadAsync();
         FormClosing += (_, e) => { if (btnDuyet.Text == "Đang xử lý...") e.Cancel = true; };
         AcceptButton = btnTaiLai;
+        CancelButton = btnDangXuat;
     }
 
     // Tai danh sach nhan vien dang cho duyet va do vao bang hien thi.
@@ -71,7 +85,7 @@ public partial class AdminForm : AppForm
     private void SetBusy(bool busy)
     {
         grdYeuCauChoDuyet.Enabled = !busy;
-        cboCapVaiTro.Enabled = btnTaiLai.Enabled = btnDuyet.Enabled = btnTuChoi.Enabled = !busy;
+        cboCapVaiTro.Enabled = btnTaiLai.Enabled = btnDuyet.Enabled = btnTuChoi.Enabled = btnDangXuat.Enabled = !busy;
         btnDuyet.Text = busy ? "Đang xử lý..." : "Duyệt";
         UseWaitCursor = busy;
     }

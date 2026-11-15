@@ -86,8 +86,8 @@ partial class RegisterForm
         // Hang 1: ho ten va ma nhan vien kem nhan bao loi
         lblFullName = new Label();
         lblFullName.Name = "lblFullName";
-        lblFullName.Location = new Point(48, 208);
-        lblFullName.Size = new Size(342, 25);
+        lblFullName.Location = new Point(48, 205);
+        lblFullName.Size = new Size(342, 28);
         lblFullName.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         lblFullName.ForeColor = Color.FromArgb(21, 49, 89);
         lblFullName.Text = "Họ và tên *";
@@ -96,7 +96,7 @@ partial class RegisterForm
         Content.Controls.Add(lblFullName);
         txtHoTen = new TextBox();
         txtHoTen.Name = "txtHoTen";
-        txtHoTen.Location = new Point(48, 238);
+        txtHoTen.Location = new Point(48, 237);
         txtHoTen.Size = new Size(342, 34);
         txtHoTen.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
         txtHoTen.ForeColor = Color.FromArgb(21, 49, 89);
@@ -109,8 +109,8 @@ partial class RegisterForm
         Content.Controls.Add(txtHoTen);
         lblErrorFullName = new Label();
         lblErrorFullName.Name = "lblErrorFullName";
-        lblErrorFullName.Location = new Point(48, 275);
-        lblErrorFullName.Size = new Size(342, 33);
+        lblErrorFullName.Location = new Point(48, 274);
+        lblErrorFullName.Size = new Size(342, 34);
         lblErrorFullName.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
         lblErrorFullName.ForeColor = Color.FromArgb(184, 48, 62);
         lblErrorFullName.Text = "";
@@ -119,8 +119,8 @@ partial class RegisterForm
         Content.Controls.Add(lblErrorFullName);
         lblStaffId = new Label();
         lblStaffId.Name = "lblStaffId";
-        lblStaffId.Location = new Point(416, 208);
-        lblStaffId.Size = new Size(342, 25);
+        lblStaffId.Location = new Point(416, 205);
+        lblStaffId.Size = new Size(342, 28);
         lblStaffId.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         lblStaffId.ForeColor = Color.FromArgb(21, 49, 89);
         lblStaffId.Text = "Mã nhân viên *";
@@ -129,7 +129,7 @@ partial class RegisterForm
         Content.Controls.Add(lblStaffId);
         txtMaNhanVien = new TextBox();
         txtMaNhanVien.Name = "txtMaNhanVien";
-        txtMaNhanVien.Location = new Point(416, 238);
+        txtMaNhanVien.Location = new Point(416, 237);
         txtMaNhanVien.Size = new Size(342, 34);
         txtMaNhanVien.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
         txtMaNhanVien.ForeColor = Color.FromArgb(21, 49, 89);
@@ -142,8 +142,8 @@ partial class RegisterForm
         Content.Controls.Add(txtMaNhanVien);
         lblErrorStaffId = new Label();
         lblErrorStaffId.Name = "lblErrorStaffId";
-        lblErrorStaffId.Location = new Point(416, 275);
-        lblErrorStaffId.Size = new Size(342, 33);
+        lblErrorStaffId.Location = new Point(416, 274);
+        lblErrorStaffId.Size = new Size(342, 34);
         lblErrorStaffId.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
         lblErrorStaffId.ForeColor = Color.FromArgb(184, 48, 62);
         lblErrorStaffId.Text = "";
@@ -153,8 +153,8 @@ partial class RegisterForm
         // Hang 2: email nhan OTP va so dien thoai kem nhan bao loi
         lblEmail = new Label();
         lblEmail.Name = "lblEmail";
-        lblEmail.Location = new Point(48, 310);
-        lblEmail.Size = new Size(342, 25);
+        lblEmail.Location = new Point(48, 309);
+        lblEmail.Size = new Size(342, 28);
         lblEmail.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         lblEmail.ForeColor = Color.FromArgb(21, 49, 89);
         lblEmail.Text = "Email nhận OTP *";
@@ -177,7 +177,7 @@ partial class RegisterForm
         lblErrorEmail = new Label();
         lblErrorEmail.Name = "lblErrorEmail";
         lblErrorEmail.Location = new Point(48, 377);
-        lblErrorEmail.Size = new Size(342, 33);
+        lblErrorEmail.Size = new Size(342, 34);
         lblErrorEmail.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
         lblErrorEmail.ForeColor = Color.FromArgb(184, 48, 62);
         lblErrorEmail.Text = "";
@@ -186,8 +186,8 @@ partial class RegisterForm
         Content.Controls.Add(lblErrorEmail);
         lblPhone = new Label();
         lblPhone.Name = "lblPhone";
-        lblPhone.Location = new Point(416, 310);
-        lblPhone.Size = new Size(342, 25);
+        lblPhone.Location = new Point(416, 309);
+        lblPhone.Size = new Size(342, 28);
         lblPhone.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         lblPhone.ForeColor = Color.FromArgb(21, 49, 89);
         lblPhone.Text = "Số điện thoại *";
@@ -210,7 +210,7 @@ partial class RegisterForm
         lblErrorPhone = new Label();
         lblErrorPhone.Name = "lblErrorPhone";
         lblErrorPhone.Location = new Point(416, 377);
-        lblErrorPhone.Size = new Size(342, 33);
+        lblErrorPhone.Size = new Size(342, 34);
         lblErrorPhone.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
         lblErrorPhone.ForeColor = Color.FromArgb(184, 48, 62);
         lblErrorPhone.Text = "";
@@ -221,7 +221,7 @@ partial class RegisterForm
         lblDepartment = new Label();
         lblDepartment.Name = "lblDepartment";
         lblDepartment.Location = new Point(48, 412);
-        lblDepartment.Size = new Size(342, 25);
+        lblDepartment.Size = new Size(342, 28);
         lblDepartment.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         lblDepartment.ForeColor = Color.FromArgb(21, 49, 89);
         lblDepartment.Text = "Khoa / Phòng";
@@ -230,7 +230,7 @@ partial class RegisterForm
         Content.Controls.Add(lblDepartment);
         cboKhoaPhong = new ComboBox();
         cboKhoaPhong.Name = "cboKhoaPhong";
-        cboKhoaPhong.Location = new Point(48, 442);
+        cboKhoaPhong.Location = new Point(48, 443);
         cboKhoaPhong.Size = new Size(342, 34);
         cboKhoaPhong.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
         cboKhoaPhong.ForeColor = Color.FromArgb(21, 49, 89);
@@ -241,8 +241,8 @@ partial class RegisterForm
         Content.Controls.Add(cboKhoaPhong);
         lblErrorDepartment = new Label();
         lblErrorDepartment.Name = "lblErrorDepartment";
-        lblErrorDepartment.Location = new Point(48, 479);
-        lblErrorDepartment.Size = new Size(342, 33);
+        lblErrorDepartment.Location = new Point(48, 480);
+        lblErrorDepartment.Size = new Size(342, 34);
         lblErrorDepartment.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
         lblErrorDepartment.ForeColor = Color.FromArgb(184, 48, 62);
         lblErrorDepartment.Text = "";
@@ -252,7 +252,7 @@ partial class RegisterForm
         lblRole = new Label();
         lblRole.Name = "lblRole";
         lblRole.Location = new Point(416, 412);
-        lblRole.Size = new Size(342, 25);
+        lblRole.Size = new Size(342, 28);
         lblRole.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         lblRole.ForeColor = Color.FromArgb(21, 49, 89);
         lblRole.Text = "Vai trò đề nghị *";
@@ -261,7 +261,7 @@ partial class RegisterForm
         Content.Controls.Add(lblRole);
         cboVaiTro = new ComboBox();
         cboVaiTro.Name = "cboVaiTro";
-        cboVaiTro.Location = new Point(416, 442);
+        cboVaiTro.Location = new Point(416, 443);
         cboVaiTro.Size = new Size(342, 34);
         cboVaiTro.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
         cboVaiTro.ForeColor = Color.FromArgb(21, 49, 89);
@@ -272,8 +272,8 @@ partial class RegisterForm
         Content.Controls.Add(cboVaiTro);
         lblErrorRole = new Label();
         lblErrorRole.Name = "lblErrorRole";
-        lblErrorRole.Location = new Point(416, 479);
-        lblErrorRole.Size = new Size(342, 33);
+        lblErrorRole.Location = new Point(416, 480);
+        lblErrorRole.Size = new Size(342, 34);
         lblErrorRole.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
         lblErrorRole.ForeColor = Color.FromArgb(184, 48, 62);
         lblErrorRole.Text = "";
@@ -284,7 +284,7 @@ partial class RegisterForm
         lblPassword = new Label();
         lblPassword.Name = "lblPassword";
         lblPassword.Location = new Point(48, 514);
-        lblPassword.Size = new Size(342, 25);
+        lblPassword.Size = new Size(342, 28);
         lblPassword.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         lblPassword.ForeColor = Color.FromArgb(21, 49, 89);
         lblPassword.Text = "Mật khẩu *";
@@ -317,7 +317,7 @@ partial class RegisterForm
         lblConfirmation = new Label();
         lblConfirmation.Name = "lblConfirmation";
         lblConfirmation.Location = new Point(416, 514);
-        lblConfirmation.Size = new Size(342, 25);
+        lblConfirmation.Size = new Size(342, 28);
         lblConfirmation.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
         lblConfirmation.ForeColor = Color.FromArgb(21, 49, 89);
         lblConfirmation.Text = "Nhập lại mật khẩu *";

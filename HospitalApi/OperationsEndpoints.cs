@@ -1,8 +1,10 @@
-// Nhan lenh quan tri va yeu cau gui, doc ban ghi CSI.
-// Kiem tra nguoi gui, quyen theo phong va kich thuoc truoc khi luu du lieu.
+// Nhan lenh quan tri, yeu cau gui/doc ban ghi CSI theo phong va chuyen doi CSI sang chuan FHIR R4 Observation.
+// Kiem tra nguoi gui, quyen theo phong, khoa thiet bi va kich thuoc truoc khi xu ly hoac luu du lieu.
 using System.Text;
 using System.Text.RegularExpressions;
+using HospitalUsers.DTOs.FhirObservation;
 using HospitalUsers.Models;
+using HospitalUsers.Services.FhirObservation;
 
 namespace HospitalApi;
 
@@ -67,6 +69,64 @@ public static class OperationsEndpoints
             var records = await repo.ReadRoom(user.StaffId, room, limit ?? 20);
             return records is null ? Results.StatusCode(403) : Results.Ok(new CsiResponse(true, "", records));
         });
+        // POST /api/FhirObservation/receive-csi: Chuyen doi du lieu CSI sang FHIR R4 Observation; khong luu xuong SQL Server.
+        app.MapPost("/api/FhirObservation/receive-csi", async (HttpContext ctx, DeviceApiKeyValidator keys, IFhirObservationService fhirService) =>
+        {
+            // Xac thuc khoa thiet bi X-Device-Api-Key (kem X-Device-Id neu co) truoc khi doc noi dung JSON.
+            string device = ctx.Request.Headers["X-Device-Id"].ToString();
+            string apiKey = ctx.Request.Headers[DeviceApiKeyValidator.HeaderName].ToString();
+            if (!keys.VerifyDeviceOrKey(device, apiKey)) return Results.Unauthorized();
+            if (!ctx.Request.HasJsonContentType()) return Results.StatusCode(415);
+
+            CsiObservationInputDto? input;
+            try { input = await ctx.Request.ReadFromJsonAsync<CsiObservationInputDto>(); }
+            catch (System.Text.Json.JsonException) { return Results.BadRequest(new { message = "Thiếu dữ liệu CSI." }); }
+
+            if (input is null) return Results.BadRequest(new { message = "Thiếu dữ liệu CSI." });
+
+            FhirObservationResult result = fhirService.ConvertCsi(input);
+            return MapFhirResult(result, "Đã dịch thành công sang chuẩn y tế FHIR", "Dữ liệu CSI");
+        }).RequireRateLimiting("device-csi");
+
+        // POST /api/fhir/observations: Tuyen rieng cho Bac si (Doctor) da duoc duyet gui thong tin / quan sat benh nhan.
+        authenticated.MapPost("/fhir/observations", async (HttpContext ctx, IFhirObservationService fhirService) =>
+        {
+            var user = Current(ctx);
+            if (user.IsAdmin || user.ApprovalStatus != "APPROVED" || user.ApprovedRole != "Doctor")
+                return Results.Json(new ApiResult(false, "Chỉ Bác sĩ (Doctor) đã được duyệt mới được phép gửi quan sát bệnh nhân."), statusCode: 403);
+            if (!ctx.Request.HasJsonContentType()) return Results.StatusCode(415);
+
+            DoctorObservationInputDto? input;
+            try { input = await ctx.Request.ReadFromJsonAsync<DoctorObservationInputDto>(); }
+            catch (System.Text.Json.JsonException) { return Results.BadRequest(new { message = "Dữ liệu quan sát bệnh nhân không hợp lệ." }); }
+
+            if (input is null) return Results.BadRequest(new { message = "Thiếu dữ liệu quan sát bệnh nhân." });
+
+            FhirObservationResult result = fhirService.ConvertDoctorObservation(input, user.StaffId, user.FullName);
+            return MapFhirResult(result, "Đã ghi nhận và chuyển đổi thông tin bệnh nhân sang chuẩn FHIR R4.", "Thông tin quan sát");
+        });
     }
+
+    // Ham dung chung quy doi FhirObservationResult thanh phan hoi HTTP 200/400/500 thong nhat.
+    private static IResult MapFhirResult(FhirObservationResult result, string successMessage, string dataLabel) =>
+        result.Outcome switch
+        {
+            FhirObservationOutcome.Success => Results.Ok(new FhirObservationResponseDto
+            {
+                Message = successMessage,
+                Data = result.FhirJson!
+            }),
+            FhirObservationOutcome.MissingPatientId or
+            FhirObservationOutcome.MissingCsiData or
+            FhirObservationOutcome.InvalidPatientId or
+            FhirObservationOutcome.InvalidCsiLength => Results.BadRequest(new
+            {
+                message = result.ToMessage(dataLabel)
+            }),
+            _ => Results.Json(new
+            {
+                message = "Không thể chuyển đổi dữ liệu sang FHIR."
+            }, statusCode: 500)
+        };
     private static User Current(HttpContext ctx) => (User)ctx.Items["AuthenticatedUser"]!;
 }

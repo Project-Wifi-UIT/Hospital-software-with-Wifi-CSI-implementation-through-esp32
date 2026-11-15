@@ -1,10 +1,12 @@
 // Thu dang ky, dang nhap, duyet tai khoan va chup giao dien.
 // Chu yeu dung kho gia; ket noi that chi xay ra o cac nhanh thu duoc ghi ro.
 using HospitalUsers.Data;
+using HospitalUsers.DTOs.FhirObservation;
 using HospitalUsers.Forms;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
 using HospitalUsers.Services;
+using HospitalUsers.Services.FhirObservation;
 
 namespace HospitalUsers.Diagnostics;
 
@@ -159,6 +161,15 @@ internal static class SelfTest
         Check(!(await auth.ValidateSessionTokenAsync(jwt)).Success, "Room reassignment revokes old JWT");
         jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
         var csi = new CsiService(repo, auth);
+        var fhirConverted = csi.ConvertPatientCsiToFhir(new CsiObservationInputDto("BN-100", "synthetic-amplitude"));
+        Check(fhirConverted.Outcome == FhirObservationOutcome.Success &&
+            fhirConverted.FhirJson is not null &&
+            csi.ConvertPatientCsiToFhir(new CsiObservationInputDto("", "x")).Outcome == FhirObservationOutcome.MissingPatientId &&
+            csi.ConvertPatientCsiToFhir(new CsiObservationInputDto("BN-100", "")).Outcome == FhirObservationOutcome.MissingCsiData &&
+            csi.ConvertPatientCsiToFhir(new CsiObservationInputDto("BN_100", "x")).Outcome == FhirObservationOutcome.InvalidPatientId &&
+            csi.ConvertPatientCsiToFhir(new CsiObservationInputDto("BN-100", new string('a', CsiObservationInputDto.MaxCsiLength + 1))).Outcome == FhirObservationOutcome.InvalidCsiLength &&
+            repo.CsiStore.Count == 0,
+            "FHIR observation service validates patient CSI without writing to storage");
         Check((await csi.IngestEsp32CsiAsync(deviceKey, "R1", "synthetic CSI")).Success && repo.CsiStore.Count == 1,
             "Authenticated device stores a synthetic CSI observation");
         using (var observation = System.Text.Json.JsonDocument.Parse(repo.CsiStore[0].FhirObservationJson))
@@ -232,7 +243,48 @@ internal static class SelfTest
         Check(roundTrip == compatible && compatible.DeviceId == "esp32" && compatible.SessionId == "fhir",
             "Both CSI constructors remain JSON compatible");
 
-        // Chup anh cac man hinh WinForms de kiem tra bo cuc
+        // Kiem tra tai lai trang thai duyet va gui quan sat benh nhan cua Bac si trong AuthService
+        repo.Stored = original with { ApprovalStatus = "PENDING", ApprovedRole = null, RequestedRole = "Doctor" };
+        var pendingLogin = await auth.LoginAsync(r.StaffId, r.Password);
+        Check(pendingLogin.Success && pendingLogin.User!.ApprovalStatus == "PENDING", "Pending Doctor login succeeds");
+        var sampleObservation = new DoctorObservationInputDto(
+            "BN-2026-001",
+            "Bệnh nhân tỉnh táo, mạch 78 lần/phút, huyết áp 120/78 mmHg, SpO2 99% khí phòng.",
+            "Nguyễn Văn An",
+            "P-302",
+            "Chỉ số sinh tồn (Vital Signs)");
+        Check(!(await auth.SendPatientObservationAsync(pendingLogin.User!, sampleObservation)).Success,
+            "Pending account cannot send patient observation");
+        repo.Stored = repo.Stored with { ApprovalStatus = "APPROVED", ApprovedRole = "Doctor", TokenVersion = repo.Stored.TokenVersion + 1 };
+        var refreshedProfile = await auth.RefreshProfileAsync(pendingLogin.User!);
+        Check(refreshedProfile.Success && refreshedProfile.User!.ApprovalStatus == "APPROVED" &&
+            refreshedProfile.User.ApprovedRole == "Doctor", "RefreshProfileAsync reflects newly approved Doctor role");
+        var doctorObsResult = await auth.SendPatientObservationAsync(refreshedProfile.User!, sampleObservation);
+        Check(doctorObsResult.Success && !string.IsNullOrWhiteSpace(doctorObsResult.FhirJson) &&
+            doctorObsResult.FhirJson.Contains("\"Observation\"") &&
+            doctorObsResult.FhirJson.Contains("Patient/BN-2026-001") &&
+            doctorObsResult.FhirJson.Contains("Practitioner/" + r.StaffId),
+            "Approved Doctor sends patient observation and receives FHIR R4 Observation JSON");
+
+        // Chup anh man hinh chinh cua Bac si va cua so gui quan sat benh nhan FHIR R4
+        var doctorUser = refreshedProfile.User!;
+        using (var mainDoctor = new MainForm(doctorUser, null, auth)) Capture(mainDoctor, output, "main-doctor.png");
+        using (var obsForm = new PatientObservationForm(doctorUser, auth))
+        {
+            obsForm.FillInput(sampleObservation);
+            await obsForm.SubmitAsync();
+            Capture(obsForm, output, "patient-observation.png");
+        }
+
+        repo.Stored = repo.Stored with { TokenVersion = repo.Stored.TokenVersion + 1 };
+        Check(!(await auth.RefreshProfileAsync(refreshedProfile.User!)).Success,
+            "RefreshProfileAsync rejects revoked session version");
+        repo.Stored = original;
+        await auth.LoginAsync(r.StaffId, r.Password);
+        Check(!(await auth.SendPatientObservationAsync(original, sampleObservation)).Success,
+            "Approved Nurse cannot send Doctor patient observation");
+
+        // Chup anh cac man hinh WinForms de kiem tra bo cuc con lai
         using (var loginForm = new LoginForm(auth)) Capture(loginForm, output, "login.png");
         using (var delivery = new OtpDeliveryForm()) Capture(delivery, output, "otp-delivery.png");
         using (var otp = new OtpForm()) Capture(otp, output, "otp-code.png");
@@ -244,8 +296,28 @@ internal static class SelfTest
             Capture(register, output, "register-errors.png");
         }
         using (var main = new MainForm(admin)) Capture(main, output, "main-admin.png");
-        using (var adminForm = new AdminForm(admin, adminService)) Capture(adminForm, output, "admin-approvals.png");
+        using (var adminForm = new AdminForm(admin, adminService))
+        {
+            Check(adminForm.Controls.Find("btnDangXuat", true).FirstOrDefault()?.Text == "Quay lại",
+                "Modal AdminForm shows leave button");
+            Capture(adminForm, output, "admin-approvals.png");
+        }
+        using (var adminStandalone = new AdminForm(admin, adminService, standaloneSession: true))
+        {
+            Check(adminStandalone.Controls.Find("btnDangXuat", true).FirstOrDefault()?.Text == "Đăng xuất",
+                "Standalone AdminForm shows logout button");
+            Capture(adminStandalone, output, "admin-approvals-logout.png");
+        }
         using (var main = new MainForm(login.User!)) Capture(main, output, "main-staff.png");
+        using (var dummyApi = new HospitalApiClient("http://127.0.0.1:1"))
+        using (var setupForm = new AuthenticatorForm(dummyApi, new OperationResult(
+            false,
+            "Cần mã thiết lập một lần do quản trị viên cấp để liên kết ứng dụng xác thực.",
+            ChallengeId: new string('A', 64),
+            OtpPurpose: "totp-setup-required")))
+        {
+            Capture(setupForm, output, "authenticator-setup-token.png");
+        }
 
         // Exercise a real SQL connection refusal through the actual form handler.
         var offline = new AuthService(new UserRepository(() => "Server=tcp:127.0.0.1,1;Database=QuanLyNguoiDung;User ID=offline_test;Password=Unused!12345;Encrypt=True;TrustServerCertificate=True;Connect Timeout=1;ConnectRetryCount=0;"));

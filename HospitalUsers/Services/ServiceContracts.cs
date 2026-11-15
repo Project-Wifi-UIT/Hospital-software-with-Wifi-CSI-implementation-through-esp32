@@ -1,16 +1,27 @@
 // Dinh nghia cac ham ma giao dien co the goi de dang nhap va quan tri.
 // Nho dung chung danh sach ham, giao dien co the lam viec voi API hoac kho thu.
+using HospitalUsers.DTOs.FhirObservation;
 using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
-// Hop dong dang ky, dang nhap va dang xuat co ban cua tang giao dien.
+// Hop dong dang ky, dang nhap, tai lai ho so va dang xuat co ban cua tang giao dien.
 public interface IAuthService
 {
     Task<OperationResult> RegisterAsync(Registration input);
     Task<OperationResult> LoginAsync(string identifier, string password);
     Task LogoutAsync();
     Task<OperationResult> ValidateSessionTokenAsync(string? jwtToken);
+    Task<OperationResult> RefreshProfileAsync(User currentUser);
+}
+
+// Ket qua gui thong tin quan sat benh nhan cua Bac si va du lieu FHIR R4 Observation tra ve.
+public sealed record DoctorObservationResult(bool Success, string Message, string? FhirJson = null);
+
+// Hop dong gui thong tin / quan sat benh nhan danh cho tai khoan Bac si da duoc duyet.
+public interface IDoctorObservationService
+{
+    Task<DoctorObservationResult> SendPatientObservationAsync(User doctor, DoctorObservationInputDto input);
 }
 
 // Hop dong doc danh sach cho duyet va duyet/tu choi vai tro cho quan tri vien.

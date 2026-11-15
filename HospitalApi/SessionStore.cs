@@ -10,10 +10,10 @@ public sealed class SessionStore(TimeProvider clock, JwtTokenManager jwt)
 {
     private readonly Dictionary<string, Session> sessions = new();
     private readonly object gate = new();
-    public sealed record Session(string StaffId, DateTimeOffset ExpiresAt, string? CredentialVersion = null);
+    public sealed record Session(string StaffId, DateTimeOffset ExpiresAt, string? CredentialVersion = null, bool PendingApproval = false);
 
     // Don phien het han, gioi han toi da 10000 phien, cap JWT moi va luu ban bam kem phien ban thong tin.
-    public (string Token, DateTimeOffset ExpiresAt)? Create(string staffId, string? credentialVersion = null)
+    public (string Token, DateTimeOffset ExpiresAt)? Create(string staffId, string? credentialVersion = null, bool pendingApproval = false)
     {
         lock (gate)
         {
@@ -23,8 +23,20 @@ public sealed class SessionStore(TimeProvider clock, JwtTokenManager jwt)
             var expiry = clock.GetUtcNow().AddHours(8);
             // Ve co chu ky van phai nam trong danh sach nay de dang xuat co tac dung ngay.
             string token = jwt.Issue(staffId, expiry);
-            sessions[Digest(token)] = new(staffId, expiry, credentialVersion);
+            sessions[Digest(token)] = new(staffId, expiry, credentialVersion, pendingApproval);
             return (token, expiry);
+        }
+    }
+
+    // Nang cap phien ban thong tin cua phien dang cho duyet sau khi admin duyet thanh cong mot lan duy nhat.
+    public void MarkApproved(string token, string newCredentialVersion)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return;
+        lock (gate)
+        {
+            string digest = Digest(token);
+            if (sessions.TryGetValue(digest, out var existing) && existing.PendingApproval)
+                sessions[digest] = existing with { CredentialVersion = newCredentialVersion, PendingApproval = false };
         }
     }
 

@@ -42,8 +42,8 @@ partial class ConfidentialityForm
         btnClose.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
         btnClose.DialogResult = DialogResult.Cancel;
         btnClose.TabIndex = 1;
-        AutoScaleMode = AutoScaleMode.Font;
-        AutoScaleDimensions = new SizeF(7F, 15F);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        AutoScaleDimensions = new SizeF(96F, 96F);
         ClientSize = new Size(760, 608);
         MinimumSize = new Size(600, 420);
         StartPosition = FormStartPosition.CenterParent;
