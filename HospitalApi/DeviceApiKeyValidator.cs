@@ -27,6 +27,16 @@ public sealed class DeviceApiKeyValidator
         if (id is null || !devices.TryGetValue(id, out var device) || !TryDecodeKey(supplied, out var bytes)) return false;
         return CryptographicOperations.FixedTimeEquals(device.Key, bytes);
     }
+    // Kiem tra khoa thiet bi cho tuyen chuyen doi FHIR: neu co X-Device-Id thi doi chieu dung thiet bi, neu khong co thi so khop an toan voi danh sach thiet bi da cau hinh.
+    public bool VerifyDeviceOrKey(string? id, string? supplied)
+    {
+        if (!string.IsNullOrWhiteSpace(id)) return Verify(id, supplied);
+        if (devices.Count == 0 || !TryDecodeKey(supplied, out var bytes)) return false;
+        bool matched = false;
+        foreach (var entry in devices.Values)
+            matched |= CryptographicOperations.FixedTimeEquals(entry.Key, bytes);
+        return matched;
+    }
     // Kiem tra thiet bi co duoc phep gui du lieu cho phong chi dinh hay khong.
     public bool Allows(string id, string room) => devices.TryGetValue(id, out var device) && device.Rooms.Contains(room);
     // Yeu cau khoa la chuoi Base64 chuan 44 ky tu dai dien cho dung 32 byte ngau nhien.

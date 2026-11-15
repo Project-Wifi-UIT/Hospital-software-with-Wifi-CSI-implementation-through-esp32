@@ -25,7 +25,7 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
             throw new ArgumentException("API requires HTTPS (HTTP allowed only on loopback for tests).");
         if (uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0)
             throw new ArgumentException("Use an API base URL without credentials, query, or fragment.");
-        http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = !privateAdmin })
+        http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = !privateAdmin && !uri.IsLoopback })
             { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(15) };
     }
 

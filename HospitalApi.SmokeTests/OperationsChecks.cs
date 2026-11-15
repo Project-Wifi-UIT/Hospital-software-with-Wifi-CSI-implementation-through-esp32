@@ -7,8 +7,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HospitalApi;
+using HospitalUsers.DTOs.FhirObservation;
 using HospitalUsers.Models;
 using HospitalUsers.Services;
+using HospitalUsers.Services.FhirObservation;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -115,6 +117,27 @@ internal static class OperationsChecks
         Check(await Send(HttpMethod.Get, "/api/csi/rooms/R1", token: nurse) == HttpStatusCode.OK, "Nurse reads assigned room");
         Check(await Send(HttpMethod.Get, "/api/csi/rooms/R2", token: nurse) == HttpStatusCode.Forbidden, "Nurse cannot read other room");
         Check(await Send(HttpMethod.Get, "/api/csi/rooms/R2", token: doctor) == HttpStatusCode.OK, "Approved doctor reads another room");
+        // Kiem tra tuyen chuyen doi CSI sang chuan FHIR R4 Observation (khong luu SQL Server)
+        const string fhirRoute = "/api/FhirObservation/receive-csi";
+        var fhirInput = new CsiObservationInputDto("BN-001.A", "12,34,56");
+        Check(await Send(HttpMethod.Post, fhirRoute, fhirInput) == HttpStatusCode.Unauthorized, "FHIR CSI conversion requires device key");
+        Check(await Send(HttpMethod.Post, fhirRoute, fhirInput, token: doctor) == HttpStatusCode.Unauthorized, "User JWT cannot call FHIR device conversion");
+        Check(await Send(HttpMethod.Post, fhirRoute, fhirInput with { PatientId = " " }, device: true) == HttpStatusCode.BadRequest, "Missing patient ID rejected by FHIR endpoint");
+        Check(await Send(HttpMethod.Post, fhirRoute, fhirInput with { CsiAmplitudeString = "" }, device: true) == HttpStatusCode.BadRequest, "Missing CSI amplitude rejected by FHIR endpoint");
+        Check(await Send(HttpMethod.Post, fhirRoute, fhirInput with { PatientId = "BN_INVALID!" }, device: true) == HttpStatusCode.BadRequest, "Invalid patient ID format rejected by FHIR endpoint");
+        Check(await Send(HttpMethod.Post, fhirRoute, fhirInput with { CsiAmplitudeString = new string('x', CsiObservationInputDto.MaxCsiLength + 1) }, device: true) == HttpStatusCode.BadRequest, "Oversized CSI amplitude rejected by FHIR endpoint");
+        using (var fhirReq = new HttpRequestMessage(HttpMethod.Post, fhirRoute) { Content = JsonContent.Create(fhirInput) })
+        {
+            fhirReq.Headers.Add(DeviceApiKeyValidator.HeaderName, deviceKey);
+            using var fhirRes = await http.SendAsync(fhirReq);
+            var body = await fhirRes.Content.ReadFromJsonAsync<FhirObservationResponseDto>();
+            using var fhirDoc = JsonDocument.Parse(body!.Data);
+            Check(fhirRes.StatusCode == HttpStatusCode.OK &&
+                fhirDoc.RootElement.GetProperty("resourceType").GetString() == "Observation" &&
+                fhirDoc.RootElement.GetProperty("subject").GetProperty("reference").GetString() == "Patient/BN-001.A" &&
+                fhirDoc.RootElement.GetProperty("valueString").GetString() == "12,34,56" &&
+                repo.Rows.Count == 1, "FHIR conversion returns R4 Observation JSON without persisting to storage");
+        }
         // Kiem tra thay doi trang thai tai khoan (tam khoa/mo khoa/gan phong/thu hoi phien) va vo hieu JWT cu
         const string suspend = "/api/admin/users/BV-N001/suspend";
         Check(await Send(HttpMethod.Put, suspend, token: admin, privatePath: false) == HttpStatusCode.NotFound, "New admin route concealed on public path");

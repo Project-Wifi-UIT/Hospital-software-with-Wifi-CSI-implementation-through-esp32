@@ -5,6 +5,7 @@ using System.Threading.RateLimiting;
 using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Services;
+using HospitalUsers.Services.FhirObservation;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -58,13 +59,17 @@ public static class ApiHost
         builder.Services.AddScoped<AuthenticatorService>();
         builder.Services.AddScoped<AuthService>();
         builder.Services.AddScoped<AdminService>();
-        // Gioi han tan suat theo IP: 12 yeu cau/phut cho xac thuc va 120 yeu cau/phut cho toan API.
+        builder.Services.AddSingleton<IFhirObservationService>(sp => new FhirObservationService(sp.GetRequiredService<TimeProvider>()));
+        // Gioi han tan suat theo IP: 12 yeu cau/phut cho xac thuc, 60 yeu cau/phut cho luong thiet bi CSI-FHIR va 120 yeu cau/phut cho toan API.
         builder.Services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = 429;
             o.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
                 { PermitLimit = 12, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
+            o.AddPolicy("device-csi", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+                { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
             o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
@@ -108,13 +113,18 @@ public static class ApiHost
             }
         });
         app.UseRateLimiter();
-        // Ban ghi CSI co the can nhieu ky tu JSON hon so byte du lieu ben trong.
+        // Ban ghi CSI co the can nhieu ky tu JSON hon so byte du lieu ben trong (64 KiB cho /api/csi/records, 256 KiB cho /api/FhirObservation/receive-csi).
         app.Use(async (ctx, next) =>
         {
             if (ctx.Request.Path.Equals("/api/csi/records", StringComparison.OrdinalIgnoreCase))
             {
                 var size = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                 if (size is { IsReadOnly: false }) size.MaxRequestBodySize = 65536;
+            }
+            else if (ctx.Request.Path.Equals("/api/FhirObservation/receive-csi", StringComparison.OrdinalIgnoreCase))
+            {
+                var size = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+                if (size is { IsReadOnly: false }) size.MaxRequestBodySize = 256 * 1024;
             }
             await next();
         });

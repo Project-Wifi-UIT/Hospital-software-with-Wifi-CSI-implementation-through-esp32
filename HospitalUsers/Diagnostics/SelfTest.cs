@@ -1,10 +1,12 @@
 // Thu dang ky, dang nhap, duyet tai khoan va chup giao dien.
 // Chu yeu dung kho gia; ket noi that chi xay ra o cac nhanh thu duoc ghi ro.
 using HospitalUsers.Data;
+using HospitalUsers.DTOs.FhirObservation;
 using HospitalUsers.Forms;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
 using HospitalUsers.Services;
+using HospitalUsers.Services.FhirObservation;
 
 namespace HospitalUsers.Diagnostics;
 
@@ -159,6 +161,15 @@ internal static class SelfTest
         Check(!(await auth.ValidateSessionTokenAsync(jwt)).Success, "Room reassignment revokes old JWT");
         jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
         var csi = new CsiService(repo, auth);
+        var fhirConverted = csi.ConvertPatientCsiToFhir(new CsiObservationInputDto("BN-100", "synthetic-amplitude"));
+        Check(fhirConverted.Outcome == FhirObservationOutcome.Success &&
+            fhirConverted.FhirJson is not null &&
+            csi.ConvertPatientCsiToFhir(new CsiObservationInputDto("", "x")).Outcome == FhirObservationOutcome.MissingPatientId &&
+            csi.ConvertPatientCsiToFhir(new CsiObservationInputDto("BN-100", "")).Outcome == FhirObservationOutcome.MissingCsiData &&
+            csi.ConvertPatientCsiToFhir(new CsiObservationInputDto("BN_100", "x")).Outcome == FhirObservationOutcome.InvalidPatientId &&
+            csi.ConvertPatientCsiToFhir(new CsiObservationInputDto("BN-100", new string('a', CsiObservationInputDto.MaxCsiLength + 1))).Outcome == FhirObservationOutcome.InvalidCsiLength &&
+            repo.CsiStore.Count == 0,
+            "FHIR observation service validates patient CSI without writing to storage");
         Check((await csi.IngestEsp32CsiAsync(deviceKey, "R1", "synthetic CSI")).Success && repo.CsiStore.Count == 1,
             "Authenticated device stores a synthetic CSI observation");
         using (var observation = System.Text.Json.JsonDocument.Parse(repo.CsiStore[0].FhirObservationJson))
@@ -232,7 +243,7 @@ internal static class SelfTest
         Check(roundTrip == compatible && compatible.DeviceId == "esp32" && compatible.SessionId == "fhir",
             "Both CSI constructors remain JSON compatible");
 
-        // Chup anh cac man hinh WinForms de kiem tra bo cuc
+        // Chup anh cac man hinh WinForms de kiem tra bo cuc (bao gom ca man hinh Thiết lập tài khoản / Authenticator)
         using (var loginForm = new LoginForm(auth)) Capture(loginForm, output, "login.png");
         using (var delivery = new OtpDeliveryForm()) Capture(delivery, output, "otp-delivery.png");
         using (var otp = new OtpForm()) Capture(otp, output, "otp-code.png");
@@ -246,6 +257,15 @@ internal static class SelfTest
         using (var main = new MainForm(admin)) Capture(main, output, "main-admin.png");
         using (var adminForm = new AdminForm(admin, adminService)) Capture(adminForm, output, "admin-approvals.png");
         using (var main = new MainForm(login.User!)) Capture(main, output, "main-staff.png");
+        using (var dummyApi = new HospitalApiClient("http://127.0.0.1:1"))
+        using (var setupForm = new AuthenticatorForm(dummyApi, new OperationResult(
+            false,
+            "Cần mã thiết lập một lần do quản trị viên cấp để liên kết ứng dụng xác thực.",
+            ChallengeId: new string('A', 64),
+            OtpPurpose: "totp-setup-required")))
+        {
+            Capture(setupForm, output, "authenticator-setup-token.png");
+        }
 
         // Exercise a real SQL connection refusal through the actual form handler.
         var offline = new AuthService(new UserRepository(() => "Server=tcp:127.0.0.1,1;Database=QuanLyNguoiDung;User ID=offline_test;Password=Unused!12345;Encrypt=True;TrustServerCertificate=True;Connect Timeout=1;ConnectRetryCount=0;"));

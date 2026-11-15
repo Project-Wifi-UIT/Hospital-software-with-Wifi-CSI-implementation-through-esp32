@@ -16,5 +16,8 @@
     <Compile Include="..\HospitalUsers\Services\AdminService.cs" Link="Shared\AdminService.cs" />
     <Compile Include="..\HospitalUsers\Services\ServiceContracts.cs" Link="Shared\ServiceContracts.cs" />
     <Compile Include="..\HospitalUsers\Services\Validation.cs" Link="Shared\Validation.cs" />
+    <Compile Include="..\HospitalUsers\Services\FhirObservationResult.cs" Link="Shared\FhirObservationResult.cs" />
+    <Compile Include="..\HospitalUsers\Services\IFhirObservationService.cs" Link="Shared\IFhirObservationService.cs" />
+    <Compile Include="..\HospitalUsers\Services\FhirObservationService.cs" Link="Shared\FhirObservationService.cs" />
   </ItemGroup>
 </Project>
