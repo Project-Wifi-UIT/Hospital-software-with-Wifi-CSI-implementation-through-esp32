@@ -188,6 +188,10 @@ internal static class AuthenticatorChecks
         Check((await Login(r.StaffId,newPassword)).Success,"Account works after lock expires");
         // Kiem tra client WinForms goi API dang nhap, doc profile, dang xuat va rate limit 429
         using var client=new HospitalApiClient(address);
+        // Nhan ket noi chi hien thanh cong khi endpoint health tra dung trang thai.
+        Check(await client.CheckServerAsync(),"Desktop connection check recognizes healthy API");
+        using(var wrongPathClient=new HospitalApiClient(address.TrimEnd('/')+"/missing-api"))
+            Check(!await wrongPathClient.CheckServerAsync(),"Desktop connection check rejects unavailable health endpoint");
         clock.Now=clock.Now.AddSeconds(31);
         var clientStart=await client.LoginAsync(r.StaffId,newPassword);
         Check(!clientStart.Success&&clientStart.OtpPurpose=="totp-login"&&clientStart.DeliveryTicket is null,"Desktop client recognizes authenticator challenge");

@@ -23,6 +23,18 @@ public partial class LoginForm : AppForm
         this.adminOnly = adminOnly;
         service = auth;
         InitializeComponent();
+        if (service is HospitalApiClient api)
+        {
+            lblServerStatus.Text = "Đang kiểm tra kết nối máy chủ…";
+            // Timer goi lai RefreshServerStatusAsync de phat hien mat va phuc hoi ket noi.
+            var serverStatusTimer = new System.Windows.Forms.Timer(components!) { Interval = 15_000 };
+            serverStatusTimer.Tick += async (_, _) => await RefreshServerStatusAsync(api, serverStatusTimer);
+            Shown += async (_, _) => await RefreshServerStatusAsync(api, serverStatusTimer);
+        }
+        else if (service is AuthService)
+        {
+            lblServerStatus.Text = "Chế độ kết nối SQL trực tiếp";
+        }
         lockTimer.Tick += (_, _) =>
         {
             foreach (var entry in blockedLogins.Where(entry => entry.Value <= DateTimeOffset.UtcNow).ToArray())
@@ -154,6 +166,16 @@ public partial class LoginForm : AppForm
         // locked quyet dinh nut dang nhap va o mat khau co duoc su dung hay khong.
         bool locked = blockedLogins.TryGetValue(txtTenDangNhap.Text.Trim(), out var until) && until > DateTimeOffset.UtcNow;
         txtMatKhau.Enabled = chkHienMatKhau.Enabled = btnDangNhap.Enabled = !busy && !locked;
+    }
+
+    private async Task RefreshServerStatusAsync(HospitalApiClient api, System.Windows.Forms.Timer timer)
+    {
+        timer.Stop();
+        bool connected = await api.CheckServerAsync();
+        if (IsDisposed || Disposing) return;
+        lblServerStatus.Text = connected ? "Đã kết nối máy chủ" : "Không thể kết nối máy chủ";
+        lblServerStatus.ForeColor = connected ? Color.FromArgb(24, 114, 76) : Red;
+        timer.Start();
     }
 
     internal Task TestSubmitAsync(string identifier, string password)

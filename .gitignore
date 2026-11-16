@@ -43,3 +43,21 @@ AGENTS.md
 project_goal.md
 HospitalApi/deployment/configure-smtp.py
 HospitalApi.SmokeTests/README.md
+.aider*
+
+# Local AI instructions and IDE metadata
+GEMINI.md
+aider-rules.md
+CLAUDE.md
+.claude/
+.idea/
+
+# Local PowerShell helpers and report rendering
+*.local.ps1
+/scripts/local/
+/reports/_work/render_word.ps1
+
+# OS metadata
+Desktop.ini
+Thumbs.db
+.DS_Store

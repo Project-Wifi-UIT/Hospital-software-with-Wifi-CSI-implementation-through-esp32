@@ -8,6 +8,8 @@ partial class LoginForm
     private System.ComponentModel.IContainer? components;
     private Label lblPageTitle = null!;
     private Label lblPageSubtitle = null!;
+    // RefreshServerStatusAsync cap nhat nhan trang thai ngay duoi mo ta.
+    private Label lblServerStatus = null!;
     private Label lblIdentifier = null!;
     private TextBox txtTenDangNhap = null!;
     private Label lblLoiTaiKhoan = null!;
@@ -58,6 +60,16 @@ partial class LoginForm
         lblPageSubtitle.TabStop = false;
         lblPageSubtitle.TextAlign = ContentAlignment.MiddleCenter;
         Content.Controls.Add(lblPageSubtitle);
+        lblServerStatus = new Label
+        {
+            Name = "lblServerStatus",
+            Location = new Point(100, 198),
+            Size = new Size(606, 26),
+            TextAlign = ContentAlignment.MiddleCenter,
+            ForeColor = Color.FromArgb(104, 123, 150),
+            TabStop = false
+        };
+        Content.Controls.Add(lblServerStatus);
         // Truong nhap email noi bo hoac ma nhan vien va nhan bao loi
         lblIdentifier = new Label();
         lblIdentifier.Name = "lblIdentifier";

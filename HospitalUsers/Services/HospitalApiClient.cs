@@ -30,6 +30,20 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
             { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(15) };
     }
 
+    // LoginForm goi endpoint health de kiem tra API qua cung dia chi dang nhap.
+    public async Task<bool> CheckServerAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        try
+        {
+            var health = await http.GetFromJsonAsync<ServerHealth>("health", timeout.Token);
+            return health?.Status == "ok";
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return false; }
+    }
+
+    private sealed record ServerHealth(string Status);
+
     // Kiem tra bieu mau dang ky truoc o client roi gui len /api/auth/register.
     public async Task<OperationResult> RegisterAsync(Registration input)
     {

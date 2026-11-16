@@ -1,5 +1,16 @@
 # Hospital software with WiFi CSI & FHIR R4 integration
 
+## 0.8.3: launcher, automatic updates, and server connection status
+
+The new `HospitalLauncher.exe` bundles the Windows x64 client, installs per user under `%LOCALAPPDATA%\HospitalApp`, and creates a Desktop shortcut. Each launch checks the configured GitHub repository for a newer release and verifies the downloaded client against GitHub's SHA-256 digest. If the check fails, it uses an installed or bundled client when available.
+
+**This release is source-only.** The configured repository is private, so anonymous GitHub update checks cannot retrieve releases. No public downloads are published. For live updates, build with an explicitly configured public release repository and upload an asset named `HospitalUsers.exe`; do not embed GitHub credentials in the launcher.
+
+The login screen checks API `/health` and refreshes the connection indicator every 15 seconds. This indicates API reachability, not SQL or ESP32 hardware health.
+
+Build with `./Publish-Launcher.ps1`. See [launcher packaging and behavior](HospitalLauncher/README.md).
+
+
 Nhánh chính ([`main`](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/tree/main)) chứa ứng dụng desktop Windows Forms (`HospitalUsers`), máy chủ ASP.NET Core API (`HospitalApi`), bộ kiểm thử cô lập (`HospitalApi.SmokeTests`), giao diện xem trước (`UI-Preview`), luồng xác thực TOTP, quản lý phiên JWT, thu thập CSI theo phòng, chuyển đổi dữ liệu sang chuẩn **FHIR R4 `Observation`** và tính năng gửi quan sát bệnh nhân dành cho Bác sĩ.
 
 > Giữ bí mật chuỗi kết nối database, mật khẩu SMTP, JWT signing key, device API key, tunnel token và tệp cấu hình cục bộ bên ngoài Git.
@@ -96,6 +107,7 @@ Lịch sử các thay đổi từ khi khởi tạo dự án đến hiện tại,
 | **v0.8.0** | 2026-11-15 | `aee6444`, `6fa4c7d`, `ef28f95` (#5) | - Bật DPI `PerMonitorV2` và thiết kế lại khả năng co giãn theo độ phân giải/vùng làm việc (`AppForm`, `AuthenticatorForm`, `AdminForm`, `MainForm`, `LoginForm`, `RegisterForm`, `ConfidentialityForm`) khắc phục lỗi giao diện bị thu nhỏ/cắt chữ.<br>- Thêm nút **Tải lại trạng thái** trên `MainForm` và nâng cấp phiên một lần (`PENDING -> APPROVED`) khi admin phê duyệt mà không cần đăng xuất lại.<br>- Thêm chức năng **Gửi quan sát bệnh nhân (FHIR)** (`PatientObservationForm`, `POST /api/fhir/observations`) dành riêng cho **Bác sĩ (`Doctor`)** đã được duyệt (kèm tải CSI phòng, xem trước và sao chép JSON FHIR R4).<br>- Thêm nút **Quay lại** / **Đăng xuất** trên màn hình quản trị `AdminForm`.<br>- Bổ sung chú thích tiếng Việt không dấu, mở rộng smoke/self-test lên 141 + 97 checks và hợp nhất vào `main` qua PR #5. |
 | **v0.8.1** | 2026-11-15 | `eb63712` | Xóa thư mục `postman/globals` dư thừa trên `main` và cập nhật bảng lịch sử phiên bản (`v0.0.0`–`v0.8.1`) trong `README.md`. |
 | **v0.8.2** | 2026-11-15 | PR phát hành | Khóa đăng nhập 5 phút sau 5 lần sai mật khẩu hoặc TOTP, mã hóa JWT bằng JWE AES-256-GCM và cập nhật giao diện quản trị, giám sát CSI và cổng bệnh nhân minh họa. |
+| **v0.8.3** | 2026-11-16 | `release/0.8.3-launcher-and-auto-update` | Launcher Windows x64 chua san client, ho tro cap nhat tu GitHub Releases va kiem tra SHA-256, tao shortcut Desktop, hien thi trang thai ket noi API. |
 
 #### Báo cáo và học tập
 
