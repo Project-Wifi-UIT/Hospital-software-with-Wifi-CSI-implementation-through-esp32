@@ -25,7 +25,8 @@ public sealed class AuthenticatorService(IUserRepository users,IAuthenticatorRep
     {
         var created=challenges.Create(payload);
         if(created is null) return (new(false,"Máy chủ đang bận. Vui lòng thử lại."),503);
-        string? uri=showSecret ? $"otpauth://totp/{Uri.EscapeDataString("Hospital:"+payload.StaffId)}?secret={payload.Secret}&issuer=Hospital&algorithm=SHA1&digits=6&period=30" : null;
+        // Label giu nguyen dau hai cham raw (issuer:account) vi Microsoft Authenticator giai ma tot hon dang percent-encode.
+        string? uri=showSecret ? $"otpauth://totp/{Uri.EscapeDataString("Hospital")}:{Uri.EscapeDataString(payload.StaffId)}?secret={payload.Secret}&issuer=Hospital&algorithm=SHA1&digits=6&period=30" : null;
         string message=payload.Purpose switch
         {
             "totp-setup-required"=>"Cần mã thiết lập một lần do quản trị viên cấp để liên kết ứng dụng xác thực.",

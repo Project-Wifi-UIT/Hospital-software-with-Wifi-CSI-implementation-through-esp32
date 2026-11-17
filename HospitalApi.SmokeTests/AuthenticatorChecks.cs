@@ -75,6 +75,11 @@ internal static class AuthenticatorChecks
         string rfcSecret=Base32Encoding.ToString(System.Text.Encoding.ASCII.GetBytes("12345678901234567890"));
         Check(AuthenticatorCodes.Verify(rfcSecret,"287082",DateTimeOffset.FromUnixTimeSeconds(59),out var rfcStep)&&rfcStep==1,"RFC 6238 SHA1 vector and time step");
         Check(!AuthenticatorCodes.Verify(rfcSecret,"１２３４５６",clock.Now,out _),"Only six ASCII digits accepted");
+        // Lech dong ho: chap nhan ma cua 2 buoc truoc (±60s), tu choi ma cu hon 2 buoc.
+        string twoStepsAgo=new Totp(Base32Encoding.ToBytes(rfcSecret)).ComputeTotp(DateTimeOffset.FromUnixTimeSeconds(59).AddSeconds(-60).UtcDateTime);
+        string threeStepsAgo=new Totp(Base32Encoding.ToBytes(rfcSecret)).ComputeTotp(DateTimeOffset.FromUnixTimeSeconds(59).AddSeconds(-90).UtcDateTime);
+        Check(AuthenticatorCodes.Verify(rfcSecret,twoStepsAgo,DateTimeOffset.FromUnixTimeSeconds(59),out _),"Code from two steps ago accepted for clock drift");
+        Check(!AuthenticatorCodes.Verify(rfcSecret,threeStepsAgo,DateTimeOffset.FromUnixTimeSeconds(59),out _),"Code from three steps ago rejected");
         string encrypted=protector.Protect(rfcSecret,"BV-A999");
         Check(encrypted!=rfcSecret&&protector.Unprotect(encrypted,"BV-A999")==rfcSecret,"Secret encrypted and decryptable with stable key");
         bool tamperRejected=false;try {protector.Unprotect(encrypted,"BV-T123");}catch(CryptographicException){tamperRejected=true;}
