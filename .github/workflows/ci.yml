@@ -18,6 +18,8 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Build Windows client
         run: dotnet build HospitalUsers/HospitalUsers.csproj -c Release
+      - name: Build launcher
+        run: dotnet build HospitalLauncher/HospitalLauncher.csproj -c Release
       - name: Run isolated API smoke tests
         run: dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release
       - name: Build UI preview

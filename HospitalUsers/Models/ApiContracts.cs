@@ -22,7 +22,9 @@ public sealed record ApiResult(bool Success, string Message,
     IReadOnlyDictionary<string, string>? Errors = null, UserProfile? User = null,
     string? AccessToken = null, DateTimeOffset? ExpiresAt = null,
     string? ChallengeId = null, string? OtpPurpose = null, string? RecoveryToken = null, string? DeliveryTicket = null,
-    string? AuthenticatorSecret = null, string? AuthenticatorUri = null, IReadOnlyList<string>? RecoveryCodes = null);
+    string? AuthenticatorSecret = null, string? AuthenticatorUri = null, IReadOnlyList<string>? RecoveryCodes = null,
+    // Thoi diem het khoa duoc AuthenticatorService tra ve va HospitalApiClient doc.
+    DateTimeOffset? BlockedUntil = null);
 public sealed record PendingResponse(bool Success, string Message, IReadOnlyList<UserProfile>? Users = null);
 public sealed record OtpRequest(string? ChallengeId, string? Code, string? Purpose);
 public sealed record ResendRequest(string? ChallengeId);

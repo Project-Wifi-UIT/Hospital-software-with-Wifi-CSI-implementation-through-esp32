@@ -20,8 +20,9 @@ public sealed class SessionStore(TimeProvider clock, JwtTokenManager jwt)
             foreach (var key in sessions.Where(x => x.Value.ExpiresAt <= clock.GetUtcNow()).Select(x => x.Key).ToArray())
                 sessions.Remove(key);
             if (sessions.Count >= 10000) return null;
+            // expiry duoc Create ghi vao phien va truyen cho jwt.Issue.
             var expiry = clock.GetUtcNow().AddHours(8);
-            // Ve co chu ky van phai nam trong danh sach nay de dang xuat co tac dung ngay.
+            // JWT da ma hoa van phai nam trong danh sach nay de co the thu hoi ngay.
             string token = jwt.Issue(staffId, expiry);
             sessions[Digest(token)] = new(staffId, expiry, credentialVersion, pendingApproval);
             return (token, expiry);
@@ -40,7 +41,7 @@ public sealed class SessionStore(TimeProvider clock, JwtTokenManager jwt)
         }
     }
 
-    // Xac thuc chu ky JWT truoc, sau do kiem tra phien con ton tai trong bo nho va khop staffId.
+    // Giai ma va xac thuc JWT, sau do kiem tra phien trong bo nho va doi chieu staffId.
     public Session? Find(string? token)
     {
         if (!jwt.TryValidate(token, out var staffId)) return null;

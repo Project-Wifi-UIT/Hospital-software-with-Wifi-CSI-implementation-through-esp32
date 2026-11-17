@@ -48,7 +48,9 @@ internal static class AuthenticatorChecks
             req.Headers.Add("X-Forwarded-For",ip??$"198.51.100.{Interlocked.Increment(ref requestNumber)%240+1}");
             if(token is not null)req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
             using var response=await http.SendAsync(req);
-            if(response.StatusCode==HttpStatusCode.TooManyRequests)return(response.StatusCode,new(false,"Rate limited"));
+            // Post doc phan hoi JSON khoa tai khoan, va xu ly rieng 429 khong co JSON.
+            if(response.StatusCode==HttpStatusCode.TooManyRequests&&response.Content.Headers.ContentType?.MediaType!="application/json")
+                return(response.StatusCode,new(false,"Rate limited"));
             if(response.Content.Headers.ContentType?.MediaType!="application/json")
                 throw new Exception($"Expected JSON from POST {path}; received HTTP {(int)response.StatusCode}.");
             return(response.StatusCode,(await response.Content.ReadFromJsonAsync<ApiResult>())
@@ -98,7 +100,7 @@ internal static class AuthenticatorChecks
         Check(!(await Post("/api/auth/otp/verify",new OtpRequest(sameStep.ChallengeId,Code(setup.AuthenticatorSecret!),sameStep.OtpPurpose))).Result.Success,"Enrollment code cannot be reused for login");
         var adminLogin=await Login("BV-A999",MemoryRepository.AdminPassword);
         string adminToken=adminLogin.AccessToken!;
-        Check(adminLogin.Success&&adminToken?.Split('.').Length==3,"Password plus TOTP issues administrator session token");
+        Check(adminLogin.Success&&adminToken?.Split('.').Length==5,"Password plus TOTP issues an encrypted administrator session token");
         Check(await Get("/api/me",adminToken)==HttpStatusCode.OK,"Administrator session authenticates profile request");
         Check(await Get("/api/admin/pending",adminToken,privateSocket:false)==HttpStatusCode.NotFound,"Loopback conceals admin queue even with administrator token");
         Check(await Get("/api/admin/pending",privateSocket:false)==HttpStatusCode.NotFound,"Loopback conceals admin queue without authentication");
@@ -125,7 +127,7 @@ internal static class AuthenticatorChecks
         Check(users.Users[1].PasswordHash!=r.Password&&credentials.Records[1].ProtectedSecret!=register.AuthenticatorSecret,"Passwords hashed and authenticator secret encrypted");
         Check((await Post("/api/auth/register",r)).Status==HttpStatusCode.BadRequest,"Duplicate registration rejected");
         var login=await Login(r.StaffId,r.Password);string token=login.AccessToken!;
-        Check(login.Success&&token.Split('.').Length==3&&await Get("/api/me",token)==HttpStatusCode.OK,"Staff signs in without SMTP or email access");
+        Check(login.Success&&token.Split('.').Length==5&&await Get("/api/me",token)==HttpStatusCode.OK,"Staff signs in without SMTP or email access");
         Check(await Get("/api/admin/pending",token)==HttpStatusCode.Forbidden,"Staff cannot access administrator queue");
         Check((await Post("/api/admin/users/1/decision",new DecisionRequest("APPROVED","Nurse"),token)).Status==HttpStatusCode.Forbidden,"Client cannot forge administrator identity");
         Check(users.Users[1].ApprovalStatus=="PENDING"&&users.Audits==0,"Denied staff decision leaves account and audit unchanged");
@@ -154,16 +156,42 @@ internal static class AuthenticatorChecks
         Check(await Get("/api/me",token)==HttpStatusCode.Unauthorized,"Password reset revokes previous sessions");
         Check(!(await Post("/api/auth/reset-password",new PasswordResetRequest(grant.RecoveryToken,newPassword,newPassword))).Result.Success,"Reset grant single-use");
         Check((await Post("/api/auth/login",new LoginRequest(r.StaffId,r.Password))).Status==HttpStatusCode.Unauthorized,"Old password rejected");
+        Check((await Login(r.StaffId,newPassword)).Success,"Valid login resets both failure counters");
+        // wrong trong moi vong duoc Check doi chieu hanh vi sai mat khau theo ca hai dinh danh.
+        for(int i=0;i<5;i++)
+        {
+            var wrong=await Post("/api/auth/login",new LoginRequest(i%2==0?r.StaffId:r.Email,"Wrong!987654"));
+            Check(i<4 ? wrong.Status==HttpStatusCode.Unauthorized : wrong.Status==HttpStatusCode.TooManyRequests&&wrong.Result.BlockedUntil>clock.Now,
+                $"Incorrect password {i+1} shares one counter across login aliases");
+        }
+        // passwordLocked duoc Check dung de xac nhan mat khau dung khong vuot qua khoa.
+        var passwordLocked=await Post("/api/auth/login",new LoginRequest(r.Email,newPassword));
+        Check(passwordLocked.Status==HttpStatusCode.TooManyRequests&&passwordLocked.Result.ChallengeId is null,"Correct password cannot bypass lock");
+        clock.Now=clock.Now.AddMinutes(5);
+        // attempts giu challenge de Post gui cac lan thu TOTP va kiem tra het han.
         var attempts=(await Post("/api/auth/login",new LoginRequest(r.StaffId,newPassword))).Result;
-        for(int i=0;i<5;i++)await Post("/api/auth/otp/verify",new OtpRequest(attempts.ChallengeId,"not-a-code",attempts.OtpPurpose));
+        Check(attempts.ChallengeId is not null,"Password lock expires after five minutes");
+        for(int i=0;i<5;i++)
+        {
+            var wrong=await Post("/api/auth/otp/verify",new OtpRequest(attempts.ChallengeId,"0000000",attempts.OtpPurpose));
+            Check(i<4 ? wrong.Status==HttpStatusCode.BadRequest : wrong.Status==HttpStatusCode.TooManyRequests&&wrong.Result.BlockedUntil>clock.Now,
+                $"Incorrect TOTP {i+1} is limited by the server");
+        }
         Check(credentials.Records[1].LockedUntil>clock.Now,"Five failures persistently lock the account");
-        var locked=(await Post("/api/auth/login",new LoginRequest(r.StaffId,newPassword))).Result;
-        Check(!(await Post("/api/auth/otp/verify",new OtpRequest(locked.ChallengeId,registered.RecoveryCodes[1],locked.OtpPurpose))).Result.Success,"New challenges cannot bypass account lock");
+        Check((await Post("/api/auth/otp/verify",new OtpRequest(attempts.ChallengeId,Code(register.AuthenticatorSecret!),attempts.OtpPurpose))).Status==HttpStatusCode.TooManyRequests,
+            "Correct TOTP cannot bypass the exhausted challenge");
+        // locked duoc Check dung de xac nhan khong cap challenge moi khi MFA bi khoa.
+        var locked=await Post("/api/auth/login",new LoginRequest(r.StaffId,newPassword));
+        Check(locked.Status==HttpStatusCode.TooManyRequests&&locked.Result.ChallengeId is null,"New challenges cannot bypass account lock");
         clock.Now=clock.Now.AddMinutes(6);
-        Check(!(await Post("/api/auth/otp/verify",new OtpRequest(locked.ChallengeId,Code(register.AuthenticatorSecret!),locked.OtpPurpose))).Result.Success,"Challenges expire after five minutes");
+        Check(!(await Post("/api/auth/otp/verify",new OtpRequest(attempts.ChallengeId,Code(register.AuthenticatorSecret!),attempts.OtpPurpose))).Result.Success,"Challenges expire after five minutes");
         Check((await Login(r.StaffId,newPassword)).Success,"Account works after lock expires");
         // Kiem tra client WinForms goi API dang nhap, doc profile, dang xuat va rate limit 429
         using var client=new HospitalApiClient(address);
+        // Nhan ket noi chi hien thanh cong khi endpoint health tra dung trang thai.
+        Check(await client.CheckServerAsync(),"Desktop connection check recognizes healthy API");
+        using(var wrongPathClient=new HospitalApiClient(address.TrimEnd('/')+"/missing-api"))
+            Check(!await wrongPathClient.CheckServerAsync(),"Desktop connection check rejects unavailable health endpoint");
         clock.Now=clock.Now.AddSeconds(31);
         var clientStart=await client.LoginAsync(r.StaffId,newPassword);
         Check(!clientStart.Success&&clientStart.OtpPurpose=="totp-login"&&clientStart.DeliveryTicket is null,"Desktop client recognizes authenticator challenge");
@@ -179,7 +207,7 @@ internal static class AuthenticatorChecks
         // a server that acknowledges logout without actually revoking the token.
         var logoutSession=await Login(r.StaffId,newPassword);
         string logoutToken=logoutSession.AccessToken!;
-        Check(logoutSession.Success&&logoutToken?.Split('.').Length==3&&await Get("/api/me",logoutToken)==HttpStatusCode.OK,
+        Check(logoutSession.Success&&logoutToken?.Split('.').Length==5&&await Get("/api/me",logoutToken)==HttpStatusCode.OK,
             "Captured logout token authenticates profile before revocation");
         var logoutResponse=await Post("/api/auth/logout",new {},logoutToken);
         Check(logoutResponse.Status==HttpStatusCode.OK&&logoutResponse.Result.Success,"Server acknowledges authenticated logout");

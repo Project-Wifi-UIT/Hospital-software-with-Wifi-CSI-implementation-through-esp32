@@ -1,5 +1,5 @@
 // Gui yeu cau tu ung dung Windows den may chu va doc ket qua.
-// Giu ve dang nhap trong bo nho; khong giu khoa ky JWT hay mat khau database.
+// Giu ve dang nhap trong bo nho; khoa JWT cua API va mat khau database o may chu.
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -30,6 +30,20 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
             { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(15) };
     }
 
+    // LoginForm goi endpoint health de kiem tra API qua cung dia chi dang nhap.
+    public async Task<bool> CheckServerAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        try
+        {
+            var health = await http.GetFromJsonAsync<ServerHealth>("health", timeout.Token);
+            return health?.Status == "ok";
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return false; }
+    }
+
+    private sealed record ServerHealth(string Status);
+
     // Kiem tra bieu mau dang ky truoc o client roi gui len /api/auth/register.
     public async Task<OperationResult> RegisterAsync(Registration input)
     {
@@ -53,7 +67,9 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
         try
         {
             using var response = await http.PostAsJsonAsync(path, body);
-            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            // AuthRequestAsync doc JSON 429 de giu BlockedUntil cho man hinh dang nhap.
+            if (response.StatusCode == HttpStatusCode.TooManyRequests &&
+                response.Content.Headers.ContentType?.MediaType != "application/json")
                 return new(false, "Bạn thao tác quá nhanh. Vui lòng chờ một phút rồi thử lại.");
             if ((int)response.StatusCode >= 500) return new(false, Unavailable);
             var result = await response.Content.ReadFromJsonAsync<ApiResult>();
@@ -65,7 +81,8 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
                 token = result.AccessToken;
             }
             return new(result.Success && result.ChallengeId is null && result.DeliveryTicket is null, result.Message, result.Errors, result.User?.ToUser(), result.ChallengeId, result.OtpPurpose, result.ExpiresAt, result.RecoveryToken, result.DeliveryTicket,
-                result.AuthenticatorSecret,result.AuthenticatorUri,result.RecoveryCodes, AccessToken: result.AccessToken);
+                result.AuthenticatorSecret,result.AuthenticatorUri,result.RecoveryCodes,
+                AccessToken: result.AccessToken, BlockedUntil: result.BlockedUntil);
         }
         catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
     }
@@ -121,7 +138,7 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
         finally { token = null; }
     }
 
-    // Ung dung chi gui ve cho may chu kiem tra, khong can giu khoa ky JWT.
+    // Ung dung gui JWT de may chu giai ma va kiem tra.
     // Goi lenh quan tri tai khoan (thu hoi phien, khoa tam, mo khoa, phan phong).
     public async Task<(bool Success, string Message)> ChangeAccountAsync(string staffId, string action, string? room = null)
     {

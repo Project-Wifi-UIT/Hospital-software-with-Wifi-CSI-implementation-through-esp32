@@ -114,11 +114,15 @@ public partial class AppForm : Form
         lblProject.Top = Math.Max(minTop, bottomAlignedTop);
     }
 
-    // Can giua card Content hoac gian day vung san khau tuy theo loai man hinh.
+    // Can giua card Content hoac gian day vung san khau, dong thoi an bot sidebar khi cua so qua hep.
     protected void UpdateResponsiveLayout()
     {
         float scale = Math.Max(1f, DeviceDpi / 96f);
-        int pad = (int)Math.Round(24 * scale);
+        bool showSidebar = ClientSize.Width >= (int)Math.Round(780 * scale);
+        if (pnlSidebar.Visible != showSidebar)
+            pnlSidebar.Visible = showSidebar;
+
+        int pad = (int)Math.Round((showSidebar ? 24 : 12) * scale);
         int stageW = pnlStage.ClientSize.Width;
         int stageH = pnlStage.ClientSize.Height;
         int availW = Math.Max(160, stageW - pad * 2);

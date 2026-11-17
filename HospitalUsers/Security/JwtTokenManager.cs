@@ -16,6 +16,11 @@ public sealed record JwtPayload(
 
 public static class JwtTokenManager
 {
+    // IssueToken va TryValidateFormatAndSignature dung khoa dan xuat rieng cho che do SQL truc tiep.
+    private static byte[] GetEncryptionKey() =>
+        HMACSHA256.HashData(GetSecretKeyBytes(), "HospitalUsers legacy SQL JWT encryption"u8);
+
+    // Doc khoa cau hinh cho GetEncryptionKey va kiem tra do dai truoc khi su dung.
     private static byte[] GetSecretKeyBytes()
     {
         string? key = Environment.GetEnvironmentVariable("HOSPITAL_JWT_KEY");
@@ -38,8 +43,10 @@ public static class JwtTokenManager
         return bytes;
     }
 
+    // Tao claims tu user va ma hoa chung thanh JWE; lifetime mac dinh la tam gio.
     public static string IssueToken(User user, TimeSpan? lifetime = null)
     {
+        // effectiveRole la vai tro dua vao payload; now va exp la thoi gian phat va het han.
         string effectiveRole = user.IsAdmin
             ? "Admin"
             : (user.ApprovedRole ?? user.RequestedRole ?? "Nurse");
@@ -47,8 +54,8 @@ public static class JwtTokenManager
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         long exp = DateTimeOffset.UtcNow.Add(lifetime ?? TimeSpan.FromHours(8)).ToUnixTimeSeconds();
 
-        string headerJson = JsonSerializer.Serialize(new { alg = "HS256", typ = "JWT" });
-        string payloadJson = JsonSerializer.Serialize(new
+        // payload chua claims duoc CompactJwe.Encrypt ma hoa truoc khi tra ve.
+        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(new
         {
             nameid = user.StaffId,
             role = effectiveRole,
@@ -59,15 +66,10 @@ public static class JwtTokenManager
             exp = exp
         });
 
-        string headerB64 = Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson));
-        string payloadB64 = Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson));
-        string unsignedToken = $"{headerB64}.{payloadB64}";
-
-        using var hmac = new HMACSHA256(GetSecretKeyBytes());
-        byte[] sigBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(unsignedToken));
-        return $"{unsignedToken}.{Base64UrlEncode(sigBytes)}";
+        return CompactJwe.Encrypt(GetEncryptionKey(), payload);
     }
 
+    // Giai ma token va kiem tra claims; payload va error tra ket qua cho AuthService.
     public static bool TryValidateFormatAndSignature(
         string? token,
         out JwtPayload? payload,
@@ -82,40 +84,19 @@ public static class JwtTokenManager
             return false;
         }
 
-        string[] parts = token.Split('.');
-        if (parts.Length != 3 || parts[0] != Base64UrlEncode(Encoding.UTF8.GetBytes("{\"alg\":\"HS256\",\"typ\":\"JWT\"}")))
-        {
-            error = "Định dạng JWT không hợp lệ.";
-            return false;
-        }
-
-        string unsignedToken = $"{parts[0]}.{parts[1]}";
-        byte[] expectedSig;
-        try { expectedSig = HMACSHA256.HashData(GetSecretKeyBytes(), Encoding.UTF8.GetBytes(unsignedToken)); }
+        // key duoc CompactJwe.Decrypt dung de xac thuc va giai ma token.
+        byte[] key;
+        try { key = GetEncryptionKey(); }
         catch (InvalidOperationException)
         {
             error = "Cau hinh khoa JWT khong hop le.";
             return false;
         }
 
-        byte[] providedSig;
-        try { providedSig = Base64UrlDecode(parts[2]); }
-        catch
-        {
-            error = "Chữ ký JWT sai định dạng Base64Url.";
-            return false;
-        }
-
-        if (!CryptographicOperations.FixedTimeEquals(expectedSig, providedSig))
-        {
-            error = "Chữ ký JWT không hợp lệ hoặc đã bị giả mạo.";
-            return false;
-        }
-
         try
         {
-            string json = Encoding.UTF8.GetString(Base64UrlDecode(parts[1]));
-            using var doc = JsonDocument.Parse(json);
+            // doc va root chua claims sau giai ma de kiem tra danh tinh, vai tro va thoi han.
+            using var doc = JsonDocument.Parse(CompactJwe.Decrypt(key, token));
             var root = doc.RootElement;
             if (root.EnumerateObject().Select(p => p.Name).Distinct().Count() != root.EnumerateObject().Count())
                 throw new FormatException();
@@ -145,28 +126,11 @@ public static class JwtTokenManager
             payload = new JwtPayload(staffId, role, dept, tokenVersion, iat, exp);
             return true;
         }
-        catch
+        catch (Exception ex) when (ex is CryptographicException or FormatException or JsonException or KeyNotFoundException or InvalidOperationException)
         {
-            error = "Không thể đọc dữ liệu Payload của JWT.";
+            error = "JWT không hợp lệ hoặc đã bị sửa đổi.";
             return false;
         }
     }
 
-    private static string Base64UrlEncode(byte[] input) =>
-        Convert.ToBase64String(input).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-    private static byte[] Base64UrlDecode(string input)
-    {
-        if (input.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '-' and not '_'))
-            throw new FormatException();
-        string b64 = input.Replace('-', '+').Replace('_', '/');
-        switch (b64.Length % 4)
-        {
-            case 2: b64 += "=="; break;
-            case 3: b64 += "="; break;
-        }
-        byte[] bytes = Convert.FromBase64String(b64);
-        if (Base64UrlEncode(bytes) != input) throw new FormatException();
-        return bytes;
-    }
 }
