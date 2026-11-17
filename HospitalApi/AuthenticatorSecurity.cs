@@ -49,12 +49,12 @@ public static class AuthenticatorCodes
 {
     // Sinh khoa TOTP ngau nhien 20 byte dang Base32 de quet QR tren ung dung xac thuc.
     public static string NewSecret() => Base32Encoding.ToString(RandomNumberGenerator.GetBytes(20));
-    // Kiem tra ma 6 chu so theo chuan TOTP (cho phep lech +/- 1 buoc 30 giay) va tra ve step da khop.
+    // Kiem tra ma 6 chu so theo chuan TOTP (cho phep lech +/- 2 buoc 30 giay de chong lech dong ho giua may chu va dien thoai) va tra ve step da khop.
     public static bool Verify(string secret, string code, DateTimeOffset now, out long step)
     {
         step = -1;
         return code.Length == 6 && code.All(char.IsAsciiDigit)
-            && new Totp(Base32Encoding.ToBytes(secret)).VerifyTotp(now.UtcDateTime, code, out step, new VerificationWindow(1,1));
+            && new Totp(Base32Encoding.ToBytes(secret)).VerifyTotp(now.UtcDateTime, code, out step, new VerificationWindow(2,2));
     }
     // Bam chuoi bang SHA-256 thanh hex chu hoa de luu va so sanh an toan.
     public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
