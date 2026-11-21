@@ -15,7 +15,7 @@ Nhánh chính ([`main`](https://github.com/Project-Wifi-UIT/Hospital-software-wi
 
 > Giữ bí mật chuỗi kết nối database, mật khẩu SMTP, JWT signing key, device API key, tunnel token và tệp cấu hình cục bộ bên ngoài Git.
 
-## Bài tập 2.2 — Quản lý người dùng bệnh viện
+## Quản lý người dùng bệnh viện
 
 NT106.R14 — ThS Lê Minh Khánh Hội.<br>
 Nhóm: Nguyễn Đăng Khiêm (25520840),<br>
