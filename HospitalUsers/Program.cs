@@ -1,6 +1,6 @@
 // Mo ung dung Windows va chon cach ket noi may chu.
 // Che do thu va che do quan tri duoc chon bang tham so khi chay.
-using HospitalUsers.Data;
+
 using HospitalUsers.Forms;
 using HospitalUsers.Services;
 
@@ -8,7 +8,7 @@ namespace HospitalUsers;
 
 internal static class Program
 {
-    private const string StableApiUrl = "https://api.uitenglishclub.link";
+    internal const string StableApiUrl = "https://api.uitenglishclub.link";
 
     // Diem vao giao dien Windows: chon che do quan tri, kiem thu tu dong, API Internet hoac SQL truc tiep.
     [STAThread]
@@ -76,27 +76,14 @@ internal static class Program
                 return;
             }
         }
-        // Chi dung ket noi SQL truc tiep cho che do bai tap cu khi khong dung API Internet.
-        var databaseConnection = Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION");
-#if CLIENT_DISTRIBUTION
-        databaseConnection = null;
-#endif
-        if (string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(databaseConnection))
-            apiUrl = StableApiUrl;
-        if (!string.IsNullOrWhiteSpace(apiUrl))
+        try
         {
-            try
-            {
-                using var api = new HospitalApiClient(apiUrl);
-                Application.Run(new LoginForm(api));
-            }
-            catch (Exception ex) when (ex is ArgumentException or UriFormatException)
-            {
-                MessageBox.Show("Địa chỉ máy chủ không hợp lệ. Hãy kiểm tra HOSPITAL_API_URL (yêu cầu HTTPS).", "Cấu hình máy chủ");
-            }
-            return;
+            using var api = new HospitalApiClient(string.IsNullOrWhiteSpace(apiUrl) ? StableApiUrl : apiUrl);
+            Application.Run(new LoginForm(api));
         }
-        var repository = new UserRepository(() => databaseConnection ?? "");
-        Application.Run(new LoginForm(new AuthService(repository)));
+        catch (Exception ex) when (ex is ArgumentException or UriFormatException)
+        {
+            MessageBox.Show("Địa chỉ máy chủ không hợp lệ. Hãy kiểm tra HOSPITAL_API_URL (yêu cầu HTTPS).", "Cấu hình máy chủ");
+        }
     }
 }

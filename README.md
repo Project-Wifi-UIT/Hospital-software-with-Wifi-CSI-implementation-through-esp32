@@ -50,7 +50,6 @@ Kết quả health cần có `"status":"ok"`. Script tự build và mở ứng d
 - **Bản ZIP Windows x64** — Giải nén toàn bộ và chạy `HospitalUsers.exe`. Xem [hướng dẫn cho người dùng bản ZIP](docs/CLIENT-QUICKSTART.txt).
 - **Chế độ quản trị qua mạng riêng Tailscale** — `HospitalUsers.exe --admin http://<SERVER_TAILSCALE_IP>:18082`.
 - **Triển khai hoặc cập nhật server Ubuntu** — Xem [hướng dẫn SQL Server, SMTP, API và Cloudflare Tunnel](HospitalApi/README.md#deploy-or-update-the-api-on-ubuntu).
-- **Chế độ SQL trực tiếp** — `.\Start-App.ps1 -UseLegacyDatabase` dành cho môi trường đã cấu hình `HOSPITAL_DB_CONNECTION`. Chạy `.\Start-App.ps1` mặc định sẽ mở chế độ Internet qua API.
 
 Trong Visual Studio, mở `HospitalUsers/HospitalUsers.csproj`; chọn form và **View Designer** để chỉnh giao diện.
 

@@ -13,8 +13,7 @@ public partial class RegisterForm : AppForm
     private bool busy;
     public string? RegisteredStaffId { get; private set; }
 
-    public RegisterForm() : this(new AuthService(new HospitalUsers.Data.UserRepository(
-        () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
+    public RegisterForm() : this(new HospitalApiClient(Program.StableApiUrl)) { }
 
     // Khoi tao form dang ky, lien ket thoa thuan bao mat va cac control nhap lieu
     public RegisterForm(IAuthService auth)

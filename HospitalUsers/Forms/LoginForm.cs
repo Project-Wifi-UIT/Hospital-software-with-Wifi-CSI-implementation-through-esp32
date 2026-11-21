@@ -14,8 +14,7 @@ public partial class LoginForm : AppForm
     // lockTimer dinh ky don han khoa va cap nhat o nhap trong UpdateLoginAvailability.
     private readonly System.Windows.Forms.Timer lockTimer = new() { Interval = 1000 };
 
-    public LoginForm() : this(new AuthService(new HospitalUsers.Data.UserRepository(
-        () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
+    public LoginForm() : this(new HospitalApiClient(Program.StableApiUrl)) { }
 
     // Khoi tao form dang nhap, gan su kien nut bam va an nut dang ky neu chi danh cho admin
     public LoginForm(IAuthService auth, bool adminOnly = false)

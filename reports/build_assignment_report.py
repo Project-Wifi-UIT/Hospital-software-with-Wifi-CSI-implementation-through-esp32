@@ -114,7 +114,7 @@ p('Đề bài phân bổ: giao diện 2,5; đăng ký 2,5; đăng nhập 2,5; c�
 page()
 h('8  Hướng dẫn sử dụng và chuẩn bị nộp')
 sub('Chạy để kiểm tra bài 2.2')
-p('Trên máy phát triển, chuẩn bị .NET 10 SDK, SQL Server và schema Users cùng migration profile. Dùng cấu hình kết nối riêng, không ghi mật khẩu DB vào Git. Start-App.ps1 hỗ trợ chế độ legacy của bài tập; chọn chế độ này khi cần trình diễn kiến trúc truy cập SQL trực tiếp. Không phát hành credential DB cho người dùng Internet.')
+p('Trên máy phát triển, chuẩn bị .NET 10 SDK, SQL Server và schema Users cùng migration profile. Dùng cấu hình kết nối riêng, không ghi mật khẩu DB vào Git. Dùng Start-InternetApp.ps1 để chạy ứng dụng qua API. Không phát hành credential DB cho người dùng Internet.')
 sub('Chạy bản mở rộng Internet')
 p('Giải nén toàn bộ ZIP Windows x64, mở HospitalUsers.exe và cấu hình ApiUrl trong hospital-client.json theo địa chỉ HTTPS của nhóm. Ubuntu API phải hoạt động. Bản phân phối yêu cầu file cấu hình và không fallback sang truy cập database khi thiếu file. Khi địa chỉ tunnel thay đổi, cập nhật cấu hình trước khi đăng nhập.')
 p('Từ Login chọn Đăng ký, nhập dữ liệu hợp lệ, mở thỏa thuận bảo mật và chọn đồng ý. Chế độ API yêu cầu OTP qua email đã đăng ký. Đăng nhập thành công mở hồ sơ cá nhân. Chọn Đăng xuất khi kết thúc. Không gửi mật khẩu hoặc OTP trong ảnh chụp báo cáo.')
