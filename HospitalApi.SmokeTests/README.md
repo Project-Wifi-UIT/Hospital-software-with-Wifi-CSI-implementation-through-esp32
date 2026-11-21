@@ -63,6 +63,12 @@ Validation after Agy's logout review on 2026-11-14: the rebuilt command exited 0
 with 61 authenticator/API checks, 17 boundary cases and 2 normal-pipeline spoofing
 checks passing (80 total). This supersedes the prior 77-check run, whose logout
 assertion could pass solely because the admin route was inaccessible.
+<!-- v0.9.0 - Cap nhat so luong check tren nhanh release/0.9.0: 63+17+2+79 = 161 -->
+A 2026-11-21 run on `release/0.9.0-legacy-desktop-jwt-cleanup` (after removing the
+legacy desktop self-test path) exited 0 with 63 JWT/account/CSI checks, 17 boundary
+cases, 2 normal-pipeline spoofing checks and 79 authenticator/API checks passing
+(161 total). The expected `API failure: IOException` log still comes from the
+simulated database read failure and its 503 assertion still passed.
 The expected `API failure: IOException` log comes from the simulated database
 read failure; its 503 assertion passed. An earlier run reached this check but
 failed because the Windows Event Log provider could not write; test-host logging

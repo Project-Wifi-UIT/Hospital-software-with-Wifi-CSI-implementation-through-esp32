@@ -27,12 +27,12 @@ Nhóm: Nguyễn Đăng Khiêm (25520840),<br>
 
 | Thư mục | Nội dung |
 | --- | --- |
-| `HospitalUsers/` | Ứng dụng Windows Forms hỗ trợ High-DPI `PerMonitorV2` (`.cs`, `.Designer.cs`, `.resx`): đăng ký, đăng nhập, xác thực TOTP (`AuthenticatorForm`), hồ sơ nhân viên có tải lại trạng thái (`MainForm`), gửi quan sát bệnh nhân chuẩn FHIR R4 cho Bác sĩ (`PatientObservationForm`), quên mật khẩu và quản trị phê duyệt (`AdminForm`) |
+| `HospitalUsers/` | Ứng dụng Windows Forms hỗ trợ High-DPI `PerMonitorV2` (`.cs`, `.Designer.cs`, `.resx`): đăng ký, đăng nhập, xác thực TOTP (`AuthenticatorForm`), hồ sơ nhân viên có tải lại trạng thái (`MainForm`), gửi quan sát bệnh nhân chuẩn FHIR R4 cho Bác sĩ (`PatientObservationForm`), quên mật khẩu và quản trị phê duyệt (`AdminForm`, mở bằng API từ `MainForm` hoặc `--admin`) <!-- v0.9.0 - client chỉ kết nối qua HospitalApi --> |
 | `HospitalApi/` | ASP.NET Core API: xác thực TOTP, quản lý phiên JWT (`SessionStore`), ranh giới mạng quản trị Tailscale (`AdminNetworkBoundary`), thu thập/đọc CSI theo phòng (`/api/csi/...`), chuyển đổi CSI sang FHIR R4 (`/api/FhirObservation/receive-csi`) và tiếp nhận quan sát bệnh nhân của Bác sĩ (`/api/fhir/observations`) |
 | `HospitalApi.SmokeTests/` | Kiểm thử API cô lập trong bộ nhớ (JWT, quyền admin/nurse/doctor, Tailscale boundary, authenticator TOTP, CSI ingest, FHIR R4 `Observation` & tải lại trạng thái `PENDING -> APPROVED`); xuất ảnh PNG báo cáo tổng hợp |
 | `database/` | Script cập nhật schema SQL Server (`002`–`005`) và công cụ hỗ trợ quản trị trên Ubuntu |
 | `UI-Preview/` | Project giao diện xem trước độc lập dùng dữ liệu mô phỏng để thiết kế bố cục; chưa kết nối API/database thật |
-| `reports/`, `docs/` | Báo cáo, tài liệu kiến trúc, quy chuẩn admin access và bằng chứng kiểm thử |
+| `docs/` | Tài liệu kiến trúc, quy chuẩn admin access và bằng chứng kiểm thử. `reports/` không còn được track trong repository (xem ghi chú bên dưới) <!-- v0.9.0 --> |
 
 Ứng dụng sử dụng **SQL Server** chạy trên Ubuntu làm kho lưu trữ tài khoản, xác thực và bản ghi CSI. Chức năng chuyển đổi **FHIR R4 `Observation`** xử lý chuẩn hóa JSON trực tiếp trên tầng dịch vụ/API nên **không cần thêm database FHIR riêng**. Tệp PostgreSQL trong `reports/` chỉ là tài liệu tham khảo chuyển đổi, không phải database đang vận hành.
 
@@ -73,7 +73,8 @@ git diff --check
 ```
 
 Bộ kiểm thử hiện tại xác minh:
-- **`HospitalApi.SmokeTests` (141 checks trong bộ nhớ):** 61 checks JWT/tài khoản/CSI/FHIR-Doctor/tải lại phiên + 17 checks ranh giới mạng quản trị Tailscale + 2 checks header spoofing + 61 checks Authenticator/API, đồng thời xuất ảnh `test-output/smoke-tests/smoke-test-results.png`. Xem phạm vi tại [README smoke test](HospitalApi.SmokeTests/README.md).
+<!-- v0.9.0 - Cap nhat so luong check sau khi bo self-test: 63+17+2+79 = 161 -->
+- **`HospitalApi.SmokeTests` (161 checks trong bộ nhớ):** 63 checks JWT/tài khoản/CSI + 17 checks ranh giới mạng quản trị Tailscale + 2 checks header spoofing + 79 checks Authenticator/API, đồng thời xuất ảnh `test-output/smoke-tests/smoke-test-results.png`. Xem phạm vi tại [README smoke test](HospitalApi.SmokeTests/README.md).
 - **`HospitalUsers --authenticator-ui-test`:** Kết xuất 4 trạng thái màn hình Authenticator trong `test-output/authenticator-ui/`.
 
 Các kiểm thử bộ nhớ này không thay thế kiểm thử SQL Server thật (`--sql-test`), SMTP/Tailscale/Cloudflare production hoặc phần cứng ESP32 thật.
@@ -82,6 +83,8 @@ Các kiểm thử bộ nhớ này không thay thế kiểm thử SQL Server th�
 
 - **Xác thực & phiên:** TOTP RFC 6238 và recovery code là luồng xác thực hiện tại; hồ sơ trên `MainForm` hỗ trợ **Tải lại trạng thái** giúp người dùng `PENDING` thấy ngay khi được duyệt thành `APPROVED` mà không cần đăng xuất lại.
 - **Quản trị & ranh giới mạng:** Tuyến `/admin` và `/api/admin` chỉ truy cập qua mạng riêng Tailscale (`AdminNetworkBoundary`); màn hình `AdminForm` có nút **Quay lại** (khi mở từ `MainForm`) hoặc **Đăng xuất** (khi chạy `--admin`).
+<!-- v0.9.0 - Loai bo duong dan JWT/SQL truc tiep tren desktop; client chi giao tiep voi HospitalApi -->
+- **Client chỉ kết nối API (v0.9.0):** `HospitalUsers` không còn đường dẫn đăng nhập/quản trị SQL trực tiếp hay JWT cục bộ; mọi phiên đều qua `HospitalApi` (JWT + TOTP). `AdminForm` mở bằng API và tài khoản admin chỉ có quyền quản trị (phê duyệt / tạm khóa tài khoản), không truy cập toàn bộ dữ liệu. Lệnh `--self-test` đã bị xóa; `HospitalApi.SmokeTests` đảm nhận kiểm tra session/JWT.
 - **Tương thích độ phân giải & High-DPI:** Toàn bộ `HospitalUsers` bật `PerMonitorV2`, cửa sổ cho phép phóng to/co giãn trong vùng làm việc của từng màn hình (`AppForm`), khắc phục tình trạng giao diện bị thu nhỏ/dồn chữ trên các độ phân giải và tỷ lệ scale Windows khác nhau.
 - **CSI & FHIR R4:** Đã có endpoint tiếp nhận CSI thiết bị (`/api/csi/records`, `/api/FhirObservation/receive-csi`), đọc CSI theo phòng (`/api/csi/rooms/{room}`) và luồng Bác sĩ gửi quan sát bệnh nhân chuẩn FHIR R4 (`/api/fhir/observations`, `PatientObservationForm`). Kết nối phần cứng ESP32 thực tế vẫn được tách thành lớp thiết bị độc lập qua API key.
 
@@ -106,6 +109,7 @@ Lịch sử các thay đổi từ khi khởi tạo dự án đến hiện tại,
 | **v0.8.1** | 2026-11-15 | `eb63712` | Xóa thư mục `postman/globals` dư thừa trên `main` và cập nhật bảng lịch sử phiên bản (`v0.0.0`–`v0.8.1`) trong `README.md`. |
 | **v0.8.2** | 2026-11-15 | PR phát hành | Khóa đăng nhập 5 phút sau 5 lần sai mật khẩu hoặc TOTP, mã hóa JWT bằng JWE AES-256-GCM và cập nhật giao diện quản trị, giám sát CSI và cổng bệnh nhân minh họa. |
 | **v0.8.3** | 2026-11-16 | `release/0.8.3-launcher-and-auto-update` | Launcher Windows x64 chua san client, ho tro cap nhat tu GitHub Releases va kiem tra SHA-256, tao shortcut Desktop, hien thi trang thai ket noi API. |
+| **v0.9.0** | 2026-11-21 | `release/0.9.0-legacy-desktop-jwt-cleanup` (#13) | Loại bỏ đường dẫn xác thực desktop cũ (JWT cục bộ + SQL trực tiếp): xóa `SelfTest.cs`, `DiagnosticAuthService.cs` và lệnh `--self-test`; thêm `Diagnostics/TestAuthService.cs` (test-only `IAuthService`, token mờ) và rewire `SqlIntegrationTest`/`UiWorkflowTest`; `MainForm.OpenAdmin` chỉ gọi API, xóa constructor SQL trực tiếp của `AdminForm`, admin chỉ quyền quản trị tài khoản; `LoginForm` bỏ nhánh `AuthService` cục bộ; untrack `reports/`; re-seal `AuthService`, `Repository`/`Failure` thành private; đồng bộ README và `docs/ADMIN-ACCESS-*`; `.gitignore` track lại `docs/` để commit báo cáo phiên bản. Kiểm thử: build 0 lỗi, smoke 161 checks pass, `git diff --check` clean. Chi tiết: `docs/REPORT-v0.9.0-legacy-desktop-jwt-cleanup.md`. |
 
 #### Báo cáo và học tập
 
