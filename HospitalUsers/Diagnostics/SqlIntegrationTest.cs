@@ -35,7 +35,8 @@ internal static class SqlIntegrationTest
     {
         void Check(bool ok, string text) { if (!ok) throw new InvalidOperationException(text); log.Add("PASS: " + text); }
         var repo = new UserRepository(() => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? "");
-        var auth = new DiagnosticAuthService(repo);
+        // v0.9.0 - Su dung TestAuthService (IAuthService seam) cho kiem thu SQL
+        var auth = new TestAuthService(repo);
         string suffix = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
         string id = "BV-Q" + suffix;
         string password = "Test!" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12)) + "z";

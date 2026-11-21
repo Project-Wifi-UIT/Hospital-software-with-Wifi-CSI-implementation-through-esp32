@@ -67,14 +67,13 @@ Xem [hướng dẫn UI preview](UI-Preview/README.md). Preview là ứng dụng 
 dotnet build HospitalApi/HospitalApi.csproj -c Release
 dotnet build HospitalUsers/HospitalUsers.csproj -c Release
 dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release
-dotnet run --project HospitalUsers/HospitalUsers.csproj -- --self-test test-output/self-test
+<!-- v0.9.0 - Da xoa lenh --self-test; server smoke suite (HospitalApi.SmokeTests) chiu trach nhiem kiem tra session/JWT -->
 dotnet run --project HospitalUsers/HospitalUsers.csproj -- --authenticator-ui-test test-output/authenticator-ui
 git diff --check
 ```
 
 Bộ kiểm thử hiện tại xác minh:
 - **`HospitalApi.SmokeTests` (141 checks trong bộ nhớ):** 61 checks JWT/tài khoản/CSI/FHIR-Doctor/tải lại phiên + 17 checks ranh giới mạng quản trị Tailscale + 2 checks header spoofing + 61 checks Authenticator/API, đồng thời xuất ảnh `test-output/smoke-tests/smoke-test-results.png`. Xem phạm vi tại [README smoke test](HospitalApi.SmokeTests/README.md).
-- **`HospitalUsers --self-test` (97 checks + ảnh UI):** Kiểm tra validation, PBKDF2, phân quyền admin, `RefreshProfileAsync`, gửi quan sát FHIR cho Bác sĩ và kết xuất các màn hình PNG trong `test-output/self-test/`.
 - **`HospitalUsers --authenticator-ui-test`:** Kết xuất 4 trạng thái màn hình Authenticator trong `test-output/authenticator-ui/`.
 
 Các kiểm thử bộ nhớ này không thay thế kiểm thử SQL Server thật (`--sql-test`), SMTP/Tailscale/Cloudflare production hoặc phần cứng ESP32 thật.
@@ -113,6 +112,9 @@ Lịch sử các thay đổi từ khi khởi tạo dự án đến hiện tại,
 - [Báo cáo Bài tập 2.2 (Word)](reports/BaoCao_NT106_R14_Nhom1.docx).
 - [Hướng dẫn hiểu và phát triển dự án](reports/HuongDan_HieuVaPhatTrienDuAn_VI.md).
 - [Rà soát dự án](docs/PROJECT-REVIEW.md).
+
+> Lưu ý: Thư mục `reports/` đã được untrack từ repository. Các file báo cáo là owner-local và không phải phần của project.
+<!-- v0.9.0 - Untrack reports/ khoi repository, file van con tren disk -->
 - [Quy tắc mỗi commit push trên một nhánh mới](CONTRIBUTING.md).
 
 Trên nhánh này, `HospitalUsers/` là ứng dụng nghiệp vụ chính và `UI-Preview/` là project xem trước độc lập.

@@ -451,9 +451,9 @@ validation only;
 it does not rerun or expand that baseline.
 
 `HospitalApi.SmokeTests/AuthenticatorChecks.cs` contains HTTP client checks;
-`HospitalUsers/Diagnostics/SelfTest.cs` has limited HTTP-backed form checks.
-`Run-UiIntegrationTests.ps1` / `--ui-test` instead uses direct SQL through
-`AuthService(UserRepository)` and cannot establish HTTP 401/403 UI handling.
+`HospitalUsers/Diagnostics/UiWorkflowTest.cs` and `SqlIntegrationTest.cs` use `TestAuthService` (test-only `IAuthService` seam) for SQL integration tests.
+<!-- v0.9.0 - Su dung TestAuthService (IAuthService seam) over UserRepository SQL fixture -->
+`Run-UiIntegrationTests.ps1` / `--ui-test` / `--sql-test` use the test-only `TestAuthService` (an `IAuthService` seam) over a real `UserRepository` SQL fixture — NOT a production `AuthService`.
 The new API-backed UI seam named in this matrix is required before claiming
 coverage of `HospitalInformationView`, Settings or these navigation behaviors.
 Test-storage transaction results will not establish SQL migration correctness.

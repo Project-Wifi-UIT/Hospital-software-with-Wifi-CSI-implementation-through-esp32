@@ -41,17 +41,13 @@ internal static class Program
             Diagnostics.UiWorkflowTest.Run(args[1]);
             return;
         }
+        // v0.9.0 - Da xoa nhanh --self-test vi server smoke suite nam quyen kiem thu session
         if (args.Length == 2 && args[0] == "--sql-test")
         {
             Diagnostics.SqlIntegrationTest.Run(args[1]);
             return;
         }
         Application.ThreadException += (_, _) => MessageBox.Show("Không thể hoàn tất thao tác. Vui lòng thử lại.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        if (args.Length == 2 && args[0] == "--self-test")
-        {
-            Diagnostics.SelfTest.Run(args[1]);
-            return;
-        }
         // Doc dia chi API tu bien moi truong hoac hospital-client.json; ban phat hanh luon uu tien API cong khai.
         var apiUrl = Environment.GetEnvironmentVariable("HOSPITAL_API_URL");
         var configPath = Path.Combine(AppContext.BaseDirectory, "hospital-client.json");
@@ -72,7 +68,8 @@ internal static class Program
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
             {
-                MessageBox.Show("Hãy đặt ApiUrl thành địa chỉ HTTPS của máy chủ trong hospital-client.json cạnh ứng dụng.", "Cấu hình máy chủ");
+                // v0.9.0 - Cap nhat thong bao cau hinh de chi ra hospital-client.json, HOSPITAL_API_URL va Start-InternetApp.ps1
+                MessageBox.Show("Hay dat ApiUrl thanh dia chi HTTPS cua may chu trong hospital-client.json hoac bien moi truong HOSPITAL_API_URL. Su dung Start-InternetApp.ps1 de chay ung dung.", "Cau hinh may chu");
                 return;
             }
         }
@@ -83,7 +80,8 @@ internal static class Program
         }
         catch (Exception ex) when (ex is ArgumentException or UriFormatException)
         {
-            MessageBox.Show("Địa chỉ máy chủ không hợp lệ. Hãy kiểm tra HOSPITAL_API_URL (yêu cầu HTTPS).", "Cấu hình máy chủ");
+            // v0.9.0 - Cap nhat thong bao dia chi may chu khong hop le
+            MessageBox.Show("Dia chi may chu khong hop le. Hay kiem tra hospital-client.json (ApiUrl) hoac HOSPITAL_API_URL (yeu cau HTTPS). Su dung Start-InternetApp.ps1 de chay ung dung.", "Cau hinh may chu");
         }
     }
 }

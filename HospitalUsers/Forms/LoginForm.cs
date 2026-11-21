@@ -30,10 +30,7 @@ public partial class LoginForm : AppForm
             serverStatusTimer.Tick += async (_, _) => await RefreshServerStatusAsync(api, serverStatusTimer);
             Shown += async (_, _) => await RefreshServerStatusAsync(api, serverStatusTimer);
         }
-        else if (service is AuthService)
-        {
-            lblServerStatus.Text = "Chế độ kết nối SQL trực tiếp";
-        }
+        // v0.9.0 - Admin path API-only: da xoa else if (service is AuthService) branch
         lockTimer.Tick += (_, _) =>
         {
             foreach (var entry in blockedLogins.Where(entry => entry.Value <= DateTimeOffset.UtcNow).ToArray())

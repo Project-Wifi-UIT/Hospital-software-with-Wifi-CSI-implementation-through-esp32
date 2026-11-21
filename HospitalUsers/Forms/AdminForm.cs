@@ -18,12 +18,8 @@ public partial class AdminForm : AppForm
     // Cho phep vung quan tri gian rong theo kich thuoc cua so.
     protected override bool StretchContent => true;
 
-    public AdminForm() : this(new User(0, "", "", "", null, null, null, false,
-        DateTime.Now, null, "", ""), new AdminService(new HospitalUsers.Data.UserRepository(
-            () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? "")))
-    { }
-
     // Khoi tao man hinh quan tri va gan su kien tai lai, loc, duyet, tu choi, quay lai/dang xuat.
+    // v0.9.0 - Admin path API-only: da xoa parameterless constructor vi khong con su dung direct SQL fallback
     public AdminForm(User admin, IAdminService service, bool standaloneSession = false)
     {
         this.admin = admin;
@@ -192,6 +188,6 @@ public partial class AdminForm : AppForm
         UseWaitCursor = busy;
     }
 
-    // Phuong thuc noi bo phuc vu SelfTest kiem tra tai danh sach cho duyet.
+    // v0.9.0 - Phuong thuc noi bo phuc vu kiem thu tai danh sach cho duyet.
     internal Task<(IReadOnlyList<User>? Users, string? Error)> TestLoadAsync() => service.LoadPendingAsync(admin);
 }
