@@ -42,7 +42,7 @@ internal static class UiWorkflowTest
     {
         void Check(bool ok, string name) { if (!ok) throw new InvalidOperationException(name); log.Add("PASS: " + name); }
         var repo = new UserRepository(() => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? "");
-        var auth = new AuthService(repo);
+        var auth = new DiagnosticAuthService(repo);
         string id = "BV-U" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
         string password = "Verify!" + Guid.NewGuid().ToString("N") + "Az";
         void Fill(RegisterForm form)

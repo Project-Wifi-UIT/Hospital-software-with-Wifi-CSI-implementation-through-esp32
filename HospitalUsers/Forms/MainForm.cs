@@ -299,9 +299,8 @@ public partial class MainForm : AppForm
     {
         if (!IsApprovedDoctor(currentUser)) return;
         var observationService = (authService as IDoctorObservationService)
-            ?? (adminService as IDoctorObservationService)
-            ?? new AuthService(new UserRepository(
-                () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""));
+            ?? (adminService as IDoctorObservationService);
+        if (observationService is null) return;
 
         using var form = new PatientObservationForm(currentUser!, observationService, authService as HospitalApiClient);
         form.ShowDialog(this);

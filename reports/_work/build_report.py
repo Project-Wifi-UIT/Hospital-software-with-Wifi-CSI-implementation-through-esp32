@@ -181,7 +181,7 @@ table(['Thành phần','Vai trò'],[
 ('Data','IUserRepository và UserRepository thực hiện SQL'),
 ('Diagnostics','SelfTest kiểm tra logic và trạng thái form'),
 ('database','002-profile.sql, apply-profile.sh, promote-admin.sh'),
-('Start-App.ps1','Build ứng dụng, đọc cấu hình qua SSH và tạo tunnel')],[4,13])
+('Start-InternetApp.ps1','Build ứng dụng và kết nối HTTPS tới API')],[4,13])
 h('1 1  Cấu hình biên dịch',2)
 code((ROOT/'HospitalUsers/HospitalUsers.csproj').read_text(encoding='utf-8-sig'))
 p('Microsoft.NET.Sdk cung cấp hệ thống build. OutputType=WinExe tạo ứng dụng giao diện; TargetFramework=net10.0-windows và UseWindowsForms=true bật Windows Forms. ImplicitUsings giảm số câu lệnh using phải khai báo; Nullable bật cảnh báo khi dùng giá trị có thể null. PackageReference nạp Microsoft.Data.SqlClient 7.1.1 để giao tiếp SQL Server. PostgreSQL cần driver Npgsql và các thay đổi ở chương 6.')
@@ -256,7 +256,7 @@ source_file('3 5','HospitalUsers/Services/AuthService.cs','Lớp nghiệp vụ �
 (1,'Thông báo chung và hash giả',['Constructor chính nhận IUserRepository. InvalidCredentials dùng chung cho sai mật khẩu và tài khoản không tồn tại để tránh tiết lộ người dùng đã đăng ký. ConnectionError dùng cho các sự cố SQL hoặc I/O. DummySalt và DummyHash có Base64 đúng kích thước để vẫn chạy PBKDF2 khi không tìm thấy tài khoản; việc này giảm chênh lệch thời gian ở bước băm, không bảo đảm mọi lần đăng nhập có thời gian bằng nhau.']),
 (17,'Luồng đăng ký',['Validation.Register chạy trước mọi truy vấn. Khi hợp lệ, with tạo Registration mới có StaffId.Trim, tên đã chuẩn hóa, email Trim và chữ thường, phone Trim. ExistsAsync kiểm tra trùng trước để trả lỗi dễ hiểu. Task.Run đưa phép băm PBKDF2 nặng sang thread pool, tránh chặn giao diện. AddAsync nhận salt và hash đã băm; mật khẩu gốc trong Registration không được câu INSERT sử dụng.','Kiểm tra trùng trước chưa đủ chống hai đăng ký đồng thời. DuplicateUserException từ repository vẫn được bắt, để lỗi UNIQUE do cuộc đua giữa hai lần INSERT được chuyển thành thông báo trùng tài khoản. Các ngoại lệ khác đi qua Failure.']),
 (34,'Luồng đăng nhập',['Validation.Login kiểm tra định dạng. FindAsync tìm bản ghi theo định danh đã Trim. Khi user null, toán tử ?. và ?? chọn salt/hash giả, sau đó Task.Run chạy Verify. Chỉ khi có User và mật khẩu đúng mới cập nhật LanDangNhapCuoi. Kết quả trả bản sao User có LastLogin mới và hai chuỗi Salt, PasswordHash rỗng.','Dịch vụ không kiểm tra ApprovalStatus tại LoginAsync. Vì vậy các tài khoản chưa được duyệt vẫn xem được hồ sơ. Hệ thống hiện không có token, cookie phiên hay xác thực server riêng; đối tượng User được giữ trong form của tiến trình.']),
-(50,'Ánh xạ ngoại lệ thành lỗi giao diện',['ConfigurationException báo thiếu biến môi trường và hướng dẫn mở bằng Start-App.ps1. SqlException 207 hoặc 208 báo thiếu cột hoặc đối tượng do schema chưa cập nhật. Những lỗi SQL khác, timeout và IOException dùng thông báo kết nối chung. Các lỗi chưa phân loại có thông báo tổng quát. Do mọi SqlException còn lại bị gộp vào ConnectionError, lỗi quyền SQL hoặc CHECK cũng có thể bị trình bày như lỗi kết nối; cần xem log kỹ thuật hoặc tái hiện bằng SQL để chẩn đoán.'])])
+(50,'Ánh xạ ngoại lệ thành lỗi giao diện',['ConfigurationException báo thiếu biến môi trường. SqlException 207 hoặc 208 báo thiếu cột hoặc đối tượng do schema chưa cập nhật. Những lỗi SQL khác, timeout và IOException dùng thông báo kết nối chung. Các lỗi chưa phân loại có thông báo tổng quát. Do mọi SqlException còn lại bị gộp vào ConnectionError, lỗi quyền SQL hoặc CHECK cũng có thể bị trình bày như lỗi kết nối; cần xem log kỹ thuật hoặc tái hiện bằng SQL để chẩn đoán.'])])
 
 source_file('3 6','HospitalUsers/Services/AdminService.cs','Kiểm tra quyền ở tầng nghiệp vụ trước khi tải danh sách chờ hoặc quyết định phê duyệt.',[
 (1,'Phụ thuộc và phạm vi lớp',['Lớp nhận IUserRepository qua constructor. User là hồ sơ admin được truyền từ MainForm; service không tự đăng nhập lại tài khoản SQL hay cấp quyền hệ điều hành. Microsoft.Data.SqlClient chỉ dùng để phân loại ngoại lệ của provider hiện tại.']),
@@ -352,10 +352,10 @@ p('Script yêu cầu sudo tương tự migration, nhận staff_id từ tham số
 p('Heredoc <<SQL gửi một batch T-SQL. IF NOT EXISTS báo không tìm thấy tài khoản; UPDATE chỉ đặt IsAdmin=1 cho TenDangNhap trùng exact staff ID theo collation DB. Tài khoản cần được đăng ký thành công trước. PRINT báo đã bật quyền. Script không tạo mới tài khoản, không đổi password hoặc RequestedRole và không tự duyệt các hồ sơ khác.')
 p('Lỗi UPDATE failed ... QUOTED_IDENTIFIER xảy ra khi phiên sqlcmd của promote-admin.sh có setting OFF dù migration đã dùng ON. SET là cấu hình phiên, không tự truyền sang phiên mới. Vì bảng Users có filtered index, thao tác UPDATE cũng cần lựa chọn phù hợp. Cả apply-profile.sh và promote-admin.sh hiện đều có -I trong bản source. Sửa file ở Windows không tự đồng bộ bản ~/hospital-server trên Ubuntu. [1]')
 h('4 4  Script mở ứng dụng trên Windows',2)
-code((ROOT/'Start-App.ps1').read_text(encoding='utf-8-sig'),True)
-p('Start-App.ps1 đặt ErrorActionPreference=Stop rồi build .csproj bằng dotnet. Nếu build thất bại, script dừng. SSH dùng BatchMode, kiểm tra host key nghiêm ngặt và timeout 10 giây để đọc app.env trên Ubuntu. DB_PASSWORD được lấy từ dòng cấu hình nhưng không in ra. Không được đưa file cấu hình này lên Git.')
-p('TcpClient thử xem 127.0.0.1:11433 có listener chưa. Nếu chưa, Start-Process tạo ssh.exe ở chế độ ẩn với -N và forward 11433 trên Windows đến 1433 tại Ubuntu; ExitOnForwardFailure giúp báo lỗi không mở được forward. Việc listener tồn tại không chứng minh đó đúng là tunnel của dự án, nên nếu cổng bị chương trình khác chiếm phải kiểm tra tiến trình và đích kết nối.')
-p('Script dựng HOSPITAL_DB_CONNECTION chỉ cho tiến trình hiện tại và ứng dụng con, khởi chạy dotnet run --no-build rồi khôi phục biến môi trường trước đó trong finally. Password có thể tồn tại trong bộ nhớ tiến trình; gán biến null không bảo đảm xóa mọi bản sao khỏi bộ nhớ. Tunnel mới được tạo không tự bị đóng trong finally hiện tại. TrustServerCertificate=True đi cùng -C ở SQL command là cấu hình lab qua SSH đã kiểm tra host key, không thay thế kiểm chứng chứng chỉ cho máy chủ public.')
+code((ROOT/'Start-InternetApp.ps1').read_text(encoding='utf-8-sig'),True)
+p('Start-InternetApp.ps1 biên dịch ứng dụng và cấu hình địa chỉ HTTPS của HospitalApi.')
+
+
 
 doc.add_page_break()
 h('5  Thiết kế SQL cho PostgreSQL')
@@ -519,7 +519,7 @@ code('''Host=127.0.0.1;Port=15432;Database=quanlynguoidung;
 Username=hospital_app;Password=<read from protected configuration>;
 SSL Mode=VerifyFull;Root Certificate=<trusted PostgreSQL CA file>;''')
 p('Đây là mẫu thông số, các dấu <...> phải được thay bằng cấu hình thật; không lưu password trong source. Khi dùng VerifyFull qua 127.0.0.1, chứng chỉ phải có SAN phù hợp tên hoặc IP được dùng; nếu không sẽ không xác minh được. Cần lựa chọn cấu hình TLS khớp chứng chỉ và cách tunnel, thay vì chép TrustServerCertificate của SqlClient sang Npgsql. Tài liệu Npgsql mô tả các lựa chọn SSL Mode và chuỗi kết nối. [8]')
-p('Tunnel minh họa PostgreSQL chuyển cổng 15432 của Windows tới cổng mặc định 5432 tại Ubuntu. Cổng 11433→1433 trong Start-App.ps1 là của SQL Server. Script hiện tại cũng đọc cấu hình hospital-sql và tạo chuỗi SqlClient, do đó phải sửa cả cổng, cấu hình và chuỗi kết nối khi chuyển PostgreSQL.')
+p('Tunnel PostgreSQL minh họa chuyển cổng 15432 của Windows tới cổng 5432 trên Ubuntu.')
 code('ssh -N -L 127.0.0.1:15432:127.0.0.1:5432 khim@192.168.1.42')
 h('6 4  Thời gian và đọc dữ liệu',2)
 p('Với timestamptz, Npgsql hiện trả DateTime biểu thị UTC; ghi DateTime vào timestamptz cũng cần giá trị UTC. MainForm phải chuyển sang múi giờ hiển thị mong muốn thay vì chỉ ToString ngay. Có thể dùng .ToLocalTime khi máy client chắc chắn đặt đúng múi giờ, hoặc TimeZoneInfo để chọn Asia/Ho_Chi_Minh tương ứng môi trường. Giá trị datetime của SQL Server cũ không có múi giờ nên việc chuyển dữ liệu cần biết múi giờ nguồn. [9]')
@@ -537,9 +537,9 @@ grep sqlcmd ~/hospital-server/apply-profile.sh
 grep sqlcmd ~/hospital-server/promote-admin.sh
 sudo bash ~/hospital-server/apply-profile.sh''')
 p('Nếu grep không có -I, mở đúng tệp bằng sudo nano và thêm -I sau -C. Trong nano, Ctrl+O rồi Enter để lưu, Ctrl+X để thoát. apply-profile.sh phải in Profile schema update complete; đừng chỉ dựa vào việc quay về shell prompt. Password sudo là mật khẩu Ubuntu, không phải mật khẩu tài khoản app hay SQL.')
-p('Bước 2. Mở ứng dụng trên Windows bằng PowerShell để nhận cấu hình DB và SSH tunnel.')
-code("& 'D:\\Doc\\[Network Programming]\\BaiTap2.2\\Start-App.ps1'")
-p('Nếu dùng Visual Studio, mở HospitalUsers.csproj với bản hỗ trợ .NET 10. Chạy thẳng exe mà thiếu HOSPITAL_DB_CONNECTION sẽ bị báo chưa cấu hình. Start-App.ps1 là cách đã có để truyền cấu hình vào tiến trình. Một cửa sổ chạy ssh -N mà không in gì thường là tunnel đang giữ kết nối; không cần đóng cửa sổ đó để mong nhận prompt.')
+p('Bước 2. Tại thư mục dự án, mở ứng dụng qua API bằng PowerShell.')
+code(r'.\Start-InternetApp.ps1')
+p('Đặt HOSPITAL_API_URL để chọn máy chủ API khi phát triển.')
 h('7 2  Đăng ký nhân viên',2)
 p('Tại Đăng nhập chọn Đăng ký tài khoản mới. Điền họ tên có chữ và khoảng trắng, staff ID dạng BV-1024, email thuộc hospitalX.vn, số điện thoại hợp lệ, khoa nếu có, vai trò đề nghị, mật khẩu và xác nhận. hospitalX.vn là miền minh họa trong validation; chương trình không gửi email và không kiểm tra mailbox.')
 p('Mật khẩu cần 12–64 ký tự với bốn nhóm chữ hoa, chữ thường, số, ký tự đặc biệt; tránh chứa họ tên hoặc local-part email. Tích đồng ý cam kết rồi bấm Đăng ký. Khi thành công form đăng ký đóng, staff ID được điền sẵn ở form đăng nhập. Nếu chỉ thấy dữ liệu đã nhập trên form nhưng còn báo lỗi thì tài khoản chưa chắc đã được lưu. Sau đăng ký mới, IsAdmin=false và trạng thái PENDING.')
@@ -628,7 +628,7 @@ table(['Thuật ngữ','Giải thích'],[
 ('Identity','Cột khóa được sinh tự động'),
 ('SQLSTATE','Mã lỗi chuẩn dạng chuỗi do PostgreSQL trả về'),
 ('timestamptz','Kiểu biểu diễn thời điểm có xử lý múi giờ của PostgreSQL')],[4.7,12.3])
-p('Nguồn chính của phần phân tích là các tệp .cs, .csproj, .sql, .sh và Start-App.ps1 trong dự án tại thời điểm lập báo cáo. Các trích mã trong chương 3 và 4 giữ nguyên nội dung theo khoảng dòng. PostgreSQL schema và các ví dụ chuyển đổi là phần được thiết kế để giải thích kỹ thuật, chưa được triển khai vào ứng dụng hiện tại.')
+p('Nguồn chính của phần phân tích là các tệp .cs, .csproj, .sql, .sh và Start-InternetApp.ps1 trong dự án tại thời điểm lập báo cáo. Các trích mã trong chương 3 và 4 giữ nguyên nội dung theo khoảng dòng. PostgreSQL schema và các ví dụ chuyển đổi là phần được thiết kế để giải thích kỹ thuật, chưa được triển khai vào ứng dụng hiện tại.')
 references=[
 ('[1] Microsoft Learn về sqlcmd và tùy chọn -I','https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-utility?view=sql-server-ver17'),
 ('[2] PostgreSQL 16 CREATE TABLE','https://www.postgresql.org/docs/16/sql-createtable.html'),

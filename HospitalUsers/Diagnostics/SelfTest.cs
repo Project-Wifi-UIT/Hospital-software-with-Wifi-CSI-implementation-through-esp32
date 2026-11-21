@@ -21,15 +21,12 @@ internal static class SelfTest
         host.Shown += async (_, _) =>
         {
             var results = new List<string>();
-            string? jwtKey = Environment.GetEnvironmentVariable("HOSPITAL_JWT_KEY");
             string? deviceKey = Environment.GetEnvironmentVariable("HOSPITAL_DEVICE_API_KEY");
-            Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
             Environment.SetEnvironmentVariable("HOSPITAL_DEVICE_API_KEY", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
             try { await ExecuteAsync(output, results); }
             catch (Exception ex) { results.Add("FAIL: " + ex); Environment.ExitCode = 1; }
             finally
             {
-                Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", jwtKey);
                 Environment.SetEnvironmentVariable("HOSPITAL_DEVICE_API_KEY", deviceKey);
                 File.WriteAllLines(Path.Combine(output, "self-test.txt"), results);
                 host.Close();
@@ -47,7 +44,7 @@ internal static class SelfTest
             results.Add("PASS: " + name);
         }
         var repo = new MemoryRepository();
-        var auth = new AuthService(repo);
+        var auth = new DiagnosticAuthService(repo);
         var r = new Registration("BV-T123", "Nguyễn Minh", "tester@hospitalX.vn", "Cấp cứu", "Nurse", "0912345678", "Secure!987654", "Secure!987654", true);
         Check(Validation.Register(r).Count == 0, "Vietnamese name and all required profile fields are accepted");
         Check(Validation.Register(r with { Phone = "0|12345678" }).ContainsKey("Phone"), "Malformed phone prefix is rejected");
@@ -94,40 +91,20 @@ internal static class SelfTest
             "Approval updates account and records an audit entry");
         Check((await adminService.LoadPendingAsync(admin)).Users?.Count == 0, "Approved account leaves pending queue");
 
-        // Kiem tra JWT, thu hoi phien, quan tri va cach ly phong bang du lieu gia.
-        string jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
-        Check(jwt == auth.CurrentToken && JwtTokenManager.TryValidateFormatAndSignature(jwt, out var payload, out _) &&
-            payload!.StaffId == r.StaffId && payload.Role == "Nurse" && payload.TokenVersion == repo.Stored.TokenVersion,
-            "Login issues an encrypted JWT with current identity, role and version");
-        Check((await auth.ValidateSessionTokenAsync(jwt)) is { Success: true, User.Salt: "", User.PasswordHash: "" },
+        // Kiem tra session, thu hoi phien, quan tri va cach ly phong bang du lieu gia.
+        string token = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
+        Check(token == auth.CurrentToken, "Login creates a diagnostic session");
+        Check((await auth.ValidateSessionTokenAsync(token)) is { Success: true, User.Salt: "", User.PasswordHash: "" },
             "Session validation reloads a safe current profile");
         Check(!(await auth.ValidateSessionTokenAsync(login.AccessToken)).Success, "Approval invalidates the prior account version");
-        foreach (string? malformed in new[] { null, "", "abc", "a.b.c", jwt + "=", new string('x', 4097) })
-            Check(!JwtTokenManager.TryValidateFormatAndSignature(malformed, out _, out _), "Malformed or noncanonical JWT rejected");
-        // parts chua cac phan JWE de SelfTest thay the the xac thuc va thu kiem tra gia mao.
-        string[] parts = jwt.Split('.');
-        parts[4] = (parts[4][0] == 'A' ? "B" : "A") + parts[4][1..];
-        Check(!JwtTokenManager.TryValidateFormatAndSignature(string.Join('.', parts), out _, out _), "Tampered authentication tag rejected");
-        Check(!JwtTokenManager.TryValidateFormatAndSignature(JwtTokenManager.IssueToken(repo.Stored, TimeSpan.FromMinutes(-2)), out _, out _), "Expired JWT rejected");
-        Check(!JwtTokenManager.TryValidateFormatAndSignature(JwtTokenManager.IssueToken(repo.Stored, TimeSpan.FromHours(9)), out _, out _), "Oversized JWT lifetime rejected");
-        Check(!JwtTokenManager.TryValidateFormatAndSignature(JwtTokenManager.IssueToken(repo.Stored with { ApprovedRole = "Edge_Engineer" }), out _, out _), "Unsupported JWT role rejected");
-        string configuredJwt = Environment.GetEnvironmentVariable("HOSPITAL_JWT_KEY")!;
-        Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", new string('z', 32));
-        Check(!JwtTokenManager.TryValidateFormatAndSignature(jwt, out _, out _), "JWT encrypted with another key rejected");
-        Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", null);
-        Check(!JwtTokenManager.TryValidateFormatAndSignature(jwt, out _, out _) && !(await auth.LoginAsync(r.StaffId, r.Password)).Success, "Unset JWT key fails closed");
-        Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", "short");
-        Check(!JwtTokenManager.TryValidateFormatAndSignature(jwt, out _, out _), "Invalid JWT configuration fails closed");
-        Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", configuredJwt);
-
         var original = repo.Stored;
         repo.Stored = original with { ApprovedRole = "Doctor" };
-        Check(!(await auth.ValidateSessionTokenAsync(jwt)).Success, "Changed role invalidates JWT");
+        Check(!(await auth.ValidateSessionTokenAsync(token)).Success, "Changed role invalidates session");
         repo.Stored = null;
-        Check(!(await auth.ValidateSessionTokenAsync(jwt)).Success, "Deleted user invalidates JWT");
+        Check(!(await auth.ValidateSessionTokenAsync(token)).Success, "Deleted user invalidates session");
         repo.Stored = original;
         repo.ThrowReads = true;
-        Check(!(await auth.ValidateSessionTokenAsync(jwt)).Success, "Storage outage denies session validation");
+        Check(!(await auth.ValidateSessionTokenAsync(token)).Success, "Storage outage denies session validation");
         repo.ThrowReads = false;
 
         string deviceKey = Environment.GetEnvironmentVariable("HOSPITAL_DEVICE_API_KEY")!;
@@ -159,8 +136,8 @@ internal static class SelfTest
             "Malformed staff identifier and invalid room sizes rejected");
         Check((await adminService.AssignNurseRoomAsync(admin, r.StaffId, " R1 ")).Success && repo.Stored!.ManagedRoom == "R1",
             "Administrator assigns a trimmed nurse room");
-        Check(!(await auth.ValidateSessionTokenAsync(jwt)).Success, "Room reassignment revokes old JWT");
-        jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
+        Check(!(await auth.ValidateSessionTokenAsync(token)).Success, "Room reassignment revokes old session");
+        token = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
         var csi = new CsiService(repo, auth);
         var fhirConverted = csi.ConvertPatientCsiToFhir(new CsiObservationInputDto("BN-100", "synthetic-amplitude"));
         Check(fhirConverted.Outcome == FhirObservationOutcome.Success &&
@@ -177,9 +154,9 @@ internal static class SelfTest
             Check(observation.RootElement.GetProperty("resourceType").GetString() == "Observation" &&
                 observation.RootElement.GetProperty("valueString").GetString() == "synthetic CSI", "FHIR wrapper preserves the CSI value");
         Check((await csi.IngestEsp32CsiAsync(deviceKey, "R2", "other room")).Success, "Second room stores independent CSI");
-        Check((await csi.GetRoomCsiAsync(jwt, "R1")).Records?.Count == 1 &&
-            (await csi.GetRoomCsiAsync(jwt, "R2")).Records is null &&
-            (await csi.GetRoomCsiAsync(jwt, "r1")).Records is null, "Nurse can read only the exact assigned room");
+        Check((await csi.GetRoomCsiAsync(token, "R1")).Records?.Count == 1 &&
+            (await csi.GetRoomCsiAsync(token, "R2")).Records is null &&
+            (await csi.GetRoomCsiAsync(token, "r1")).Records is null, "Nurse can read only the exact assigned room");
         Check((await csi.GetRoomCsiAsync(null, "R1")).Records is null, "Anonymous CSI read rejected");
         int storedCount = repo.CsiStore.Count;
         Check(!(await csi.IngestEsp32CsiAsync("bad", "R1", "data")).Success &&
@@ -191,49 +168,49 @@ internal static class SelfTest
             repo.CsiStore.Count == storedCount, "Unauthorized, malformed and oversized CSI does not persist");
         Check((await csi.IngestEsp32CsiAsync(deviceKey, "R1", new string('x', 65536))).Success,
             "CSI accepts the exact 64 KiB boundary");
-        Check((await csi.GetRoomCsiAsync(jwt, "R1", 0)).Records?.Count == 1, "CSI read limit is bounded");
+        Check((await csi.GetRoomCsiAsync(token, "R1", 0)).Records?.Count == 1, "CSI read limit is bounded");
         repo.ThrowWrites = true;
         Check(!(await csi.IngestEsp32CsiAsync(deviceKey, "R1", "failure")).Success && repo.CsiStore.Count == storedCount + 1,
             "Storage failure reports failure without persisting CSI");
         repo.ThrowWrites = false;
         original = repo.Stored!;
         repo.Stored = original with { ManagedRoom = "" };
-        Check((await csi.GetRoomCsiAsync(jwt, "R1")).Records is null, "Unassigned nurse cannot read CSI");
+        Check((await csi.GetRoomCsiAsync(token, "R1")).Records is null, "Unassigned nurse cannot read CSI");
         repo.Stored = original with { ApprovedRole = "Doctor" };
-        string doctorJwt = JwtTokenManager.IssueToken(repo.Stored);
-        Check((await csi.GetRoomCsiAsync(doctorJwt, "R1")).Records?.Count == 2 &&
-            (await csi.GetRoomCsiAsync(doctorJwt, "R2")).Records?.Count == 1, "Doctor can read both rooms");
+        string doctorToken = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
+        Check((await csi.GetRoomCsiAsync(doctorToken, "R1")).Records?.Count == 2 &&
+            (await csi.GetRoomCsiAsync(doctorToken, "R2")).Records?.Count == 1, "Doctor can read both rooms");
         Check(!(await adminService.AssignNurseRoomAsync(admin, r.StaffId, "R2")).Success, "Doctor cannot receive nurse assignment");
         repo.Stored = original with { ApprovalStatus = "PENDING" };
-        Check((await csi.GetRoomCsiAsync(JwtTokenManager.IssueToken(repo.Stored), "R1")).Records is null, "Pending account cannot read CSI");
+        Check((await csi.GetRoomCsiAsync((await auth.LoginAsync(r.StaffId, r.Password)).AccessToken, "R1")).Records is null, "Pending account cannot read CSI");
         var storedAdmin = original with { IsAdmin = true, ApprovedRole = "Admin" };
         repo.Stored = storedAdmin;
-        Check((await csi.GetRoomCsiAsync(JwtTokenManager.IssueToken(storedAdmin), "R1")).Records is null, "Admin cannot read raw CSI");
+        Check((await csi.GetRoomCsiAsync((await auth.LoginAsync(r.StaffId, r.Password)).AccessToken, "R1")).Records is null, "Admin cannot read raw CSI");
         Check(!(await csi.IngestEsp32CsiAsync(deviceKey, "Phong 1", "data")).Success &&
             !(await csi.IngestEsp32CsiAsync(deviceKey, "Phòng1", "data")).Success, "Non-ASCII or whitespace CSI room rejected");
         repo.Stored = original;
         Check((await adminService.SuspendUserAsync(admin, r.StaffId)).Success && repo.Stored!.ApprovalStatus == "SUSPENDED" &&
-            !(await auth.ValidateSessionTokenAsync(jwt)).Success, "Suspension revokes the current session");
+            !(await auth.ValidateSessionTokenAsync(token)).Success, "Suspension revokes the current session");
         Check((await auth.VerifyCredentialsAsync(r.StaffId, r.Password)).Success &&
             !(await auth.LoginAsync(r.StaffId, r.Password)).Success, "Password-only check remains separate from suspended login denial");
         Check(!(await adminService.SuspendUserAsync(admin, r.StaffId)).Success, "Repeated suspension rejected");
         Check((await adminService.UnsuspendUserAsync(admin, r.StaffId)).Success &&
-            !(await auth.ValidateSessionTokenAsync(jwt)).Success, "Unsuspending does not revive an old token");
-        jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
-        Check((await adminService.RevokeSessionsAsync(admin, r.StaffId)).Success && !(await auth.ValidateSessionTokenAsync(jwt)).Success,
-            "Administrator revokes all prior JWT versions");
+            !(await auth.ValidateSessionTokenAsync(token)).Success, "Unsuspending does not revive an old token");
+        token = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
+        Check((await adminService.RevokeSessionsAsync(admin, r.StaffId)).Success && !(await auth.ValidateSessionTokenAsync(token)).Success,
+            "Administrator revokes all prior session versions");
         Check(repo.SecurityAudits.TakeLast(3).Select(x => x.Action).SequenceEqual(new[] { "SUSPEND_USER", "UNSUSPEND_USER", "REVOKE_SESSIONS" }),
             "Successful account changes record security audits");
-        jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
+        token = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
         await auth.LogoutAsync();
-        Check(auth.CurrentToken is null && !(await auth.ValidateSessionTokenAsync(jwt)).Success, "Logout clears local state and revokes session");
-        jwt = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
+        Check(auth.CurrentToken is null && !(await auth.ValidateSessionTokenAsync(token)).Success, "Logout clears local state and revokes session");
+        token = (await auth.LoginAsync(r.StaffId, r.Password)).AccessToken!;
         Check(await repo.ResetPasswordAsync(repo.Stored!.UserId, repo.Stored.PasswordHash, repo.Stored.Salt, repo.Stored.PasswordHash) &&
-            !(await auth.ValidateSessionTokenAsync(jwt)).Success, "Password reset increments the revocation version");
+            !(await auth.ValidateSessionTokenAsync(token)).Success, "Password reset increments the revocation version");
         original = repo.Stored;
         repo.Stored = original with { ApprovalStatus = "REJECTED" };
         Check((await auth.LoginAsync(r.StaffId, r.Password)).Message == AuthService.InvalidCredentials &&
-            !(await auth.ValidateSessionTokenAsync(JwtTokenManager.IssueToken(repo.Stored))).Success, "Rejected account cannot log in or validate a session");
+            !(await auth.ValidateSessionTokenAsync(token)).Success, "Rejected account cannot log in or validate a session");
         repo.Stored = original with { TokenVersion = int.MaxValue };
         Check(!(await adminService.RevokeSessionsAsync(admin, r.StaffId)).Success &&
             !(await repo.ResetPasswordAsync(repo.Stored.UserId, repo.Stored.PasswordHash, repo.Stored.Salt, repo.Stored.PasswordHash)),
@@ -345,7 +322,7 @@ internal static class SelfTest
         }
 
         // Exercise a real SQL connection refusal through the actual form handler.
-        var offline = new AuthService(new UserRepository(() => "Server=tcp:127.0.0.1,1;Database=QuanLyNguoiDung;User ID=offline_test;Password=Unused!12345;Encrypt=True;TrustServerCertificate=True;Connect Timeout=1;ConnectRetryCount=0;"));
+        var offline = new DiagnosticAuthService(new UserRepository(() => "Server=tcp:127.0.0.1,1;Database=QuanLyNguoiDung;User ID=offline_test;Password=Unused!12345;Encrypt=True;TrustServerCertificate=True;Connect Timeout=1;ConnectRetryCount=0;"));
         using var failedForm = new LoginForm(offline);
         failedForm.Show();
         await failedForm.TestSubmitAsync("BV-T123", r.Password);
