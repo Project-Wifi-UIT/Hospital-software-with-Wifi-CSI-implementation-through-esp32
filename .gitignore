@@ -38,7 +38,7 @@ reports/_work/
 .agents/
 .codex/
 .postman/
-docs/
+# v0.9.0 - docs/ duoc track: tai lieu project (vd REPORT-v0.9.0-*.md). Hook pre-commit chan moi file docs/ co chu ky AI truoc khi commit.
 AGENTS.md
 project_goal.md
 HospitalApi/deployment/configure-smtp.py
@@ -56,6 +56,10 @@ CLAUDE.md
 *.local.ps1
 /scripts/local/
 /reports/_work/render_word.ps1
+
+# Student reports (owner-local, not part of the project repo)
+# v0.9.0 - Da untrack toan bo reports/ tree
+/reports/
 
 # OS metadata
 Desktop.ini

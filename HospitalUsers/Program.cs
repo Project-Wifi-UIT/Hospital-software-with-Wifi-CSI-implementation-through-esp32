@@ -1,6 +1,6 @@
 // Mo ung dung Windows va chon cach ket noi may chu.
 // Che do thu va che do quan tri duoc chon bang tham so khi chay.
-using HospitalUsers.Data;
+
 using HospitalUsers.Forms;
 using HospitalUsers.Services;
 
@@ -8,7 +8,7 @@ namespace HospitalUsers;
 
 internal static class Program
 {
-    private const string StableApiUrl = "https://api.uitenglishclub.link";
+    internal const string StableApiUrl = "https://api.uitenglishclub.link";
 
     // Diem vao giao dien Windows: chon che do quan tri, kiem thu tu dong, API Internet hoac SQL truc tiep.
     [STAThread]
@@ -41,17 +41,13 @@ internal static class Program
             Diagnostics.UiWorkflowTest.Run(args[1]);
             return;
         }
+        // v0.9.0 - Da xoa nhanh --self-test vi server smoke suite nam quyen kiem thu session
         if (args.Length == 2 && args[0] == "--sql-test")
         {
             Diagnostics.SqlIntegrationTest.Run(args[1]);
             return;
         }
         Application.ThreadException += (_, _) => MessageBox.Show("Không thể hoàn tất thao tác. Vui lòng thử lại.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        if (args.Length == 2 && args[0] == "--self-test")
-        {
-            Diagnostics.SelfTest.Run(args[1]);
-            return;
-        }
         // Doc dia chi API tu bien moi truong hoac hospital-client.json; ban phat hanh luon uu tien API cong khai.
         var apiUrl = Environment.GetEnvironmentVariable("HOSPITAL_API_URL");
         var configPath = Path.Combine(AppContext.BaseDirectory, "hospital-client.json");
@@ -72,31 +68,20 @@ internal static class Program
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
             {
-                MessageBox.Show("Hãy đặt ApiUrl thành địa chỉ HTTPS của máy chủ trong hospital-client.json cạnh ứng dụng.", "Cấu hình máy chủ");
+                // v0.9.0 - Cap nhat thong bao cau hinh de chi ra hospital-client.json, HOSPITAL_API_URL va Start-InternetApp.ps1
+                MessageBox.Show("Hay dat ApiUrl thanh dia chi HTTPS cua may chu trong hospital-client.json hoac bien moi truong HOSPITAL_API_URL. Su dung Start-InternetApp.ps1 de chay ung dung.", "Cau hinh may chu");
                 return;
             }
         }
-        // Chi dung ket noi SQL truc tiep cho che do bai tap cu khi khong dung API Internet.
-        var databaseConnection = Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION");
-#if CLIENT_DISTRIBUTION
-        databaseConnection = null;
-#endif
-        if (string.IsNullOrWhiteSpace(apiUrl) && string.IsNullOrWhiteSpace(databaseConnection))
-            apiUrl = StableApiUrl;
-        if (!string.IsNullOrWhiteSpace(apiUrl))
+        try
         {
-            try
-            {
-                using var api = new HospitalApiClient(apiUrl);
-                Application.Run(new LoginForm(api));
-            }
-            catch (Exception ex) when (ex is ArgumentException or UriFormatException)
-            {
-                MessageBox.Show("Địa chỉ máy chủ không hợp lệ. Hãy kiểm tra HOSPITAL_API_URL (yêu cầu HTTPS).", "Cấu hình máy chủ");
-            }
-            return;
+            using var api = new HospitalApiClient(string.IsNullOrWhiteSpace(apiUrl) ? StableApiUrl : apiUrl);
+            Application.Run(new LoginForm(api));
         }
-        var repository = new UserRepository(() => databaseConnection ?? "");
-        Application.Run(new LoginForm(new AuthService(repository)));
+        catch (Exception ex) when (ex is ArgumentException or UriFormatException)
+        {
+            // v0.9.0 - Cap nhat thong bao dia chi may chu khong hop le
+            MessageBox.Show("Dia chi may chu khong hop le. Hay kiem tra hospital-client.json (ApiUrl) hoac HOSPITAL_API_URL (yeu cau HTTPS). Su dung Start-InternetApp.ps1 de chay ung dung.", "Cau hinh may chu");
+        }
     }
 }

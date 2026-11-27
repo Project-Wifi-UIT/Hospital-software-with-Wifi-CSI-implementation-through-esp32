@@ -19,14 +19,10 @@ internal static class SqlIntegrationTest
         host.Shown += async (_, _) =>
         {
             var log = new List<string> { "UTC: " + DateTimeOffset.UtcNow.ToString("O") };
-            string? previousJwtKey = Environment.GetEnvironmentVariable("HOSPITAL_JWT_KEY");
-            if (string.IsNullOrWhiteSpace(previousJwtKey))
-                Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
             try { await Execute(output, log); }
             catch (Exception ex) { log.Add("FAIL: " + ex.GetType().Name); Environment.ExitCode = 1; }
             finally
             {
-                Environment.SetEnvironmentVariable("HOSPITAL_JWT_KEY", previousJwtKey);
                 File.WriteAllLines(Path.Combine(output, "sql-test.txt"), log);
                 host.Close();
             }
@@ -39,7 +35,8 @@ internal static class SqlIntegrationTest
     {
         void Check(bool ok, string text) { if (!ok) throw new InvalidOperationException(text); log.Add("PASS: " + text); }
         var repo = new UserRepository(() => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? "");
-        var auth = new AuthService(repo);
+        // v0.9.0 - Su dung TestAuthService (IAuthService seam) cho kiem thu SQL
+        var auth = new TestAuthService(repo);
         string suffix = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
         string id = "BV-Q" + suffix;
         string password = "Test!" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12)) + "z";

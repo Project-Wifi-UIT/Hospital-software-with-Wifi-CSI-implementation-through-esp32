@@ -252,9 +252,9 @@ public static class ApiHost
         </body>
         </html>
         """;
-    private static string SafeMessage(string message) => message == AuthService.ConnectionError || message.Contains("Start-App.ps1")
+    private static string SafeMessage(string message) => message == AuthService.ConnectionError || message == AuthService.ConfigurationError
         ? HospitalApiMessage : message;
-    private static bool IsServerFailure(string message) => message == AuthService.ConnectionError || message.Contains("Start-App.ps1")
+    private static bool IsServerFailure(string message) => message == AuthService.ConnectionError || message == AuthService.ConfigurationError
         || message.StartsWith("Cơ sở dữ liệu") || message.StartsWith("Không thể hoàn tất");
     private static User Current(HttpContext ctx) => (User)ctx.Items["AuthenticatedUser"]!;
     private static string? Token(HttpContext ctx)

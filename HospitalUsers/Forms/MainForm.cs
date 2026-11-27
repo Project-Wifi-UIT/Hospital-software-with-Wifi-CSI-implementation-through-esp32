@@ -1,5 +1,5 @@
 // Hien thi ho so nhan vien, nut tai lai trang thai duyet, bang giam sat WiFi CSI (ABAC) va chuc nang gui quan sat FHIR cho Bac si.
-using HospitalUsers.Data;
+// v0.9.0 - Admin path API-only: da xoa using HospitalUsers.Data vi khong con su dung UserRepository truc tiep
 using HospitalUsers.Models;
 using HospitalUsers.Services;
 
@@ -286,11 +286,12 @@ public partial class MainForm : AppForm
     }
 
     // Mo cua so quan tri neu nguoi dung hien tai la admin.
+    // v0.9.0 - Admin path API-only: khong tao AdminService voi UserRepository truc tiep, chi su dung adminService da inject
     private void OpenAdmin()
     {
         if (currentUser is not { IsAdmin: true }) return;
-        using var form = new AdminForm(currentUser, adminService ?? new AdminService(new UserRepository(
-            () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? "")));
+        if (adminService is null) return;
+        using var form = new AdminForm(currentUser, adminService);
         form.ShowDialog(this);
     }
 
@@ -299,9 +300,8 @@ public partial class MainForm : AppForm
     {
         if (!IsApprovedDoctor(currentUser)) return;
         var observationService = (authService as IDoctorObservationService)
-            ?? (adminService as IDoctorObservationService)
-            ?? new AuthService(new UserRepository(
-                () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""));
+            ?? (adminService as IDoctorObservationService);
+        if (observationService is null) return;
 
         using var form = new PatientObservationForm(currentUser!, observationService, authService as HospitalApiClient);
         form.ShowDialog(this);

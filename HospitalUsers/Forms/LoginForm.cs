@@ -14,8 +14,7 @@ public partial class LoginForm : AppForm
     // lockTimer dinh ky don han khoa va cap nhat o nhap trong UpdateLoginAvailability.
     private readonly System.Windows.Forms.Timer lockTimer = new() { Interval = 1000 };
 
-    public LoginForm() : this(new AuthService(new HospitalUsers.Data.UserRepository(
-        () => Environment.GetEnvironmentVariable("HOSPITAL_DB_CONNECTION") ?? ""))) { }
+    public LoginForm() : this(new HospitalApiClient(Program.StableApiUrl)) { }
 
     // Khoi tao form dang nhap, gan su kien nut bam va an nut dang ky neu chi danh cho admin
     public LoginForm(IAuthService auth, bool adminOnly = false)
@@ -31,10 +30,7 @@ public partial class LoginForm : AppForm
             serverStatusTimer.Tick += async (_, _) => await RefreshServerStatusAsync(api, serverStatusTimer);
             Shown += async (_, _) => await RefreshServerStatusAsync(api, serverStatusTimer);
         }
-        else if (service is AuthService)
-        {
-            lblServerStatus.Text = "Chế độ kết nối SQL trực tiếp";
-        }
+        // v0.9.0 - Admin path API-only: da xoa else if (service is AuthService) branch
         lockTimer.Tick += (_, _) =>
         {
             foreach (var entry in blockedLogins.Where(entry => entry.Value <= DateTimeOffset.UtcNow).ToArray())

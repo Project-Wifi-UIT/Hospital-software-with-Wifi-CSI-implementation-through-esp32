@@ -83,7 +83,7 @@ Admin chỉ bảo vệ luồng giao diện. Bản này chưa phải ranh giới 
 1. Chạy migration bằng sudo trên Ubuntu, kiểm tra các cột hồ sơ/Admin và UNIQUE email.
 2. Tạo tài khoản nhân viên, bật Admin đầu tiên bằng `promote-admin.sh`, đăng nhập lại,
    rồi xác minh AdminForm với SQL Server thật.
-3. Chạy Start-App.ps1 và hoàn tất các ca với SQL Server thật.
+3. Chạy Run-SqlIntegrationTests.ps1 và hoàn tất các ca với SQL Server thật.
 4. Dùng `sudo docker stop hospital-sql` cho ca 8 rồi khởi động lại bằng
    `sudo docker start hospital-sql`; ghi lại kết quả thực tế, không đổi cấu hình ứng dụng.
 5. Thay ảnh kiểm thử bằng ảnh quy trình thật nếu cần và bổ sung link Git.

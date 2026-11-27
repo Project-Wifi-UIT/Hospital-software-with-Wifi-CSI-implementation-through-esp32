@@ -54,9 +54,10 @@ curl.exe --fail --show-error https://api.uitenglishclub.link/health
 .\Start-InternetApp.ps1 -ApiUrl 'https://api.uitenglishclub.link'
 ```
 
-The launcher builds and runs `HospitalUsers`. It selects the HTTPS base URL in this order: `-ApiUrl`, `HOSPITAL_API_URL`, the ignored `api-url.local.txt`, then `https://api.uitenglishclub.link`. If a stale override points to a different hostname, update or remove it. `.\Start-App.ps1` delegates to this launcher unless you select `-UseLegacyDatabase`. For the packaged Windows client, follow [Client quickstart](../docs/CLIENT-QUICKSTART.txt).
+The launcher builds and runs `HospitalUsers`. It selects the HTTPS base URL in this order: `-ApiUrl`, `HOSPITAL_API_URL`, the ignored `api-url.local.txt`, then `https://api.uitenglishclub.link`. If a stale override points to a different hostname, update or remove it. For the packaged Windows client, follow [Client quickstart](../docs/CLIENT-QUICKSTART.txt).
 
-Sign in with an authorized account, request the email OTP, then verify it to open the profile. New registrations are pending after email verification. An administrator can use **Quản trị yêu cầu** to review, approve, or reject a pending account. The browser root page shows API status. Open the desktop app for registration, sign-in, and administration.
+<!-- v0.9.0 - Dang nhap bang ma TOTP tu ung dung authenticator; endpoint email OTP cu tra 410 -->
+Sign in with an authorized account and a TOTP code from an authenticator app (the old email OTP endpoints now return 410). New registrations stay pending until an administrator approves them. An administrator can use **Quản trị yêu cầu** to review, approve, or reject a pending account. The browser root page shows API status. Open the desktop app for registration, sign-in, and administration.
 
 ## Deploy or update the API on Ubuntu
 

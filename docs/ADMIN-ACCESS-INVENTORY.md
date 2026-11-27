@@ -76,23 +76,17 @@ authorize new routes, policy defaults, schemas, authentication or SMS behavior.
   IPv4/port-18082 address; server socket and administrator checks still apply.
 - Ordinary startup reads `HOSPITAL_API_URL`; `hospital-client.json` supplies
   `ApiUrl` only when that value is blank. If the configuration file exists,
-  startup validates the selected URL as HTTPS. With neither an API URL nor
-  `HOSPITAL_DB_CONNECTION`, startup chooses `StableApiUrl`.
+  startup validates the selected URL as HTTPS. With no API URL configured,
+  startup falls back to `StableApiUrl`.
 - `CLIENT_DISTRIBUTION` builds force `StableApiUrl` before configuration
-  selection and clear the database connection choice. The JSON file does not
-  override that already populated URL. This differs from ordinary builds.
-- Ordinary builds with no selected API URL but a database connection create
-  `AuthService(new UserRepository(...))`. This is an explicit direct-SQL
-  alternative, not an HTTP failure fallback. Parameterless `LoginForm` and
-  `RegisterForm` constructors also instantiate this SQL service from the
-  environment. `MainForm` can construct a direct-SQL `AdminService` when its
-  injected admin service is absent.
+  selection; the JSON file does not override that already populated URL. This differs from ordinary builds.
+<!-- v0.9.0 - Xoa HOSPITAL_DB_CONNECTION va database connection choice khoi startup bullets; startup luon su dung API -->
+<!-- v0.9.0 - Startup luon dung API; chi test-only Diagnostics.TestAuthService dung HOSPITAL_DB_CONNECTION -->
+- Ordinary startup always uses the API (`HOSPITAL_API_URL` -> `hospital-client.json` `ApiUrl` -> `StableApiUrl`); it never constructs `AuthService(new UserRepository(...))`. Parameterless `LoginForm()`/`RegisterForm()` default to `new HospitalApiClient(Program.StableApiUrl)` (not SQL). `MainForm`/`AdminForm` no longer build a direct-SQL `AdminService` (v0.9.0). `HOSPITAL_DB_CONNECTION` is used only by the test-only diagnostics `Diagnostics.TestAuthService` over `UserRepository` in `UiWorkflowTest`/`SqlIntegrationTest`.
 
 Direct SQL bypasses API bearer sessions, challenge orchestration, HTTP policy
 filters and the API's private-network enforcement; repository constraints still
-apply. These entry points must be retired or explicitly scoped out of future
-SMS/pending-user flows by the owners. Merely modifying API routes would leave
-them unaffected. No startup/constructor behavior is changed by this inventory.
+apply. In v0.9.0 the only remaining direct-SQL path is that test-only `TestAuthService` seam; no production startup or form constructor reads `HOSPITAL_DB_CONNECTION`.
 
 ## Service wiring, session scope and actual test seams
 
@@ -131,7 +125,9 @@ Test evidence must distinguish these paths:
 
 | Test entry point | Actual path and limitations |
 | --- | --- |
+| `--authenticator-ui-test` (`Diagnostics/AuthenticatorUiTest.cs`) | Renders the Authenticator (TOTP) WinForms screens via the API-client seam; rendering/UI-dispatch only — server session and HTTP 401/403 semantics are owned by `HospitalApi.SmokeTests`, not this test. |
 | `Run-UiIntegrationTests.ps1` / `--ui-test` | The script connects to an isolated SQL fixture through SSH and sets `HOSPITAL_DB_CONNECTION`; `Diagnostics/UiWorkflowTest.cs` constructs `AuthService(UserRepository)`. These are direct-SQL form workflows, not `HospitalApiClient` or HTTP 401/403 tests. This task did not run that script or connect to its fixture. |
+<!-- v0.9.0 - Them row cho --authenticator-ui-test vao test evidence table -->
 | `HospitalApi.SmokeTests/AuthenticatorChecks.cs:157-168` | Instantiates `HospitalApiClient`, verifies challenge completion, profile access and logout against the loopback API. These are service-client checks, not WinForms interaction tests. Subsequent checks separately verify server revocation. |
 | `HospitalUsers/Diagnostics/SelfTest.cs:102-121` | Injects `HospitalApiClient` into `LoginForm` for a refused connection and, only when `HOSPITAL_TEST_API_URL` is supplied, an invalid-login response from that API. It does not cover authenticated WinForms 401/403 resource handling or an information view. No live self-test was run here. |
 | Proposed `Diagnostics/ApiUiWorkflowTest.cs` | New, explicitly named seam to inject a test HTTP-backed client into actual WinForms navigation with an isolated API fixture. After policy approval, cover expired-session 401, insufficient-permission 403, limited information rendering, loading/error states and absence of protected data. `HospitalInformationView` and this test seam do not exist yet. |
