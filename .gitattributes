@@ -1,3 +1,5 @@
 *.pdf binary
 *.png binary
 *.docx binary
+HospitalApi/deployment/bootstrap-orthanc-demo.sh text eol=lf
+HospitalApi/deployment/install-orthanc-private-proxy.sh text eol=lf
