@@ -231,7 +231,10 @@ internal sealed class MemoryOperations(MemoryRepository users) : IOperationsRepo
         var user = users.Users.Values.SingleOrDefault(x => x.StaffId == target);
         if (admin is not { IsAdmin: true } || user is null || user.TokenVersion == int.MaxValue) return Task.FromResult(false);
         if (action == "suspend" && (user.IsAdmin || user.ApprovalStatus != "APPROVED") || action == "unsuspend" && (user.IsAdmin || user.ApprovalStatus != "SUSPENDED") || action == "assign-room" && (user.IsAdmin || user.ApprovedRole != "Nurse" || user.ApprovalStatus != "APPROVED")) return Task.FromResult(false);
-        users.Users[user.UserId] = user with { TokenVersion = user.TokenVersion + 1, ManagedRoom = action == "assign-room" ? room! : user.ManagedRoom, ApprovalStatus = action == "suspend" ? "SUSPENDED" : action == "unsuspend" ? "APPROVED" : user.ApprovalStatus };
+        if (action == "unassign-room" && (user.IsAdmin || user.ApprovedRole != "Nurse" || user.ApprovalStatus != "APPROVED" || user.ManagedRoom.Length == 0))
+            return Task.FromResult(false);
+        string roomAfter = action switch { "assign-room" => room!, "unassign-room" => "", _ => user.ManagedRoom };
+        users.Users[user.UserId] = user with { TokenVersion = user.TokenVersion + 1, ManagedRoom = roomAfter, ApprovalStatus = action == "suspend" ? "SUSPENDED" : action == "unsuspend" ? "APPROVED" : user.ApprovalStatus };
         return Task.FromResult(true);
     }
     // Mo phong ghi ban ghi CSI voi kiem tra trung lap/xung dot trong bo nho

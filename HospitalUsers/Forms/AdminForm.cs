@@ -25,6 +25,18 @@ public partial class AdminForm : AppForm
         this.admin = admin;
         this.service = service;
         InitializeComponent();
+        if (service is HospitalApiClient api)
+        {
+            var clinical = new Button { Text = "Quyền hồ sơ và phòng", AutoSize = true, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            pnlHeader.Controls.Add(clinical);
+            clinical.Location = new Point(btnDangXuat.Left - clinical.PreferredSize.Width - 12, btnDangXuat.Top);
+            clinical.BringToFront();
+            clinical.Click += (_, _) =>
+            {
+                using var form = new ClinicalPermissionsForm(api);
+                form.ShowDialog(this);
+            };
+        }
         btnDangXuat.Text = standaloneSession ? "Đăng xuất" : "Quay lại";
         btnTaiLai.Click += async (_, _) => await ReloadAsync();
         btnDuyet.Click += async (_, _) => await DecideAsync("APPROVED");

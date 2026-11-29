@@ -1,5 +1,7 @@
 # Hospital API deployment
 
+[Cấu hình và thử hồ sơ bảo mật với ABAC, CP-ABE, Azure FHIR và Orthanc](../docs/CLINICAL-ABAC-CPABE.md).
+
 Current branch integration: see [JWT, account management and CSI](../docs/FRIEND-INTEGRATION.md)
 for migration 005, required JWT configuration, device keys and the new routes.
 The integration is locally tested with synthetic storage; SQL and deployment

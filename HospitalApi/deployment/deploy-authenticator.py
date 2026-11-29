@@ -77,12 +77,13 @@ try:
         raise ValueError()
 except (KeyError, ValueError):
     raise SystemExit("HOSPITAL_JWT_KEY must encode 32 random bytes as canonical Base64.")
-for required in ("api/HospitalApi", "tests/HospitalApi.SmokeTests", "database/002-profile.sql", "database/003-password-reset.sql", "database/004-authenticator.sql", "database/005-account-csi.sql"):
+migrations = ("002-profile.sql", "003-password-reset.sql", "004-authenticator.sql", "005-account-csi.sql", "006-hospital-workflow.sql")
+for required in ("api/HospitalApi", "tests/HospitalApi.SmokeTests", *(f"database/{name}" for name in migrations)):
     if not (package / required).is_file():
         raise SystemExit(f"Package incomplete: {required}")
 for executable in (package / "api/HospitalApi", package / "tests/HospitalApi.SmokeTests"):
     executable.chmod(0o755)
-# Tao database thu tam (HospitalMfaTest_*), chay migration 002-005 va bo kiem thu SQL roi xoa.
+# Tao database thu tam (HospitalMfaTest_*), chay migration 002-006 va bo kiem thu SQL roi xoa.
 test_database = "HospitalMfaTest_" + suffix
 created_test = False
 try:
@@ -102,7 +103,7 @@ GRANT SELECT,INSERT ON dbo.Users TO hospital_app;
 GRANT UPDATE ON dbo.Users(LanDangNhapCuoi) TO hospital_app;
 GO
 """)
-    for migration in ("002-profile.sql", "003-password-reset.sql", "004-authenticator.sql", "005-account-csi.sql"):
+    for migration in migrations:
         sql((package / "database" / migration).read_text().replace("[QuanLyNguoiDung]", "[" + test_database + "]"))
     inspected = json.loads(run(["docker", "inspect", "hospital-sql"], capture_output=True, text=True).stdout)[0]
     container_env = dict(v.split("=",1) for v in inspected["Config"]["Env"] if "=" in v)
@@ -113,13 +114,13 @@ GO
 finally:
     if created_test:
         sql(f"ALTER DATABASE [{test_database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{test_database}];")
-# Sao luu database that, ap dung migration 004-005 va dam bao khoa ma hoa MFA da ton tai.
+# Sao luu database that, ap dung migration 004-006 va dam bao khoa ma hoa MFA da ton tai.
 print("Disposable SQL integration checks passed; preparing live backup.", flush=True)
 backup_inside = "/var/opt/mssql/backup/migration/pre-authenticator-" + stamp + "-" + suffix + ".bak"
 sql(f"BACKUP DATABASE [QuanLyNguoiDung] TO DISK=N'{backup_inside}' WITH COPY_ONLY, INIT, CHECKSUM; RESTORE VERIFYONLY FROM DISK=N'{backup_inside}' WITH CHECKSUM;")
 run(["docker", "cp", "hospital-sql:" + backup_inside, str(work / "pre-authenticator.bak")])
-sql((package / "database/004-authenticator.sql").read_text())
-sql((package / "database/005-account-csi.sql").read_text())
+for migration in migrations[2:]:
+    sql((package / "database" / migration).read_text())
 owned_dir(home / ".config")
 owned_dir(home / ".config/hospital-api")
 key = home / ".config/hospital-api/authenticator.key"

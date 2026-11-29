@@ -44,7 +44,8 @@ public sealed class SqlOperationsRepository(Func<string> connectionString) : IOp
             "revoke-sessions" => "TokenVersion=TokenVersion+1",
             "suspend" => "ApprovalStatus='SUSPENDED',TokenVersion=TokenVersion+1",
             "unsuspend" => "ApprovalStatus='APPROVED',TokenVersion=TokenVersion+1",
-            "assign-room" => "ManagedRoom=@room,TokenVersion=TokenVersion+1", _ => null
+            "assign-room" => "ManagedRoom=@room,TokenVersion=TokenVersion+1",
+            "unassign-room" => "ManagedRoom='',TokenVersion=TokenVersion+1", _ => null
         };
         if (change is null) return false;
         // Khong cho tu khoa minh hay khoa quan tri vien khac qua luong nay.
@@ -52,7 +53,8 @@ public sealed class SqlOperationsRepository(Func<string> connectionString) : IOp
         {
             "suspend" => " AND IsAdmin=0 AND ApprovalStatus='APPROVED' AND TenDangNhap<>@actor",
             "unsuspend" => " AND IsAdmin=0 AND ApprovalStatus='SUSPENDED'",
-            "assign-room" => " AND IsAdmin=0 AND ApprovalStatus='APPROVED' AND ApprovedRole='Nurse'", _ => ""
+            "assign-room" => " AND IsAdmin=0 AND ApprovalStatus='APPROVED' AND ApprovedRole='Nurse'",
+            "unassign-room" => " AND IsAdmin=0 AND ApprovalStatus='APPROVED' AND ApprovedRole='Nurse' AND ManagedRoom<>''", _ => ""
         };
         using var update = Cmd(c, tx, "UPDATE dbo.Users SET " + change + " WHERE TenDangNhap=@target AND TokenVersion<2147483647" + condition,
             ("@actor", actor), ("@target", target), ("@room", (object?)room ?? DBNull.Value));

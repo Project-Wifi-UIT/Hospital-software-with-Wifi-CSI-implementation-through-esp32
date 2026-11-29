@@ -10,7 +10,18 @@ Console.SetOut(recorder);
 try
 {
     if(args.Contains("--sql-integration")) { await AuthenticatorSqlChecks.Run(); await OperationsSqlChecks.Run(); }
-    else { await OperationsChecks.Run(); await AuthenticatorChecks.Run(); }
+    else
+    {
+        await OperationsChecks.Run();
+        await AuthenticatorChecks.Run();
+        await ImagingImportChecks.Run();
+        int clinical = Array.IndexOf(args, "--clinical-tool");
+        if (clinical >= 0)
+        {
+            if (clinical + 1 >= args.Length) throw new ArgumentException("--clinical-tool requires the executable path.");
+            await ClinicalChecks.Run(Path.GetFullPath(args[clinical + 1]));
+        }
+    }
 }
 finally
 {

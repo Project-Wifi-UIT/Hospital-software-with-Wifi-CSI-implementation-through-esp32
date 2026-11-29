@@ -14,6 +14,8 @@ partial class MainForm
     private Button btnTaiLai = null!;
     private Label lblReloadStatus = null!;
     private Panel pnlBody = null!;
+    private Panel pnlImagingAction = null!;
+    private Button btnImagingStudies = null!;
     private Panel pnlProfileCard = null!;
     private TableLayoutPanel tblProfile = null!;
     private Label lblField0 = null!, lblField1 = null!, lblField2 = null!, lblField3 = null!, lblField4 = null!, lblField5 = null!, lblField6 = null!, lblField7 = null!;
@@ -65,6 +67,8 @@ partial class MainForm
         btnTaiLai = new Button();
         lblReloadStatus = new Label();
         pnlBody = new Panel();
+        pnlImagingAction = new Panel();
+        btnImagingStudies = new Button();
         pnlProfileCard = new Panel();
         tblProfile = new TableLayoutPanel();
         lblField0 = new Label();
@@ -424,7 +428,26 @@ partial class MainForm
         pnlMonitoring.Controls.Add(pnlMonitoringActions);
         pnlMonitoring.Controls.Add(pnlMonitoringHeader);
 
-        // Xep nguoc thu tu trong Dock=Top de pnlProfileCard nam tren cung, ben duoi la spacer va pnlMonitoring.
+        // Đặt lối mở riêng ở đầu nội dung để luôn nhìn thấy khi mở trang chủ.
+        pnlImagingAction.Dock = DockStyle.Top;
+        pnlImagingAction.Height = 52;
+        pnlImagingAction.TabIndex = 0;
+        pnlImagingAction.Visible = false;
+        pnlImagingAction.Controls.Add(btnImagingStudies);
+
+        btnImagingStudies.AutoSize = true;
+        btnImagingStudies.BackColor = Color.FromArgb(14, 98, 214);
+        btnImagingStudies.Cursor = Cursors.Hand;
+        btnImagingStudies.FlatAppearance.BorderSize = 0;
+        btnImagingStudies.FlatStyle = FlatStyle.Flat;
+        btnImagingStudies.ForeColor = Color.White;
+        btnImagingStudies.Name = "btnImagingStudies";
+        btnImagingStudies.Padding = new Padding(16, 8, 16, 8);
+        btnImagingStudies.TabStop = false;
+        btnImagingStudies.Text = "Imaging Studies";
+        btnImagingStudies.UseVisualStyleBackColor = false;
+
+        // Xếp ngược thứ tự Dock=Top để nút hình ảnh nằm trên hồ sơ và bảng giám sát.
         pnlBody.AutoScroll = true;
         pnlBody.BackColor = Color.White;
         pnlBody.Dock = DockStyle.Fill;
@@ -435,6 +458,7 @@ partial class MainForm
         pnlBody.Controls.Add(pnlMonitoring);
         pnlBody.Controls.Add(pnlMonitoringSpacer);
         pnlBody.Controls.Add(pnlProfileCard);
+        pnlBody.Controls.Add(pnlImagingAction);
 
         // Vung thong bao quyen va cac nut chuc nang o chan trang.
         pnlAccessBanner.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;

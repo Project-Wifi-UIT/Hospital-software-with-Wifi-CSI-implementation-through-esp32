@@ -21,6 +21,8 @@ public partial class MainForm : AppForm
     protected override bool StretchContent => true;
 
     // Khoi tao form chinh va gan su kien cho cac nut chuc nang.
+    private readonly Button handoffs = new() { Text = "Bàn giao ca", Visible = false };
+
     public MainForm()
     {
         monitoringService = new SimulatedMonitoringService();
@@ -30,6 +32,17 @@ public partial class MainForm : AppForm
         btnQuanTri.Click += (_, _) => OpenAdmin();
         btnTaiLai.Click += async (_, _) => await ReloadProfileAsync();
         btnGuiQuanSat.Click += (_, _) => OpenPatientObservation();
+        btnImagingStudies.Click += (_, _) => OpenImagingStudies();
+        handoffs.Size = btnGuiQuanSat.Size;
+        handoffs.Location = btnGuiQuanSat.Location;
+        handoffs.Anchor = btnGuiQuanSat.Anchor;
+        pnlBottom.Controls.Add(handoffs);
+        handoffs.Click += (_, _) =>
+        {
+            if (authService is not HospitalApiClient api || currentUser is not { ManagedRoom.Length: > 0 } nurse) return;
+            using var form = new HandoffForm(api, nurse.ManagedRoom);
+            form.ShowDialog(this);
+        };
         btnLamMoiSuKien.Click += async (_, _) => await LoadEventsAsync();
         btnXacNhanCanhBao.Click += async (_, _) => await AcknowledgeSelectedAsync();
         btnTruyCapKhanCap.Click += async (_, _) => await ToggleBreakGlassAsync();
@@ -120,6 +133,9 @@ public partial class MainForm : AppForm
         btnQuanTri.TabStop = user.IsAdmin;
         btnGuiQuanSat.Visible = IsApprovedDoctor(user);
         btnGuiQuanSat.TabStop = IsApprovedDoctor(user);
+        pnlImagingAction.Visible = btnImagingStudies.TabStop = IsApprovedDoctor(user) && authService is HospitalApiClient;
+        handoffs.Visible = authService is HospitalApiClient && user is { IsAdmin: false, ApprovedRole: "Nurse", ApprovalStatus: "APPROVED", ManagedRoom.Length: > 0 };
+        handoffs.TabStop = handoffs.Visible;
 
         // Chi bat TabStop va bang giam sat cho tai khoan da duoc duyet hoac Admin (giu Tab-order khi PENDING).
         pnlMonitoringSpacer.Visible = pnlMonitoring.Visible = authorized;
@@ -304,6 +320,13 @@ public partial class MainForm : AppForm
         if (observationService is null) return;
 
         using var form = new PatientObservationForm(currentUser!, observationService, authService as HospitalApiClient);
+        form.ShowDialog(this);
+    }
+
+    private void OpenImagingStudies()
+    {
+        if (!IsApprovedDoctor(currentUser) || authService is not HospitalApiClient api) return;
+        using var form = new ImagingStudiesForm(api, ClinicalKeyFile.Choose);
         form.ShowDialog(this);
     }
 

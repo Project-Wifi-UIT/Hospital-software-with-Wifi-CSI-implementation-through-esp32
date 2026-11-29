@@ -6,6 +6,7 @@ using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Services;
 using HospitalUsers.Services.FhirObservation;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -16,6 +17,16 @@ public static class Program
     // Diem vao chinh: kiem tra cau hinh DB/MFA khi truyen co hoac chay may chu API.
     public static async Task Main(string[] args)
     {
+        if (args.Contains("--clinical-rotation-worker"))
+        {
+            var worker = Host.CreateApplicationBuilder(args.Where(arg => arg != "--clinical-rotation-worker").ToArray());
+            worker.Services.AddSingleton(TimeProvider.System);
+            worker.Services.AddSingleton<IWorkflowStore>(_ => new SqlWorkflowStore(() => worker.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
+            ClinicalEndpoints.Register(worker.Services, worker.Configuration);
+            worker.Services.AddHostedService<ClinicalRotationWorker>();
+            await worker.Build().RunAsync();
+            return;
+        }
         if (args.Contains("--check-otp-config") || args.Contains("--check-auth-config"))
         {
             await using var app = ApiHost.Build([]);
@@ -38,6 +49,9 @@ public static class ApiHost
         Action<IServiceCollection>? configureTestServices = null)
     {
         var builder = WebApplication.CreateBuilder(args);
+        bool clinicalEnabled = builder.Configuration.GetValue<bool>("Clinical:Enabled");
+        if (clinicalEnabled && builder.Configuration["Clinical:AccessFile"] is { Length: > 0 } accessFile)
+            builder.Configuration.AddJsonFile(Path.GetFullPath(accessFile), optional: false, reloadOnChange: true);
         builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 16384);
         builder.Services.Configure<ForwardedHeadersOptions>(o =>
         {
@@ -53,6 +67,12 @@ public static class ApiHost
         builder.Services.AddSingleton(new DeviceApiKeyValidator(builder.Configuration));
         builder.Services.AddScoped<IOperationsRepository>(_ => new SqlOperationsRepository(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
         builder.Services.AddSingleton(clock ?? TimeProvider.System);
+        var handoffProtection = builder.Services.AddDataProtection().SetApplicationName("HospitalApi");
+        if (builder.Configuration["Workflow:ProtectionKeys"] is { Length: > 0 } protectionPath)
+            handoffProtection.PersistKeysToFileSystem(new DirectoryInfo(Path.GetFullPath(protectionPath)));
+        builder.Services.AddSingleton<IWorkflowStore>(_ => builder.Configuration["Workflow:LocalPath"] is { Length: > 0 } workflowPath
+            ? new FileWorkflowStore(Path.GetFullPath(workflowPath))
+            : new SqlWorkflowStore(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
         builder.Services.AddSingleton<IAuthenticatorRepository>(testCredentials ?? new SqlAuthenticatorRepository(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
         builder.Services.AddSingleton(new AuthenticatorChallenges(clock ?? TimeProvider.System));
         builder.Services.AddSingleton(sp => testProtector ?? MfaSecretProtector.FromConfiguration(builder.Configuration));
@@ -62,6 +82,9 @@ public static class ApiHost
         builder.Services.AddScoped<AuthService>();
         builder.Services.AddScoped<AdminService>();
         builder.Services.AddSingleton<IFhirObservationService>(sp => new FhirObservationService(sp.GetRequiredService<TimeProvider>()));
+        if (clinicalEnabled) ClinicalEndpoints.Register(builder.Services, builder.Configuration);
+        if (clinicalEnabled && builder.Configuration.GetValue<bool>("Clinical:RunRotationWorker"))
+            builder.Services.AddHostedService<ClinicalRotationWorker>();
         // Gioi han tan suat theo IP: 12 yeu cau/phut cho xac thuc, 60 yeu cau/phut cho luong thiet bi CSI-FHIR va 120 yeu cau/phut cho toan API.
         builder.Services.AddRateLimiter(o =>
         {
@@ -118,13 +141,23 @@ public static class ApiHost
         // Ban ghi CSI co the can nhieu ky tu JSON hon so byte du lieu ben trong (64 KiB cho /api/csi/records, 256 KiB cho /api/FhirObservation/receive-csi).
         app.Use(async (ctx, next) =>
         {
-            if (ctx.Request.Path.Equals("/api/csi/records", StringComparison.OrdinalIgnoreCase))
+            if (clinicalEnabled && HttpMethods.IsPost(ctx.Request.Method) &&
+                ctx.Request.Path.StartsWithSegments("/api/clinical/imaging-import-patients", StringComparison.OrdinalIgnoreCase))
+            {
+                var size = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+                if (size is { IsReadOnly: false }) size.MaxRequestBodySize = Hospital.Imaging.DicomFixture.MaxBytes;
+            }
+            else if (ctx.Request.Path.Equals("/api/csi/records", StringComparison.OrdinalIgnoreCase))
             {
                 var size = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                 if (size is { IsReadOnly: false }) size.MaxRequestBodySize = 65536;
             }
             else if (ctx.Request.Path.Equals("/api/FhirObservation/receive-csi", StringComparison.OrdinalIgnoreCase)
-                || ctx.Request.Path.Equals("/api/fhir/observations", StringComparison.OrdinalIgnoreCase))
+                || ctx.Request.Path.Equals("/api/fhir/observations", StringComparison.OrdinalIgnoreCase)
+                || clinicalEnabled && HttpMethods.IsPost(ctx.Request.Method) &&
+                   (ctx.Request.Path.Equals("/api/clinical/observations", StringComparison.OrdinalIgnoreCase) ||
+                    ctx.Request.Path.StartsWithSegments("/api/clinical/records", out var remainder) &&
+                    (remainder.Value ?? "").EndsWith("/versions", StringComparison.OrdinalIgnoreCase)))
             {
                 var size = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                 if (size is { IsReadOnly: false }) size.MaxRequestBodySize = 256 * 1024;
@@ -196,6 +229,12 @@ public static class ApiHost
             return Results.Json(new ApiResult(r.Success, SafeMessage(r.Message)), statusCode: r.Success ? 200 : 400);
         });
         OperationsEndpoints.Map(app, authenticated, admin);
+        HandoffEndpoints.Map(authenticated);
+        if (clinicalEnabled)
+        {
+            ClinicalEndpoints.Map(authenticated);
+            ClinicalGrantEndpoints.Map(admin);
+        }
         return app;
     }
 

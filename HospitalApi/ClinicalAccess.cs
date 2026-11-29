@@ -1,0 +1,127 @@
+using Hospital.Imaging;
+using HospitalUsers.Models;
+
+namespace HospitalApi;
+
+internal sealed record ClinicalPatient(string PatientId, Guid Scope, string? DicomPatientId, string HospitalPatientId, string DisplayName);
+
+internal sealed record ClinicalPermissionAudit(string Actor, string Target, string Action, DateTimeOffset At);
+
+internal sealed record ClinicalPatientState(Dictionary<string, ClinicalGrant> Grants,
+    Dictionary<string, ClinicalPolicyStatus> Policies, List<ClinicalPermissionAudit> Audit)
+{
+    public Dictionary<Guid, string> Records { get; init; } = [];
+    public static ClinicalPatientState Empty() => new(new(StringComparer.Ordinal), new(StringComparer.Ordinal), []);
+    public ClinicalPolicyStatus Policy(string category) => Policies.GetValueOrDefault(category) ?? new(0, false);
+}
+
+internal sealed class ClinicalAccess(IConfiguration configuration, TimeProvider clock, IWorkflowStore store)
+{
+    public ClinicalPatient? FindById(string? patientId) =>
+        IsFhirId(patientId) ? Find("PatientId", patientId!) : null;
+
+    public ClinicalPatient? FindByScope(Guid scope) => scope == Guid.Empty ? null : Find("Scope", scope.ToString("N"));
+
+    public ClinicalPatient? FindByHospitalId(string hospitalPatientId) =>
+        IsFhirId(hospitalPatientId) && Patients().Where(patient => patient.HospitalPatientId == hospitalPatientId)
+            .Take(2).ToArray() is [var patient] ? patient : null;
+
+    public static bool IsFhirId(string? value) => ImagingTransport.IsId(value);
+
+    public IEnumerable<ClinicalPatient> Patients() => configuration.GetSection("Clinical:Patients").GetChildren()
+        .Select(entry => FindById(entry["PatientId"])).OfType<ClinicalPatient>();
+
+    public static string StateKey(Guid scope) => $"clinical/patient/{scope:N}";
+
+    public static string Category(string kind) => kind == "Observation" ? "observation" : "imaging";
+
+    public Task<ClinicalPatientState?> StateAsync(Guid scope, CancellationToken cancellationToken) =>
+        store.ReadAsync<ClinicalPatientState>(StateKey(scope), cancellationToken);
+
+    public IEnumerable<Guid> ImagingRecordIds(Guid scope, ClinicalPatientState? state) =>
+        (state?.Records.Where(record => record.Value == "imaging").Select(record => record.Key) ?? [])
+        .Concat(configuration.GetSection($"Clinical:LegacyRecordIds:{scope:N}:imaging").GetChildren()
+            .Select(record => Guid.TryParse(record.Value, out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)).Distinct();
+
+    public Task QueueStaleRecordAsync(ClinicalEnvelope envelope, CancellationToken cancellationToken) =>
+        store.ChangeAsync<ClinicalPatientState, bool>(StateKey(envelope.Scope), state =>
+        {
+            var category = Category(envelope.Kind);
+            var current = state?.Policy(category);
+            if (state is null || current is null || current.Pending || envelope.PolicyVersion >= current.Version) return (null, false);
+            state.Policies[category] = current with { Pending = true, Generation = checked(current.Generation + 1) };
+            return (state, true);
+        }, cancellationToken);
+
+    public Task<bool> SaveAuthorizedAsync(ClinicalPatient patient, User doctor, string permission, StoredClinicalRecord record,
+        System.Text.Json.Nodes.JsonObject? imagingStudy, IClinicalStore destination, CancellationToken cancellationToken) =>
+        SaveAuthorizedAsync(patient, doctor, permission, record.Envelope.Id, Category(record.Envelope.Kind),
+            record.Envelope.PolicyVersion, false, async () =>
+            {
+                await destination.SaveAsync(record, imagingStudy, cancellationToken);
+                return true;
+            }, cancellationToken);
+
+    public async Task<TResult> SaveAuthorizedAsync<TResult>(ClinicalPatient patient, User doctor, string permission, Guid recordId,
+        string category, int version, TResult stale, Func<Task<TResult>> save, CancellationToken cancellationToken)
+    {
+        string key = StateKey(patient.Scope);
+        // Catalog first so a provider write can always be found after an interrupted request.
+        bool tracked = await store.ChangeAsync<ClinicalPatientState, bool>(key, existing =>
+        {
+            if (!CanSave(existing)) return (null, false);
+            var state = existing ?? ClinicalPatientState.Empty();
+            state.Records[recordId] = category;
+            return (state, true);
+        }, cancellationToken);
+        if (!tracked) return stale;
+
+        return await store.ReadLockedAsync<ClinicalPatientState, TResult>(key,
+            current => CanSave(current) ? save() : Task.FromResult(stale), cancellationToken);
+
+        bool CanSave(ClinicalPatientState? current) => version == (current?.Policy(category).Version ?? 0) &&
+            (category != "imaging" || current?.Policy(category).Pending != true) &&
+            Allows(doctor, patient, current, permission) && (permission != "Update" || Allows(doctor, patient, current, "Read"));
+    }
+
+    public bool Allows(User doctor, ClinicalPatient patient, ClinicalPatientState? state, string permission)
+    {
+        if (doctor.IsAdmin || doctor.ApprovalStatus != "APPROVED" || doctor.ApprovedRole != "Doctor") return false;
+        var entry = FindEntry("Scope", patient.Scope.ToString("N"));
+        if (entry is null || !entry.GetValue<bool>("TreatmentConsent")) return false;
+        var grant = Grant(patient, state, doctor.StaffId);
+        return grant.Allows(permission) && grant.ExpiresAt > clock.GetUtcNow();
+    }
+
+    public ClinicalGrant Grant(ClinicalPatient patient, ClinicalPatientState? state, string staffId)
+    {
+        if (state?.Grants.TryGetValue(staffId, out var saved) == true) return saved;
+        var matches = FindEntry("Scope", patient.Scope.ToString("N"))?.GetSection("Grants").GetChildren()
+            .Where(grant => string.Equals(grant["StaffId"], staffId, StringComparison.Ordinal)).Take(2).ToArray();
+        var configured = matches is { Length: 1 } ? matches[0] : null;
+        return new(configured?.GetValue<DateTimeOffset?>("ExpiresAt"), configured?.GetValue<bool>("Write") == true,
+            configured?.GetValue<bool>("Read") == true, configured?.GetValue<bool>("LinkImaging") == true,
+            configured?.GetValue<bool>("ReadImaging") == true, configured?.GetValue<bool>("Update") == true,
+            configured?.GetValue<bool>("ReadHistory") == true);
+    }
+
+    private ClinicalPatient? Find(string field, string value)
+    {
+        var entry = FindEntry(field, value);
+        if (entry is null || entry["PatientId"] is not { } id || !IsFhirId(id) ||
+            !Guid.TryParseExact(entry["Scope"], "N", out var scope) || scope == Guid.Empty ||
+            FindEntry("PatientId", id)?.Path != entry.Path || FindEntry("Scope", scope.ToString("N"))?.Path != entry.Path)
+            return null;
+        string hospitalId = entry["HospitalPatientId"] ?? id;
+        if (!IsFhirId(hospitalId)) return null;
+        return new(id, scope, entry["DicomPatientId"], hospitalId, entry["DisplayName"] ?? hospitalId);
+    }
+
+    private IConfigurationSection? FindEntry(string field, string value)
+    {
+        var matches = configuration.GetSection("Clinical:Patients").GetChildren()
+            .Where(entry => string.Equals(entry[field], value, StringComparison.Ordinal)).Take(2).ToArray();
+        return matches.Length == 1 ? matches[0] : null;
+    }
+}

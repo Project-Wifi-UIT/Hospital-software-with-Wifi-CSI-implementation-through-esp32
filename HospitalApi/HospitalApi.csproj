@@ -6,6 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Hospital.Imaging\Hospital.Imaging.csproj" />
+    <InternalsVisibleTo Include="HospitalApi.SmokeTests" />
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
     <PackageReference Include="Otp.NET" Version="1.4.1" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
@@ -13,6 +16,7 @@
     <Compile Include="..\HospitalUsers\Models\*.cs" Link="Shared\%(Filename).cs" />
     <Compile Include="..\HospitalUsers\Security\PasswordHasher.cs" Link="Shared\PasswordHasher.cs" />
     <Compile Include="..\HospitalUsers\Security\CompactJwe.cs" Link="Shared\CompactJwe.cs" />
+    <Compile Include="..\HospitalUsers\Security\ClinicalCryptography.cs" Link="Shared\ClinicalCryptography.cs" />
     <Compile Include="..\HospitalUsers\Services\AuthService.cs" Link="Shared\AuthService.cs" />
     <Compile Include="..\HospitalUsers\Services\PasswordAttempts.cs" Link="Shared\PasswordAttempts.cs" />
     <Compile Include="..\HospitalUsers\Services\AdminService.cs" Link="Shared\AdminService.cs" />

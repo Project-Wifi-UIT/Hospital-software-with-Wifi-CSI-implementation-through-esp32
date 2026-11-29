@@ -41,6 +41,13 @@ public static class OperationsEndpoints
             bool changed = await repo.ChangeAccount(Current(ctx).StaffId, staffId, "assign-room", input.RoomNumber);
             return Results.Json(new ApiResult(changed, changed ? "Đã phân phòng." : "Chỉ phân phòng cho điều dưỡng đã được duyệt."), statusCode: changed ? 200 : 409);
         });
+        admin.MapDelete("/users/{staffId}/room", async (string staffId, HttpContext ctx, IOperationsRepository repo) =>
+        {
+            if (!HospitalUsers.Services.Validation.IsStaffId(staffId)) return Results.BadRequest(new ApiResult(false, "Mã nhân viên không hợp lệ."));
+            return await repo.ChangeAccount(Current(ctx).StaffId, staffId, "unassign-room", null)
+                ? Results.Ok(new ApiResult(true, "Đã bỏ phân công phòng."))
+                : Results.Conflict(new ApiResult(false, "Điều dưỡng hiện không có phân công phòng phù hợp."));
+        });
         // Nhan ban ghi CSI tho tu thiet bi da cau hinh khoa rieng, khong dung JWT nguoi dung.
         app.MapPost("/api/csi/records", async (HttpContext ctx, DeviceApiKeyValidator keys, IOperationsRepository repo, TimeProvider clock) =>
         {

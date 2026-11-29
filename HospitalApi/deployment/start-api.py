@@ -58,7 +58,7 @@ if security_config.exists():
     for line in security_config.read_text().splitlines():
         if line and not line.startswith("#") and "=" in line:
             name, value = line.split("=", 1)
-            if name == "HOSPITAL_JWT_KEY" or name.startswith("CsiDevices__"):
+            if name == "HOSPITAL_JWT_KEY" or name.startswith(("CsiDevices__", "Clinical__", "Workflow__")):
                 os.environ[name] = value
 # Chay ban API trong che do Production, tat chan doan va giam muc log tranh lo du lieu.
 os.environ["ASPNETCORE_ENVIRONMENT"] = "Production"

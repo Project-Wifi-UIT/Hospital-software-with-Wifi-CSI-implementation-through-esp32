@@ -34,6 +34,18 @@ public partial class PatientObservationForm : Form
         string department = string.IsNullOrWhiteSpace(doctor.Department) ? "Chưa phân khoa" : doctor.Department;
         lblDoctorInfo.Text = $"Bác sĩ thực hiện: {doctor.FullName} (Mã: {doctor.StaffId} • {department})";
         btnXemCsiPhong.Visible = apiClient is not null;
+        if (apiClient is not null)
+        {
+            var clinicalButton = new Button { Text = "Hồ sơ bảo mật", AutoSize = true, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            pnlHeader.Controls.Add(clinicalButton);
+            clinicalButton.Location = new Point(pnlHeader.ClientSize.Width - clinicalButton.PreferredSize.Width - 28, 14);
+            clinicalButton.BringToFront();
+            clinicalButton.Click += (_, _) =>
+            {
+                using var form = new ClinicalRecordsForm(apiClient, ReadObservation);
+                form.ShowDialog(this);
+            };
+        }
 
         txtObservationData.TextChanged += (_, _) => UpdateByteCounter();
         btnGuiQuanSat.Click += async (_, _) => await SubmitAsync();
@@ -77,17 +89,10 @@ public partial class PatientObservationForm : Form
     // Gui thong tin va quan sat benh nhan len dich vu de chuyen doi sang FHIR R4 Observation
     internal async Task SubmitAsync()
     {
-        var input = new DoctorObservationInputDto(
-            txtPatientId.Text.Trim(),
-            txtObservationData.Text,
-            string.IsNullOrWhiteSpace(txtPatientName.Text) ? null : txtPatientName.Text.Trim(),
-            string.IsNullOrWhiteSpace(txtRoomNumber.Text) ? null : txtRoomNumber.Text.Trim(),
-            string.IsNullOrWhiteSpace(cboObservationType.Text) ? null : cboObservationType.Text.Trim());
-
         SetBusy(true, "Đang chuyển đổi và gửi quan sát FHIR R4...", Color.FromArgb(88, 102, 122));
         try
         {
-            var result = await observationService.SendPatientObservationAsync(currentDoctor, input);
+            var result = await observationService.SendPatientObservationAsync(currentDoctor, ReadObservation());
             if (result.Success && !string.IsNullOrWhiteSpace(result.FhirJson))
             {
                 lastFhirJson = result.FhirJson;
@@ -105,6 +110,12 @@ public partial class PatientObservationForm : Form
             SetBusy(false);
         }
     }
+
+    private DoctorObservationInputDto ReadObservation() => new(
+        txtPatientId.Text.Trim(), txtObservationData.Text,
+        string.IsNullOrWhiteSpace(txtPatientName.Text) ? null : txtPatientName.Text.Trim(),
+        string.IsNullOrWhiteSpace(txtRoomNumber.Text) ? null : txtRoomNumber.Text.Trim(),
+        string.IsNullOrWhiteSpace(cboObservationType.Text) ? null : cboObservationType.Text.Trim());
 
     // Tai du lieu Wi-Fi CSI moi nhat cua phong benh tu API (neu dang ket noi qua HTTP API)
     private async Task LoadRoomCsiAsync()

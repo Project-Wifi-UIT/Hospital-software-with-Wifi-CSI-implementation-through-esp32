@@ -8,7 +8,7 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
-public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IDoctorObservationService, IDisposable
+public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IDoctorObservationService, IDisposable
 {
     public const string Unavailable = "Không thể kết nối máy chủ bệnh viện. Hãy kiểm tra Internet và thử lại.";
     private readonly HttpClient http;
@@ -243,6 +243,84 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
         catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
     }
 
+    public Task<(ClinicalSaved? Value, string? Error)> SaveClinicalObservationAsync(DoctorObservationInputDto input) =>
+        ClinicalRequestAsync<ClinicalSaved>(HttpMethod.Post, "api/clinical/observations", input);
+
+    public Task<(ClinicalSaved? Value, string? Error)> LinkImagingStudyAsync(ClinicalImagingRequest input) =>
+        ClinicalRequestAsync<ClinicalSaved>(HttpMethod.Post, "api/clinical/imaging-studies", input);
+
+    public Task<(ClinicalEnvelope? Value, string? Error)> GetClinicalRecordAsync(Guid id) =>
+        ClinicalRequestAsync<ClinicalEnvelope>(HttpMethod.Get, $"api/clinical/records/{id:N}");
+
+    public Task<(ClinicalEnvelope? Value, string? Error)> GetDicomAsync(Guid id, string instanceUid) =>
+        ClinicalRequestAsync<ClinicalEnvelope>(HttpMethod.Get, $"api/clinical/imaging-studies/{id:N}/instances/{Uri.EscapeDataString(instanceUid)}");
+
+    public Task<(ClinicalRecordHead? Value, string? Error)> GetClinicalHeadAsync(Guid id) =>
+        ClinicalRequestAsync<ClinicalRecordHead>(HttpMethod.Get, $"api/clinical/records/{id:N}/head");
+
+    public Task<(ClinicalVersion[]? Value, string? Error)> GetClinicalHistoryAsync(Guid id) =>
+        ClinicalRequestAsync<ClinicalVersion[]>(HttpMethod.Get, $"api/clinical/records/{id:N}/versions");
+
+    public Task<(ClinicalEnvelope? Value, string? Error)> GetClinicalVersionAsync(Guid id, int version) =>
+        ClinicalRequestAsync<ClinicalEnvelope>(HttpMethod.Get, $"api/clinical/records/{id:N}/versions/{version}");
+
+    public Task<(ClinicalVersion? Value, string? Error)> CorrectClinicalRecordAsync(Guid id, ClinicalCorrection correction) =>
+        ClinicalRequestAsync<ClinicalVersion>(HttpMethod.Post, $"api/clinical/records/{id:N}/versions", correction);
+
+    public Task<(ClinicalGrantView? Value, string? Error)> GetClinicalGrantAsync(string patient, string staff) =>
+        ClinicalRequestAsync<ClinicalGrantView>(HttpMethod.Get, GrantPath(patient, staff));
+
+    public Task<(ClinicalGrantView? Value, string? Error)> SaveClinicalGrantAsync(string patient, string staff, ClinicalGrantUpdate grant) =>
+        ClinicalRequestAsync<ClinicalGrantView>(HttpMethod.Put, GrantPath(patient, staff), grant);
+
+    public Task<(ClinicalGrantView? Value, string? Error)> RevokeClinicalGrantAsync(string patient, string staff, ClinicalRevocation request) =>
+        ClinicalRequestAsync<ClinicalGrantView>(HttpMethod.Post, GrantPath(patient, staff) + "/revoke", request);
+
+    public Task<(ClinicalKeyPlan? Value, string? Error)> GetClinicalKeyPlanAsync(string staff) =>
+        ClinicalRequestAsync<ClinicalKeyPlan>(HttpMethod.Get, $"api/admin/clinical/key-plan/{Uri.EscapeDataString(staff)}");
+
+    public Task<(ApiResult? Value, string? Error)> UnassignNurseRoomAsync(string staff) =>
+        ClinicalRequestAsync<ApiResult>(HttpMethod.Delete, $"api/admin/users/{Uri.EscapeDataString(staff)}/room");
+
+    public Task<(HandoffNote[]? Value, string? Error)> GetHandoffsAsync(string room) =>
+        ClinicalRequestAsync<HandoffNote[]>(HttpMethod.Get, HandoffPath(room));
+
+    public Task<(HandoffNote? Value, string? Error)> SaveHandoffAsync(string room, HandoffInput note) =>
+        ClinicalRequestAsync<HandoffNote>(HttpMethod.Post, HandoffPath(room), note);
+
+    public Task<(ApiResult? Value, string? Error)> ReadHandoffAsync(string room, Guid id) =>
+        ClinicalRequestAsync<ApiResult>(HttpMethod.Put, $"{HandoffPath(room)}/{id:N}/read");
+
+    private static string GrantPath(string patient, string staff) =>
+        $"api/admin/clinical/patients/{Uri.EscapeDataString(patient)}/grants/{Uri.EscapeDataString(staff)}";
+
+    private static string HandoffPath(string room) => $"api/handoff/rooms/{Uri.EscapeDataString(room)}";
+
+    private async Task<(T? Value, string? Error)> ClinicalRequestAsync<T>(HttpMethod method, string path, object? body = null) where T : class
+    {
+        try
+        {
+            using var response = await SendAsync(method, path, body);
+            if (response.IsSuccessStatusCode)
+            {
+                var payload = await response.Content.ReadFromJsonAsync<T>();
+                return payload is null ? (null, Unavailable) : (payload, null);
+            }
+
+            return (null, response.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized or HttpStatusCode.TooManyRequests => ErrorFor(response.StatusCode),
+                HttpStatusCode.Forbidden => "Bạn không có quyền thao tác với hồ sơ này.",
+                HttpStatusCode.NotFound => "Không tìm thấy hồ sơ hoặc chức năng chưa khả dụng cho tài khoản này.",
+                HttpStatusCode.BadRequest => await TryReadErrorMessageAsync(response) ?? "Thông tin hồ sơ không hợp lệ.",
+                HttpStatusCode.Conflict => await TryReadErrorMessageAsync(response) ?? "Dữ liệu đã thay đổi. Hãy tải lại.",
+                HttpStatusCode.RequestEntityTooLarge => "Hồ sơ vượt quá dung lượng cho phép.",
+                _ => Unavailable
+            });
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return (null, Unavailable); }
+    }
+
     // Doc thong diep loi JSON tra ve (co the dung truong Message hoac message) tu API.
     private static async Task<string?> TryReadErrorMessageAsync(HttpResponseMessage response)
     {
@@ -269,12 +347,13 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
         ChangeAccountAsync(nurseStaffId, "room", roomNumber);
 
     // Dinh kem Bearer token neu da dang nhap va gui yeu cau HTTP den API.
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null,
+        CancellationToken cancellationToken = default, HttpCompletionOption completionOption = HttpCompletionOption.ResponseContentRead)
     {
         using var request = new HttpRequestMessage(method, path);
         if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (body is not null) request.Content = JsonContent.Create(body);
-        return await http.SendAsync(request);
+        return await http.SendAsync(request, completionOption, cancellationToken).ConfigureAwait(false);
     }
 
     private static bool IsNetworkFailure(Exception ex) => ex is HttpRequestException or TaskCanceledException

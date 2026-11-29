@@ -1,0 +1,9 @@
+**
+!HospitalAbe/
+!HospitalAbe/go.mod
+!HospitalAbe/go.sum
+!HospitalAbe/main.go
+!HospitalApi/
+!HospitalApi/deployment/
+!HospitalApi/deployment/orthanc-encrypted-storage.py
+!HospitalApi/deployment/orthanc-clinical-gateway.lua
