@@ -30,6 +30,7 @@ public partial class MainForm : AppForm
         btnQuanTri.Click += (_, _) => OpenAdmin();
         btnTaiLai.Click += async (_, _) => await ReloadProfileAsync();
         btnGuiQuanSat.Click += (_, _) => OpenPatientObservation();
+        btnImagingStudies.Click += (_, _) => OpenImagingStudies();
         btnLamMoiSuKien.Click += async (_, _) => await LoadEventsAsync();
         btnXacNhanCanhBao.Click += async (_, _) => await AcknowledgeSelectedAsync();
         btnTruyCapKhanCap.Click += async (_, _) => await ToggleBreakGlassAsync();
@@ -120,6 +121,8 @@ public partial class MainForm : AppForm
         btnQuanTri.TabStop = user.IsAdmin;
         btnGuiQuanSat.Visible = IsApprovedDoctor(user);
         btnGuiQuanSat.TabStop = IsApprovedDoctor(user);
+        bool canOpenImaging = IsApprovedDoctor(user) && authService is HospitalApiClient;
+        pnlImagingAction.Visible = btnImagingStudies.TabStop = canOpenImaging;
 
         // Chi bat TabStop va bang giam sat cho tai khoan da duoc duyet hoac Admin (giu Tab-order khi PENDING).
         pnlMonitoringSpacer.Visible = pnlMonitoring.Visible = authorized;
@@ -304,6 +307,15 @@ public partial class MainForm : AppForm
         if (observationService is null) return;
 
         using var form = new PatientObservationForm(currentUser!, observationService, authService as HospitalApiClient);
+        form.ShowDialog(this);
+    }
+
+    // Mở cửa sổ chẩn đoán hình ảnh bằng phiên API đang dùng trên trang chủ của bác sĩ đã duyệt.
+    private void OpenImagingStudies()
+    {
+        if (!IsApprovedDoctor(currentUser) || authService is not HospitalApiClient api) return;
+
+        using var form = new ImagingStudiesForm(api);
         form.ShowDialog(this);
     }
 

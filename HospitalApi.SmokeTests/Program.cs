@@ -10,7 +10,15 @@ Console.SetOut(recorder);
 try
 {
     if(args.Contains("--sql-integration")) { await AuthenticatorSqlChecks.Run(); await OperationsSqlChecks.Run(); }
-    else { await OperationsChecks.Run(); await AuthenticatorChecks.Run(); }
+    else
+    {
+        await OperationsChecks.Run();
+        await AuthenticatorChecks.Run();
+        // Kiểm tra quyền hình ảnh, giao thức và nhập lại với các dịch vụ giả lập.
+        await ImagingChecks.Run();
+        await ImagingTransportChecks.Run();
+        await ImportChecks.Run();
+    }
 }
 finally
 {

@@ -8,7 +8,7 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
-public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IDoctorObservationService, IDisposable
+public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IDoctorObservationService, IDisposable
 {
     public const string Unavailable = "Không thể kết nối máy chủ bệnh viện. Hãy kiểm tra Internet và thử lại.";
     private readonly HttpClient http;
@@ -268,13 +268,20 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
     public Task<(bool Success, string Message)> AssignNurseRoomAsync(User admin, string nurseStaffId, string roomNumber) =>
         ChangeAccountAsync(nurseStaffId, "room", roomNumber);
 
-    // Dinh kem Bearer token neu da dang nhap va gui yeu cau HTTP den API.
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null)
+    /// <summary>Gửi yêu cầu tới API bằng phiên đăng nhập hiện tại.</summary>
+    /// <param name="method">Phương thức HTTP của yêu cầu.</param>
+    /// <param name="path">Đường dẫn tương đối trên máy chủ bệnh viện.</param>
+    /// <param name="body">Dữ liệu JSON nếu yêu cầu có nội dung gửi đi.</param>
+    /// <param name="cancellationToken">Tín hiệu hủy yêu cầu từ bên gọi.</param>
+    /// <param name="completionOption">Thời điểm trả phản hồi, sau phần đầu hoặc sau toàn bộ nội dung.</param>
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null,
+        CancellationToken cancellationToken = default,
+        HttpCompletionOption completionOption = HttpCompletionOption.ResponseContentRead)
     {
         using var request = new HttpRequestMessage(method, path);
         if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (body is not null) request.Content = JsonContent.Create(body);
-        return await http.SendAsync(request);
+        return await http.SendAsync(request, completionOption, cancellationToken).ConfigureAwait(false);
     }
 
     private static bool IsNetworkFailure(Exception ex) => ex is HttpRequestException or TaskCanceledException

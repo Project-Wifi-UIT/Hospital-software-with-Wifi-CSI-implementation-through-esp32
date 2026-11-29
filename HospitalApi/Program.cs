@@ -52,6 +52,9 @@ public static class ApiHost
         builder.Services.AddSingleton(new SessionStore(clock ?? TimeProvider.System, jwt));
         builder.Services.AddSingleton(new DeviceApiKeyValidator(builder.Configuration));
         builder.Services.AddScoped<IOperationsRepository>(_ => new SqlOperationsRepository(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
+        // Tách kiểm tra phân công trong SQL khỏi kết nối FHIR và Orthanc.
+        builder.Services.AddScoped<IImagingAccess>(_ => new SqlImagingAccess(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
+        builder.Services.AddSingleton<IImagingArchive, CloudImagingArchive>();
         builder.Services.AddSingleton(clock ?? TimeProvider.System);
         builder.Services.AddSingleton<IAuthenticatorRepository>(testCredentials ?? new SqlAuthenticatorRepository(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
         builder.Services.AddSingleton(new AuthenticatorChallenges(clock ?? TimeProvider.System));
@@ -196,6 +199,8 @@ public static class ApiHost
             return Results.Json(new ApiResult(r.Success, SafeMessage(r.Message)), statusCode: r.Success ? 200 : 400);
         });
         OperationsEndpoints.Map(app, authenticated, admin);
+        // Gắn tuyến bác sĩ và tuyến ánh xạ riêng của người vận hành.
+        ImagingEndpoints.Map(authenticated, admin);
         return app;
     }
 
@@ -256,7 +261,8 @@ public static class ApiHost
         ? HospitalApiMessage : message;
     private static bool IsServerFailure(string message) => message == AuthService.ConnectionError || message == AuthService.ConfigurationError
         || message.StartsWith("Cơ sở dữ liệu") || message.StartsWith("Không thể hoàn tất");
-    private static User Current(HttpContext ctx) => (User)ctx.Items["AuthenticatedUser"]!;
+    // ctx chứa tài khoản đã được bộ lọc xác thực và gắn vào yêu cầu.
+    internal static User Current(HttpContext ctx) => (User)ctx.Items["AuthenticatedUser"]!;
     private static string? Token(HttpContext ctx)
     {
         var value = ctx.Request.Headers.Authorization.ToString();
