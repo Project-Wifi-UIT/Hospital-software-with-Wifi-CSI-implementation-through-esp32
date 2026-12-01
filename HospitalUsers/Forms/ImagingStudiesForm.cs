@@ -41,6 +41,7 @@ internal sealed class ImagingStudiesForm : Form
 
     private CancellationTokenSource? request;
     private bool sessionExpired;
+    private CancellationTokenSource? previewMonitor;
 
     /// <summary>Khởi tạo cửa sổ xem các lần chụp và gắn sự kiện cho từng lựa chọn.</summary>
     /// <param name="api">API client đang giữ phiên đăng nhập từ trang chủ.</param>
@@ -189,6 +190,7 @@ internal sealed class ImagingStudiesForm : Form
         {
             preview.Image = image;
             status.Text = "Đã mở ảnh.";
+            _ = MonitorPreviewAsync(patient.PatientId, study);
         });
     }
 
@@ -275,9 +277,42 @@ internal sealed class ImagingStudiesForm : Form
         pending?.Cancel();
     }
 
+    /// <summary>Kiểm tra lại metadata khi ảnh đang hiển thị. Mỗi ảnh chỉ có một yêu cầu đang chờ.</summary>
+    /// <param name="patientId">Mã bệnh nhân gắn với ảnh đang hiển thị.</param>
+    /// <param name="study">Lần chụp và mã ảnh phải còn trong danh sách được phép đọc.</param>
+    private async Task MonitorPreviewAsync(string patientId, ImagingStudy study)
+    {
+        using var monitor = new CancellationTokenSource();
+        previewMonitor = monitor;
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), monitor.Token);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(monitor.Token);
+                deadline.CancelAfter(TimeSpan.FromSeconds(3));
+                var result = await api.GetImagingStudiesAsync(patientId, deadline.Token);
+                monitor.Token.ThrowIfCancellationRequested();
+                if (result.Data?.Studies.Any(item => item.RecordId == study.RecordId &&
+                    item.ImageId == study.ImageId && item.StudyId == study.StudyId) == true) continue;
+
+                ShowFailure(result.Status == HttpStatusCode.OK ? HttpStatusCode.NotFound : result.Status);
+                return;
+            }
+        }
+        catch (OperationCanceledException) when (monitor.IsCancellationRequested) { }
+        catch (OperationCanceledException) { ShowFailure(HttpStatusCode.ServiceUnavailable); }
+        finally
+        {
+            if (ReferenceEquals(previewMonitor, monitor)) previewMonitor = null;
+        }
+    }
+
     // Bỏ liên kết ảnh khỏi PictureBox và giải phóng bitmap ngay trên luồng giao diện.
     private void ClearPreview()
     {
+        previewMonitor?.Cancel();
+        previewMonitor = null;
         var image = preview.Image;
         preview.Image = null;
         image?.Dispose();

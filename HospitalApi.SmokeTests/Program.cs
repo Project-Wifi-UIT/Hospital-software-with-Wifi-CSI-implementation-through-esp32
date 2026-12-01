@@ -4,12 +4,31 @@ using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
 
+// Chạy riêng mô hình phân công đọc ảnh với các bổ nhiệm tổng hợp.
+if (args is ["--clinical-assignment"])
+{
+    ClinicalAssignmentChecks.Run();
+    return;
+}
+
+// Chạy riêng kiểm thử phát hành DICOM trên LocalDB với migration được chỉ định.
+if (args is ["--dicom-release-sql", var migrationDirectory])
+{
+    await DicomReleaseSqlChecks.Run(Path.GetFullPath(migrationDirectory));
+    return;
+}
+
 var originalOut = Console.Out;
 using var recorder = new SmokeTestLogRecorder(originalOut);
 Console.SetOut(recorder);
 try
 {
-    if(args.Contains("--sql-integration")) { await AuthenticatorSqlChecks.Run(); await OperationsSqlChecks.Run(); }
+    if (args.Contains("--sql-integration"))
+    {
+        await AuthenticatorSqlChecks.Run();
+        await OperationsSqlChecks.Run();
+        await DicomReleaseSqlChecks.RunWithDeploymentFixture();
+    }
     else
     {
         await OperationsChecks.Run();

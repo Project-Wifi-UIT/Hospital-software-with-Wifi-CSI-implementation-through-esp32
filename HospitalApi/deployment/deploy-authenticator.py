@@ -77,13 +77,13 @@ try:
         raise ValueError()
 except (KeyError, ValueError):
     raise SystemExit("HOSPITAL_JWT_KEY must encode 32 random bytes as canonical Base64.")
-migrations = ("002-profile.sql", "003-password-reset.sql", "004-authenticator.sql", "005-account-csi.sql", "006-hospital-workflow.sql")
+migrations = ("002-profile.sql", "003-password-reset.sql", "004-authenticator.sql", "005-account-csi.sql", "006-hospital-workflow.sql", "007-dicom-release-audit.sql")
 for required in ("api/HospitalApi", "tests/HospitalApi.SmokeTests", *(f"database/{name}" for name in migrations)):
     if not (package / required).is_file():
         raise SystemExit(f"Package incomplete: {required}")
 for executable in (package / "api/HospitalApi", package / "tests/HospitalApi.SmokeTests"):
     executable.chmod(0o755)
-# Tao database thu tam (HospitalMfaTest_*), chay migration 002-006 va bo kiem thu SQL roi xoa.
+# Tao database thu tam (HospitalMfaTest_*), chay migration 002-007 va bo kiem thu SQL roi xoa.
 test_database = "HospitalMfaTest_" + suffix
 created_test = False
 try:
@@ -114,7 +114,7 @@ GO
 finally:
     if created_test:
         sql(f"ALTER DATABASE [{test_database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{test_database}];")
-# Sao luu database that, ap dung migration 004-006 va dam bao khoa ma hoa MFA da ton tai.
+# Sao luu database that, ap dung migration 004-007 va dam bao khoa ma hoa MFA da ton tai.
 print("Disposable SQL integration checks passed; preparing live backup.", flush=True)
 backup_inside = "/var/opt/mssql/backup/migration/pre-authenticator-" + stamp + "-" + suffix + ".bak"
 sql(f"BACKUP DATABASE [QuanLyNguoiDung] TO DISK=N'{backup_inside}' WITH COPY_ONLY, INIT, CHECKSUM; RESTORE VERIFYONLY FROM DISK=N'{backup_inside}' WITH CHECKSUM;")

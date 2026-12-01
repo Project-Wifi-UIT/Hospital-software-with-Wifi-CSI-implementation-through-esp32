@@ -15,7 +15,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
-internal static class ClinicalChecks
+internal static partial class ClinicalChecks
 {
     public static async Task Run(string tool)
     {
@@ -23,6 +23,14 @@ internal static class ClinicalChecks
         try { await RunCore(tool, work.FullName); }
         finally
         {
+            // Xóa nhật ký giả do hai cấu hình workflow trong đợt kiểm thử tạo ra.
+            foreach (string name in new[] { "workflow.json", "azure-workflow.json" })
+            {
+                var audit = new DirectoryInfo(Path.Combine(work.FullName, name + ".dicom-release-audit"));
+                if (!audit.Exists) continue;
+                foreach (var entry in audit.EnumerateFiles()) entry.Delete();
+                audit.Delete();
+            }
             foreach (string file in work.EnumerateFiles().Select(f => f.FullName)) File.Delete(file);
             work.Delete();
         }
@@ -40,7 +48,7 @@ internal static class ClinicalChecks
         Guid scope = Guid.NewGuid();
         Guid otherScope = Guid.NewGuid();
         await RunTool(tool, "setup", publicKey, masterKey);
-        await RunTool(tool, "issue-doctor", masterKey, doctorKey, $"observation:{scope:N}", $"imaging:{scope:N}", $"observation:{otherScope:N}");
+        await RunTool(tool, "issue-doctor", masterKey, doctorKey, $"observation:{scope:N}", $"imaging:{scope:N}", $"observation:{otherScope:N}", $"imaging:{otherScope:N}");
         await RunTool(tool, "issue-doctor", masterKey, wrongKey, $"observation:{Guid.NewGuid():N}");
         await RunTool(tool, "issue-doctor", masterKey, observationKey, $"observation:{scope:N}");
         await RunTool(tool, "issue-recovery", masterKey, recoveryKey);
@@ -65,10 +73,23 @@ internal static class ClinicalChecks
         int archiveWrites = 0;
         bool rejectDigest = false;
         var orthancEnvelope = await crypto.SealAsync(publicKey, Guid.NewGuid(), scope, "Dicom", dicom, CancellationToken.None);
+        // Chuẩn bị ảnh, UID và phạm vi mã hóa độc lập cho bệnh nhân thứ hai.
+        const string secondDicomPatient = "DEMO-DICOM2";
+        const string secondOrthancId = "87654321-87654321-87654321-87654321-87654321";
+        var secondFixture = DicomFixture.Parse(await DicomFixture.Create(secondDicomPatient), secondDicomPatient);
+        var (secondStudy, secondSeries, secondSop) = secondFixture.Uids;
+        var secondEnvelope = await crypto.SealAsync(publicKey, Guid.NewGuid(), otherScope, "Dicom",
+            secondFixture.Bytes, CancellationToken.None);
         Guid requestedRotationScope = Guid.Empty;
         var fake = WebApplication.CreateBuilder(["--Logging:LogLevel:Default=None", "--Logging:EventLog:LogLevel:Default=None"]);
         await using var orthanc = fake.Build();
-        orthanc.MapPost("/tools/find", () => archiveWrites > 0 ? new[] { orthancId } : []);
+        orthanc.MapPost("/tools/find", async (HttpContext request) =>
+        {
+            var body = await request.Request.ReadFromJsonAsync<JsonElement>();
+            var requestedStudy = body.GetProperty("Query").GetProperty("StudyInstanceUID").GetString();
+            return requestedStudy == secondStudy ? new[] { secondOrthancId } :
+                archiveWrites > 0 ? new[] { orthancId } : [];
+        });
         orthanc.MapPost("/instances", async (HttpContext request) =>
         {
             using var received = new MemoryStream();
@@ -99,7 +120,34 @@ internal static class ClinicalChecks
             PatientID = dicomPatient, StudyInstanceUID = studyUid, SeriesInstanceUID = seriesUid,
             SOPInstanceUID = sop, SOPClassUID = "1.2.840.10008.5.1.4.1.1.1"
         }, orthancJson));
-        orthanc.MapGet($"/hospital-envelopes/instances/{orthancId}", () => orthancEnvelope);
+        // Dừng đúng một phản hồi Orthanc để thử thu hồi khi yêu cầu ảnh đang chạy.
+        int pauseNextImageRead = 0;
+        var imageReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseImageRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        orthanc.MapGet($"/hospital-envelopes/instances/{orthancId}", async (CancellationToken cancellationToken) =>
+        {
+            if (Interlocked.Exchange(ref pauseNextImageRead, 0) == 1)
+            {
+                imageReadStarted.TrySetResult();
+                await releaseImageRead.Task.WaitAsync(cancellationToken);
+            }
+            return orthancEnvelope;
+        });
+        orthanc.MapGet($"/studies/{secondOrthancId}", () => Results.Json(new
+        {
+            MainDicomTags = new { StudyInstanceUID = secondStudy, StudyDate = "20260103" },
+            PatientMainDicomTags = new { PatientID = secondDicomPatient }, Series = new[] { secondOrthancId }
+        }, orthancJson));
+        orthanc.MapGet($"/series/{secondOrthancId}", () => Results.Json(new
+        {
+            MainDicomTags = new { SeriesInstanceUID = secondSeries, Modality = "DX" }, Instances = new[] { secondOrthancId }
+        }, orthancJson));
+        orthanc.MapGet($"/instances/{secondOrthancId}/simplified-tags", () => Results.Json(new
+        {
+            PatientID = secondDicomPatient, StudyInstanceUID = secondStudy, SeriesInstanceUID = secondSeries,
+            SOPInstanceUID = secondSop, SOPClassUID = "1.2.840.10008.5.1.4.1.1.1"
+        }, orthancJson));
+        orthanc.MapGet($"/hospital-envelopes/instances/{secondOrthancId}", () => secondEnvelope);
         orthanc.MapPost("/hospital-envelopes/rotation", async (HttpContext request) =>
         {
             var job = await request.Request.ReadFromJsonAsync<JsonElement>();
@@ -112,7 +160,7 @@ internal static class ClinicalChecks
         });
         await Start(orthanc);
 
-        await using var app = ApiHost.Build([
+        string[] settings = [
             "--Logging:LogLevel:Default=None", "--Logging:EventLog:LogLevel:Default=None", "--Logging:Console:LogLevel:Default=Warning",
             "--HOSPITAL_JWT_KEY=" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
             "--Clinical:Enabled=true", "--Clinical:LocalStore=" + directory, "--Clinical:AbeTool=" + tool,
@@ -129,10 +177,12 @@ internal static class ClinicalChecks
             "--Clinical:Patients:0:Grants:0:Write=true", "--Clinical:Patients:0:Grants:0:LinkImaging=true",
             "--Clinical:Patients:0:Grants:0:ReadImaging=true", "--Clinical:Patients:0:Grants:0:ExpiresAt=" + clock.Now.AddMinutes(1).ToString("O"),
             "--Clinical:Patients:1:PatientId=P2", "--Clinical:Patients:1:Scope=" + otherScope.ToString("N"),
+            "--Clinical:Patients:1:DicomPatientId=" + secondDicomPatient,
             "--Clinical:Patients:1:TreatmentConsent=true", "--Clinical:Patients:1:Grants:0:StaffId=BV-D001",
             "--Clinical:Patients:1:Grants:0:Read=true", "--Clinical:Patients:1:Grants:0:Write=true",
             "--Clinical:Patients:1:Grants:0:ExpiresAt=" + clock.Now.AddHours(1).ToString("O")
-        ], users, clock, credentials, new MfaSecretProtector(RandomNumberGenerator.GetBytes(32)), services =>
+        ];
+        await using var app = ApiHost.Build(settings, users, clock, credentials, new MfaSecretProtector(RandomNumberGenerator.GetBytes(32)), services =>
         {
             services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, PrivateSocketTestFilter>();
             services.AddSingleton<IOperationsRepository>(new MemoryOperations(users));
@@ -203,16 +253,62 @@ internal static class ClinicalChecks
         Check(studyItems.GetArrayLength() == 1 && studyItems[0].GetProperty("imageId").GetString() == sop,
             "The viewer lists one study and the real SOP Instance UID after a retry");
         var viewerPath = $"api/imaging/patients/DEMO-P1/studies/{studyItems[0].GetProperty("recordId").GetGuid():N}/images/{sop}";
+        string auditPath = Path.Combine(directory, "workflow.json.dicom-release-audit");
+        string doctorGrantPath = "api/admin/clinical/patients/P1/grants/BV-D001";
+        string auditAdmin = Token(99);
+        using var beforeAuditRead = await Send(HttpMethod.Get, doctorGrantPath, auditAdmin);
+        int? revisionBeforeAuditRead = (await beforeAuditRead.Content.ReadFromJsonAsync<ClinicalGrantView>())?.Revision;
+        int auditCountBeforeViewer = ReadReleaseAudit().Length;
         using var viewerImage = await Send(HttpMethod.Get, viewerPath, an);
         Check((await viewerImage.Content.ReadFromJsonAsync<ClinicalEnvelope>())?.Ciphertext.SequenceEqual(orthancEnvelope.Ciphertext) == true,
             "The viewer downloads an encrypted DICOM envelope rather than raw pixels");
+        Check(ReadReleaseAudit() is { } afterViewer && afterViewer.Length == auditCountBeforeViewer + 1 &&
+            afterViewer.Count(entry => MatchesReleaseEvent(entry, "Released")) == 1,
+            "The viewer commits one attributable DICOM release audit event");
         using var crossPatient = await Send(HttpMethod.Get, viewerPath.Replace("DEMO-P1", "P2", StringComparison.Ordinal), an);
-        Check(crossPatient.StatusCode == HttpStatusCode.NotFound, "The viewer rejects a study requested under another patient's ID");
+        using var unknownInstance = await Send(HttpMethod.Get, viewerPath[..viewerPath.LastIndexOf('/')] + "/1.2.826.999", an);
+        using var unknownClinicalInstance = await Send(HttpMethod.Get, dicomPath[..dicomPath.LastIndexOf('/')] + "/1.2.826.999", an);
+        Check(crossPatient.StatusCode == HttpStatusCode.NotFound && unknownInstance.StatusCode == HttpStatusCode.NotFound &&
+            unknownClinicalInstance.StatusCode == HttpStatusCode.NotFound &&
+            ReadReleaseAudit().Length == auditCountBeforeViewer + 1, "Unverified patient and instance bindings create no audit event");
         using var falseStudy = await Send(HttpMethod.Post, "api/clinical/imaging-studies", an, new ClinicalImagingRequest("P1", "1.2.826.999"));
         Check(falseStudy.StatusCode == HttpStatusCode.NotFound, "Orthanc study UID is independently checked");
         using var dicomReply = await Send(HttpMethod.Get, dicomPath, an);
         var encryptedDicom = (await dicomReply.Content.ReadFromJsonAsync<ClinicalEnvelope>())!;
         Check((await crypto.OpenAsync(encryptedDicom, correctKey, CancellationToken.None)).SequenceEqual(dicom), "Authorized DICOM download opens with patient key");
+        Check(ReadReleaseAudit().Count(entry => MatchesReleaseEvent(entry, "Released")) == 2,
+            "The clinical download alias also commits one release event");
+        using var afterAuditRead = await Send(HttpMethod.Get, doctorGrantPath, auditAdmin);
+        Check(revisionBeforeAuditRead.HasValue &&
+            (await afterAuditRead.Content.ReadFromJsonAsync<ClinicalGrantView>())?.Revision == revisionBeforeAuditRead,
+            "DICOM release auditing does not change the grant editor revision");
+
+        await WithUnavailableAudit(async () =>
+        {
+            using var unavailable = await Send(HttpMethod.Get, viewerPath, an);
+            Check(unavailable.StatusCode == HttpStatusCode.ServiceUnavailable &&
+                !(await unavailable.Content.ReadAsStringAsync()).Contains("ciphertext", StringComparison.OrdinalIgnoreCase),
+                "Authorized viewer receives 503 without the envelope when the audit write fails");
+        });
+
+        string endingSession = Token(1);
+        int beforeLogout = ReadReleaseAudit().Length;
+        Interlocked.Exchange(ref pauseNextImageRead, 1);
+        var pendingLogoutImage = Send(HttpMethod.Get, viewerPath, endingSession);
+        try
+        {
+            await imageReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            using var logout = await Send(HttpMethod.Post, "api/auth/logout", endingSession);
+            Check(logout.StatusCode == HttpStatusCode.OK, "Synthetic session ends during an in-flight DICOM read");
+        }
+        finally { releaseImageRead.TrySetResult(); }
+        using var afterLogout = await pendingLogoutImage;
+        Check(afterLogout.StatusCode == HttpStatusCode.Unauthorized &&
+            !(await afterLogout.Content.ReadAsStringAsync()).Contains("ciphertext", StringComparison.OrdinalIgnoreCase) &&
+            ReadReleaseAudit().Length == beforeLogout,
+            "In-flight session revocation returns 401 and writes no patient-scoped audit");
+        imageReadStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        releaseImageRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
         await CheckRejected(encryptedDicom, await File.ReadAllBytesAsync(observationKey), "Observation-only key cannot decrypt DICOM for the same patient");
         await ImagingFhirChecks.Run(tool, directory, Address(orthanc), publicKey, scope, fixture, users, credentials, clock);
         clock.Now = clock.Now.AddMinutes(2);
@@ -274,7 +370,41 @@ internal static class ClinicalChecks
         Check(readerGrant.StatusCode == HttpStatusCode.OK, "Administrator can grant current-read access without history access");
         using var deniedHistory = await Send(HttpMethod.Get, recordPath + "/versions/1", other);
         Check(deniedHistory.StatusCode == HttpStatusCode.NotFound, "Read without ReadHistory cannot open the original");
-        using var simpleRevoke = await Send(HttpMethod.Post, grantPath + "BV-D001/revoke", admin, new ClinicalRevocation("ReadImaging", false));
+        // Cấp quyền và liên kết ảnh thứ hai trước khi thu hồi riêng bệnh nhân thứ nhất.
+        const string secondStudiesPath = "api/imaging/patients/P2/studies";
+        using var secondGrant = await Send(HttpMethod.Put, "api/admin/clinical/patients/P2/grants/BV-D001", admin,
+            new ClinicalGrantUpdate(doctorGrant with { LinkImaging = true }, 0));
+        Check(secondGrant.StatusCode == HttpStatusCode.OK, "Second patient's image grant is active independently");
+        using var secondLink = await Send(HttpMethod.Post, "api/clinical/imaging-studies", an,
+            new ClinicalImagingRequest("P2", secondStudy));
+        Check(secondLink.StatusCode == HttpStatusCode.Created, "Second patient's DICOM is linked to a distinct study");
+        var secondRecord = (await secondLink.Content.ReadFromJsonAsync<ClinicalSaved>())!.Id;
+        string secondViewerPath = $"{secondStudiesPath}/{secondRecord:N}/images/{secondSop}";
+        using var beforeRevoke = await Send(HttpMethod.Get, "api/imaging/patients", an);
+        var beforePatients = (await beforeRevoke.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("patients");
+        using var firstAvailable = await Send(HttpMethod.Get, viewerPath, an);
+        using var secondAvailable = await Send(HttpMethod.Get, secondViewerPath, an);
+        Check(beforeRevoke.StatusCode == HttpStatusCode.OK && beforePatients.GetArrayLength() == 2 &&
+            firstAvailable.StatusCode == HttpStatusCode.OK && secondAvailable.StatusCode == HttpStatusCode.OK,
+            "Both patients' images are available in the same session before revocation");
+
+        Interlocked.Exchange(ref pauseNextImageRead, 1);
+        var pendingImage = Send(HttpMethod.Get, viewerPath, an);
+        HttpResponseMessage revokeResponse;
+        try
+        {
+            await imageReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            revokeResponse = await Send(HttpMethod.Post, grantPath + "BV-D001/revoke", admin,
+                new ClinicalRevocation("ReadImaging", false));
+        }
+        finally { releaseImageRead.TrySetResult(); }
+        using var simpleRevoke = revokeResponse;
+        using var racedImage = await pendingImage;
+        Check(racedImage.StatusCode == HttpStatusCode.NotFound &&
+            (await racedImage.Content.ReadAsByteArrayAsync()).Length == 0,
+            "Revocation during Orthanc read withholds the in-flight encrypted DICOM");
+        Check(ReadReleaseAudit().Count(entry => MatchesReleaseEvent(entry, "Denied")) >= 2,
+            "Verified DICOM denial and in-flight revocation leave an attributable audit event");
         var simple = (await simpleRevoke.Content.ReadFromJsonAsync<ClinicalGrantView>())!;
         Check(!simple.Grant.ReadImaging && simple.Imaging.Version == 0 && !simple.Imaging.Pending,
             "Revoke-only does not queue a key rotation");
@@ -282,6 +412,29 @@ internal static class ClinicalChecks
         using var deniedViewerStudies = await Send(HttpMethod.Get, "api/imaging/patients/DEMO-P1/studies", an);
         Check(deniedViewer.StatusCode == HttpStatusCode.NotFound && deniedViewerStudies.StatusCode == HttpStatusCode.NotFound,
             "Revoke-only stops imaging viewer access even while the doctor can still use the session");
+        await WithUnavailableAudit(async () =>
+        {
+            using var refused = await Send(HttpMethod.Get, viewerPath, an);
+            Check(refused.StatusCode == HttpStatusCode.NotFound &&
+                (await refused.Content.ReadAsByteArrayAsync()).Length == 0,
+                "Verified denial remains an empty 404 when its audit write fails");
+        });
+        using var afterDenialAudit = await Send(HttpMethod.Get, doctorGrantPath, auditAdmin);
+        Check((await afterDenialAudit.Content.ReadFromJsonAsync<ClinicalGrantView>())?.Revision == simple.Revision,
+            "DICOM denial auditing does not change the grant editor revision");
+        using var afterRevoke = await Send(HttpMethod.Get, "api/imaging/patients", an);
+        var remainingPatients = (await afterRevoke.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("patients");
+        Check(afterRevoke.StatusCode == HttpStatusCode.OK && remainingPatients.GetArrayLength() == 1 &&
+            remainingPatients[0].GetProperty("patientId").GetString() == "P2",
+            "Same session lists only the still-assigned patient after revocation");
+        using var remainingStudies = await Send(HttpMethod.Get, secondStudiesPath, an);
+        using var remainingImage = await Send(HttpMethod.Get, secondViewerPath, an);
+        var remainingEnvelope = await remainingImage.Content.ReadFromJsonAsync<ClinicalEnvelope>();
+        Check(remainingStudies.StatusCode == HttpStatusCode.OK && remainingImage.StatusCode == HttpStatusCode.OK &&
+            remainingEnvelope is not null && remainingEnvelope.Scope == otherScope &&
+            (await crypto.OpenAsync(remainingEnvelope, correctKey, CancellationToken.None)).SequenceEqual(secondFixture.Bytes),
+            "Remaining patient's study and encrypted DICOM stay readable in the same session");
+
         using var staleGrant = await Send(HttpMethod.Put, grantPath + "BV-D001", admin, new ClinicalGrantUpdate(doctorGrant, 1));
         Check(staleGrant.StatusCode == HttpStatusCode.Conflict, "Stale grant editor cannot restore a revoked permission");
         using var stillCanRead = await Send(HttpMethod.Get, recordPath, an);
@@ -342,8 +495,54 @@ internal static class ClinicalChecks
             "The current imaging key opens the viewer's rotated DICOM");
         Check(requestedRotationScope == scope, "Image rotation sends only the affected patient's scope to Orthanc");
 
+        var probe = new AssignmentRequest(new(scope, 2, users.Users[2].StaffId, "ReadImaging", clock.Now, clock.Now.AddMinutes(1)),
+            0, Guid.NewGuid(), Guid.NewGuid(), "Synthetic pilot");
+        using var disabled = await Send(HttpMethod.Post, $"api/clinical/patients/P1/imaging-assignments/{Guid.NewGuid()}/sponsor", an, probe);
+        Check(disabled.StatusCode == HttpStatusCode.NotFound, "Legacy mode keeps Phase 2 transitions disabled");
+        await app.StopAsync();
+        await CheckAssignmentRuntime(settings, users, credentials, clock, scope, viewerPath);
+
         string Token(int id) => app.Services.GetRequiredService<SessionStore>().Create(users.Users[id].StaffId,
             AuthenticatorService.SessionVersion(users.Users[id], credentials.Records[id]))!.Value.Token;
+
+        // Mỗi lần đọc dùng dữ liệu đã lưu cho đến khi được đọc lại từ đĩa.
+        JsonElement[] ReadReleaseAudit()
+        {
+            if (!Directory.Exists(auditPath)) return [];
+            return Directory.EnumerateFiles(auditPath, "*.json")
+                .Select(file => JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(file))).ToArray();
+        }
+
+        /// <summary>Đối chiếu các khóa giả của lần tải hiện tại và quyết định cuối.</summary>
+        /// <param name="entry">Sự kiện được đọc từ bản ghi trên đĩa.</param>
+        /// <param name="outcome">Kết quả cần tìm trong bản ghi thử.</param>
+        bool MatchesReleaseEvent(JsonElement entry, string outcome) =>
+            entry.GetProperty("accountId").GetInt32() == 1 &&
+            entry.GetProperty("patientScope").GetGuid() == scope &&
+            entry.GetProperty("studyRecordId").GetGuid() == imaging.Id &&
+            entry.GetProperty("instanceUid").GetString() == sop &&
+            entry.GetProperty("operation").GetString() == "DicomRelease" &&
+            entry.GetProperty("outcome").GetString() == outcome &&
+            entry.GetProperty("atUtc").GetDateTimeOffset().Offset == TimeSpan.Zero &&
+            entry.EnumerateObject().Count() == 7;
+
+        /// <summary>Thay thư mục audit bằng một tệp thường để mô phỏng lỗi lưu trữ.</summary>
+        /// <param name="check">Kiểm tra HTTP chạy trong khi audit không ghi được.</param>
+        async Task WithUnavailableAudit(Func<Task> check)
+        {
+            string savedAuditPath = auditPath + ".saved";
+            Directory.Move(auditPath, savedAuditPath);
+            try
+            {
+                await File.WriteAllTextAsync(auditPath, "synthetic audit storage failure");
+                await check();
+            }
+            finally
+            {
+                File.Delete(auditPath);
+                Directory.Move(savedAuditPath, auditPath);
+            }
+        }
 
         async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? token, object? payload = null)
         {

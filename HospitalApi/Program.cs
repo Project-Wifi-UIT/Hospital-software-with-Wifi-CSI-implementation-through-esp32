@@ -82,7 +82,14 @@ public static class ApiHost
         builder.Services.AddScoped<AuthService>();
         builder.Services.AddScoped<AdminService>();
         builder.Services.AddSingleton<IFhirObservationService>(sp => new FhirObservationService(sp.GetRequiredService<TimeProvider>()));
-        if (clinicalEnabled) ClinicalEndpoints.Register(builder.Services, builder.Configuration);
+        if (clinicalEnabled)
+        {
+            bool phase2 = builder.Configuration.GetValue<bool>("Clinical:Phase2:Enabled");
+            builder.Services.AddSingleton(sp => new AssignmentAuthority(builder.Configuration,
+                sp.GetRequiredService<IUserRepository>(), sp.GetRequiredService<TimeProvider>(), phase2));
+            builder.Services.AddSingleton<ClinicalAccess>();
+            ClinicalEndpoints.Register(builder.Services, builder.Configuration);
+        }
         if (clinicalEnabled && builder.Configuration.GetValue<bool>("Clinical:RunRotationWorker"))
             builder.Services.AddHostedService<ClinicalRotationWorker>();
         // Gioi han tan suat theo IP: 12 yeu cau/phut cho xac thuc, 60 yeu cau/phut cho luong thiet bi CSI-FHIR va 120 yeu cau/phut cho toan API.
@@ -185,30 +192,8 @@ public static class ApiHost
         authenticated.AddEndpointFilter(async (context, next) =>
         {
             var ctx = context.HttpContext;
-            var sessionStore = ctx.RequestServices.GetRequiredService<SessionStore>();
-            string? bearer = Token(ctx);
-            var session = sessionStore.Find(bearer);
-            if (session is null) return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
-            var user = await ctx.RequestServices.GetRequiredService<IUserRepository>().FindAsync(session.StaffId);
-            var authenticator = user is null ? null : await ctx.RequestServices.GetRequiredService<IAuthenticatorRepository>().Get(user.UserId);
-            if (user is null || user.ApprovalStatus is "SUSPENDED" or "REJECTED" || authenticator is null)
-                return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
-
-            string currentVersion = AuthenticatorService.SessionVersion(user, authenticator);
-            if (session.CredentialVersion != currentVersion)
-            {
-                // Cho phep phien dang cho duyet (PENDING) tu dong nang cap 1 lan duy nhat khi admin duyet thanh APPROVED.
-                // Cac thao tac thu hoi phien, doi mat khau, khoa tai khoan hay doi phong van lam lech version va bi tu choi 401.
-                bool approvedTransition = session.PendingApproval
-                    && user.ApprovalStatus == "APPROVED"
-                    && user.TokenVersion > 1
-                    && session.CredentialVersion == AuthenticatorService.SessionVersion(
-                        user with { TokenVersion = user.TokenVersion - 1 }, authenticator);
-                if (!approvedTransition)
-                    return Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
-                sessionStore.MarkApproved(bearer!, currentVersion);
-            }
-
+            var user = await FindCurrentUserAsync(ctx);
+            if (user is null) return InvalidSession();
             ctx.Items["AuthenticatedUser"] = user;
             return await next(context);
         });
@@ -295,6 +280,40 @@ public static class ApiHost
         ? HospitalApiMessage : message;
     private static bool IsServerFailure(string message) => message == AuthService.ConnectionError || message == AuthService.ConfigurationError
         || message.StartsWith("Cơ sở dữ liệu") || message.StartsWith("Không thể hoàn tất");
+    internal static IResult InvalidSession() => Results.Json(new ApiResult(false, "Vui lòng đăng nhập lại."), statusCode: 401);
+
+    /// <summary>Đối chiếu phiên, trạng thái tài khoản và phiên bản thông tin xác thực hiện tại.</summary>
+    /// <param name="ctx">Yêu cầu chứa bearer token do bộ lọc xác thực tiếp nhận.</param>
+    internal static async Task<User?> FindCurrentUserAsync(HttpContext ctx)
+    {
+        var sessionStore = ctx.RequestServices.GetRequiredService<SessionStore>();
+        string? bearer = Token(ctx);
+        var session = sessionStore.Find(bearer);
+        if (session is null) return null;
+        var user = await ctx.RequestServices.GetRequiredService<IUserRepository>().FindAsync(session.StaffId);
+        var authenticator = user is null ? null : await ctx.RequestServices.GetRequiredService<IAuthenticatorRepository>().Get(user.UserId);
+        if (user is null || user.ApprovalStatus is "SUSPENDED" or "REJECTED" || authenticator is null)
+            return null;
+
+        string currentVersion = AuthenticatorService.SessionVersion(user, authenticator);
+        if (session.CredentialVersion != currentVersion)
+        {
+            // Cho phep phien dang cho duyet (PENDING) tu dong nang cap 1 lan duy nhat khi admin duyet thanh APPROVED.
+            // Cac thao tac thu hoi phien, doi mat khau, khoa tai khoan hay doi phong van lam lech version va bi tu choi 401.
+            bool approvedTransition = session.PendingApproval
+                && user.ApprovalStatus == "APPROVED"
+                && user.TokenVersion > 1
+                && session.CredentialVersion == AuthenticatorService.SessionVersion(
+                    user with { TokenVersion = user.TokenVersion - 1 }, authenticator);
+            if (!approvedTransition)
+                return null;
+            sessionStore.MarkApproved(bearer!, currentVersion);
+        }
+
+        // Phiên có thể bị thu hồi trong lúc đọc tài khoản hoặc thông tin MFA.
+        return sessionStore.Find(bearer)?.CredentialVersion == currentVersion ? user : null;
+    }
+
     private static User Current(HttpContext ctx) => (User)ctx.Items["AuthenticatedUser"]!;
     private static string? Token(HttpContext ctx)
     {

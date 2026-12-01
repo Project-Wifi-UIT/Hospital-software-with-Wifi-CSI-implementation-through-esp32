@@ -19,6 +19,21 @@ Trong WinForms, bác sĩ chọn **Imaging Studies** để tra cứu lần chụp
 
 Áp dụng `database/006-hospital-workflow.sql` sau các migration hiện có. Bảng `dbo.HospitalWorkflowState` lưu quyền, nhật ký thay đổi quyền, danh mục hồ sơ, con trỏ phiên bản, trạng thái đổi khóa và ghi chú bàn giao. Có thể đặt `Workflow__LocalPath` đến một tệp riêng để thử bằng một tiến trình API và kho FHIR cục bộ. Với nhiều tiến trình, dùng SQL Server làm kho dùng chung.
 
+Trước khi bật hai tuyến tải ảnh DICOM, áp dụng `database/007-dicom-release-audit.sql` sau migration 006. Chạy truy vấn sau bằng tài khoản `hospital_app` trong đúng cơ sở dữ liệu. Kết quả mong đợi gồm mã đối tượng của bảng khác NULL và các quyền theo thứ tự `1, 0, 0, 0, 0`.
+
+```sql
+SELECT OBJECT_ID(N'dbo.DicomReleaseAudit', N'U') AS TableId,
+       HAS_PERMS_BY_NAME('dbo.DicomReleaseAudit', 'OBJECT', 'INSERT') AS CanInsert,
+       HAS_PERMS_BY_NAME('dbo.DicomReleaseAudit', 'OBJECT', 'SELECT') AS CanRead,
+       HAS_PERMS_BY_NAME('dbo.DicomReleaseAudit', 'OBJECT', 'UPDATE') AS CanUpdate,
+       HAS_PERMS_BY_NAME('dbo.DicomReleaseAudit', 'OBJECT', 'DELETE') AS CanDelete,
+       HAS_PERMS_BY_NAME('dbo.DicomReleaseAudit', 'OBJECT', 'ALTER') AS CanAlter;
+```
+
+Trong cơ sở dữ liệu thử biệt lập, tải một ảnh tổng hợp và dùng tài khoản kiểm thử có quyền đọc để đối chiếu đúng một hàng `Released` cho lần tải. Hàng này ghi nhận quyết định cấp gói mã hóa tại API. Nếu bảng hoặc quyền ghi bị thiếu, yêu cầu hợp lệ trả 503 và giữ lại gói. Từ chối có liên kết đã xác minh được ghi với kết quả `Denied` và trả 404 kể cả khi ghi lỗi. Ở chế độ tệp một tiến trình, mỗi sự kiện là một tệp JSON trong thư mục `<Workflow__LocalPath>.dicom-release-audit`. Khi quay lại bản API cũ, giữ bảng và các sự kiện đã ghi. Việc áp dụng trên môi trường thật cần phê duyệt triển khai và chính sách lưu giữ nhật ký trước khi dùng dữ liệu bệnh nhân.
+
+Tuyến tải Clinical xác minh ảnh qua liên kết patient, study và instance từ Orthanc. Tuyến viewer còn đối chiếu ImagingStudy đang ở trạng thái `available` và có instance tương ứng. Khi không được phép tải ngay từ đầu, API chỉ dùng ImagingStudy để xác minh liên kết cho nhật ký từ chối. Bước chốt không gọi Orthanc hoặc FHIR trong giao dịch SQL. Tra cứu lại tài khoản và thông tin MFA dưới khóa có thể kéo dài thời gian giữ khóa khi SQL chậm. Luồng sửa quyền kết thúc tra cứu tài khoản trước khi lấy khóa workflow của bệnh nhân.
+
 Màn hình ảnh dùng quyền Clinical trong `HospitalWorkflowState`. Khi chuyển từ bản demo PR #14, đối chiếu các phân công cần giữ và cấp qua màn hình quản trị Clinical. Kiểm tra migration workflow trước khi bật tính năng. Các bảng riêng từ `006-imaging-access.sql` của bản demo cũ không cần cho nhánh tích hợp.
 
 Trong màn hình quản trị, chọn **Quyền hồ sơ và phòng** để tải và lưu phân công theo mã nhân viên cùng mã bệnh nhân. Chọn quyền cần thu rồi dùng **Chỉ thu hồi quyền** hoặc **Thu hồi kèm đổi khóa**. Đổi khóa áp dụng cho `Read` và `ReadImaging`. **Bỏ phân phòng điều dưỡng** dùng mã nhân viên, cập nhật `ManagedRoom` và buộc phiên cũ đăng nhập lại. Phân công phòng hiện vẫn hoạt động theo nguyên tắc một phòng cho mỗi điều dưỡng và nhiều điều dưỡng có thể cùng một phòng.
@@ -103,3 +118,47 @@ dotnet run --project HospitalUsers.ImagingSmokeTests/HospitalUsers.ImagingSmokeT
 ```
 
 Bộ thử dùng dữ liệu giả lập, kho cục bộ và phản hồi Azure FHIR giả lập. Bộ thử kiểm tra nhập lại, dùng lại ID FHIR, ngăn dữ liệu trùng UID, giải mã DICOM trong WinForms, thu hồi khi phiên vẫn đăng nhập và đổi khóa. CI chạy smoke mặc định, còn hai lệnh trên dùng chương trình CP-ABE đã build để kiểm tra cả luồng bảo mật và WinForms. Hoàn tất kiểm thử vận hành với Azure FHIR và Orthanc riêng của nhóm trước khi bật dữ liệu thật.
+
+## Phase 2 · Phân công đọc ảnh / Imaging assignments
+
+**VI.** Mặc định API dùng grant cũ. Đặt `Clinical:Phase2:Enabled=true` và khởi động lại HospitalApi để chuyển sang chế độ chỉ cấp `ReadImaging` qua phân công đã kích hoạt. Trong chế độ này mọi grant Clinical cũ (kể cả cấu hình ban đầu) đều mất hiệu lực và API chặn lệnh PUT cấp quyền trực tiếp. Các thao tác Clinical khác như ghi quan sát và nhập ảnh cũng bị chặn. Tuyến quản trị thu hồi vẫn hủy mọi đề nghị đang chờ và mọi phân công đọc ảnh của nhân viên đó cho bệnh nhân, kể cả phân công chưa đến ngày bắt đầu. Khi trở lại chế độ cũ, các grant cũ chưa thu hồi có thể có hiệu lực trở lại.
+
+**EN.** The pilot treats HospitalApi operator configuration as the root appointment authority. Set the mode at startup. Supply appointments through the server-owned reloadable `Clinical:AccessFile`. Under `Clinical:Phase2:Appointments`, key each row by its immutable 32-digit appointment GUID. Allocate a fresh GUID for a replacement appointment. Set `Revoked` to true to withdraw one. A changed or missing account, scope, role, capability, verification flag or effective window can invalidate a dependent assignment on its next read. Account role changes that still meet the appointment requirements retain access.
+
+Example synthetic appointment row (inside `Appointments`):
+
+```json
+{
+  "123456781234123412341234567890ab": {
+    "Verified": true, "Revoked": false,
+    "AccountId": 7, "StaffId": "BV-D007",
+    "PatientScope": "275d6b97e4994d0ca2fe457009d256aa",
+    "Role": "AttendingDoctor", "Capabilities": "Sponsor",
+    "ValidFrom": "2026-11-01T00:00:00Z", "ValidUntil": "2026-12-01T00:00:00Z"
+  }
+}
+```
+
+**Gọi API / HTTP contract.** POST a bearer-authenticated request to `/api/clinical/patients/{fhirPatientId}/imaging-assignments/{assignmentGuid}/{step}`. Use a fresh assignment GUID for sponsorship. All three requests repeat identical terms and the same recipient appointment. Each actor supplies their own appointment ID. The server resolves those IDs against the operator source and current account records.
+
+| Step | ExpectedRevision | Yêu cầu / Requirement |
+| --- | --- | --- |
+| `sponsor` | 0 | Clinical sponsor with `Sponsor` supplies a care need. Recipient is an appointed attending or resident doctor. |
+| `approve` | 1 | Independent clinical approver with `Approve`, distinct from sponsor and recipient. |
+| `activate` | 2 | Appointed staff access officer with `Activate`. |
+
+```json
+{
+  "expectedRevision": 0,
+  "actorAppointment": "12345678-1234-1234-1234-1234567890ab",
+  "recipientAppointment": "a2222222-2222-2222-2222-222222222222",
+  "terms": {
+    "patientScope": "275d6b97-e499-4d0c-a2fe-457009d256aa",
+    "accountId": 2, "staffId": "BV-D002", "permission": "ReadImaging",
+    "startsAt": "2026-11-29T08:00:00Z", "endsAt": "2026-11-29T16:00:00Z"
+  },
+  "careNeed": "Synthetic pilot review"
+}
+```
+
+Omit `careNeed` after sponsorship. A successful response returns the assignment ID and new revision. Stale revisions or changed terms return 409. The effective interval includes its start and excludes its end. The API stores activation, exact patient bindings and actor decisions in one patient workflow write. The existing viewer, clinical record, key plan and DICOM release checks consume this assignment. Run the API smoke command above to exercise legacy and cutover against the same synthetic workflow data.

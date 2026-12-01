@@ -20,7 +20,6 @@ internal static class ClinicalEndpoints
 {
     public static void Register(IServiceCollection services, IConfiguration configuration)
     {
-        services.AddSingleton<ClinicalAccess>();
         services.AddSingleton(new ClinicalCryptography(configuration["Clinical:AbeTool"] ?? ClinicalCryptography.DefaultTool));
         if (configuration["Clinical:AzureFhirUrl"] is { Length: > 0 } azureFhirUrl)
         {
@@ -55,6 +54,7 @@ internal static class ClinicalEndpoints
     public static void Map(RouteGroupBuilder authenticated)
     {
         var group = authenticated.MapGroup("/clinical");
+        ImagingAssignmentEndpoints.Map(group);
         group.MapPost("/observations", WriteObservationAsync);
         group.MapPost("/imaging-studies", LinkImagingAsync);
         group.MapGet("/records/{id:guid}", ReadRecordAsync);
@@ -78,7 +78,7 @@ internal static class ClinicalEndpoints
         var patient = access.FindById(input.PatientId);
         if (patient is null) return Denied();
         var policy = await access.StateAsync(patient.Scope, cancellationToken);
-        if (!access.Allows(doctor, patient, policy, "Write")) return Denied();
+        if (!await access.AllowsAsync(doctor, patient, policy, "Write")) return Denied();
         var observation = fhir.ConvertDoctorObservation(input, doctor.StaffId, doctor.FullName);
         if (observation.Outcome != FhirObservationOutcome.Success)
             return Results.BadRequest(new ApiResult(false, observation.ToMessage("Thông tin quan sát")));
@@ -105,7 +105,7 @@ internal static class ClinicalEndpoints
         if (patient is null) return Denied();
         var doctor = Current(ctx);
         var policy = await access.StateAsync(patient.Scope, cancellationToken);
-        if (!access.Allows(doctor, patient, policy, "LinkImaging")) return Denied();
+        if (!await access.AllowsAsync(doctor, patient, policy, "LinkImaging")) return Denied();
         if (policy?.Policy("imaging").Pending == true) return StaleVersion();
         var id = ImagingStudyId(patient.Scope, input.StudyInstanceUid);
         int version = policy?.Policy("imaging").Version ?? 0;
@@ -199,7 +199,7 @@ internal static class ClinicalEndpoints
         var doctor = Current(ctx);
         if (access.FindByHospitalId(patientId) is not { DicomPatientId: { } dicomId } patient ||
             !DicomFixture.IsDemoPatient(patient.HospitalPatientId) || !DicomFixture.IsDemoPatient(dicomId) ||
-            !access.Allows(doctor, patient, await access.StateAsync(patient.Scope, cancellationToken), "LinkImaging"))
+            !await access.AllowsAsync(doctor, patient, await access.StateAsync(patient.Scope, cancellationToken), "LinkImaging"))
             return Results.NotFound();
         if (!MediaTypeHeaderValue.TryParse(ctx.Request.ContentType, out var mediaType) ||
             !string.Equals(mediaType.MediaType, "application/dicom", StringComparison.OrdinalIgnoreCase))
@@ -236,7 +236,7 @@ internal static class ClinicalEndpoints
             var status = await workflow.ReadLockedAsync<ClinicalPatientState, HttpStatusCode>(
                 ClinicalAccess.StateKey(patient.Scope), async state =>
                 {
-                    if (!access.Allows(doctor, patient, state, "LinkImaging")) return HttpStatusCode.Forbidden;
+                    if (!await access.AllowsAsync(doctor, patient, state, "LinkImaging")) return HttpStatusCode.Forbidden;
                     if (state?.Policy("imaging").Pending == true) return HttpStatusCode.Conflict;
                     var match = await orthanc.VerifyOriginalAsync(patient, uids, digest, deadline.Token);
                     if (match != HttpStatusCode.NotFound) return match;
@@ -265,7 +265,7 @@ internal static class ClinicalEndpoints
         CancellationToken cancellationToken)
     {
         if (access.FindByHospitalId(patientId) is not { DicomPatientId: { Length: > 0 } dicomId } patient ||
-            !access.Allows(Current(ctx), patient, await access.StateAsync(patient.Scope, cancellationToken), "LinkImaging"))
+            !await access.AllowsAsync(Current(ctx), patient, await access.StateAsync(patient.Scope, cancellationToken), "LinkImaging"))
             return Results.NotFound();
         return Results.Ok(new { patientId, FhirPatientId = patient.PatientId, DicomPatientId = dicomId });
     }
@@ -280,7 +280,7 @@ internal static class ClinicalEndpoints
         foreach (var patient in access.Patients().OrderBy(patient => patient.HospitalPatientId, StringComparer.Ordinal))
         {
             if (access.FindByHospitalId(patient.HospitalPatientId)?.Scope != patient.Scope ||
-                !access.Allows(doctor, patient, await access.StateAsync(patient.Scope, cancellationToken), "ReadImaging")) continue;
+                !await access.AllowsAsync(doctor, patient, await access.StateAsync(patient.Scope, cancellationToken), "ReadImaging")) continue;
             if (patients.Count == limit) return Results.Ok(new { patients, truncated = true });
             patients.Add(new { PatientId = patient.HospitalPatientId, patient.DisplayName });
         }
@@ -294,7 +294,7 @@ internal static class ClinicalEndpoints
         var doctor = Current(ctx);
         if (access.FindByHospitalId(patientId) is not { } patient) return Results.NotFound();
         var state = await access.StateAsync(patient.Scope, cancellationToken);
-        if (!access.Allows(doctor, patient, state, "ReadImaging")) return Results.NotFound();
+        if (!await access.AllowsAsync(doctor, patient, state, "ReadImaging")) return Results.NotFound();
         var studies = new List<ImagingListItem>();
         if (state?.Policy("imaging").Pending != true)
         {
@@ -317,7 +317,7 @@ internal static class ClinicalEndpoints
             }
         }
         var latest = await access.StateAsync(patient.Scope, cancellationToken);
-        if (!access.Allows(doctor, patient, latest, "ReadImaging")) return Results.NotFound();
+        if (!await access.AllowsAsync(doctor, patient, latest, "ReadImaging")) return Results.NotFound();
         if (latest?.Policy("imaging") != state?.Policy("imaging")) return StaleVersion();
         return Results.Ok(new { studies = studies.OrderByDescending(study => study.Date).ThenBy(study => study.StudyId).Take(limit),
             truncated = studies.Count > limit });
@@ -369,14 +369,14 @@ internal static class ClinicalEndpoints
             (record.RootId ?? envelope.Id) != id || access.FindByScope(envelope.Scope) is not { } patient) return null;
         var state = await access.StateAsync(patient.Scope, cancellationToken);
         var permission = envelope.Kind switch { "Observation" => "Read", "ImagingStudy" => "ReadImaging", _ => null };
-        if (permission is null || !access.Allows(Current(ctx), patient, state, permission)) return null;
+        if (permission is null || !await access.AllowsAsync(Current(ctx), patient, state, permission)) return null;
         if (!CurrentPolicy(envelope, state))
         {
             await access.QueueStaleRecordAsync(envelope, cancellationToken);
             return null;
         }
         return new(last?.Description.Number ?? 1, envelope,
-            envelope.Kind == "Observation" && access.Allows(Current(ctx), patient, state, "Update"));
+            envelope.Kind == "Observation" && await access.AllowsAsync(Current(ctx), patient, state, "Update"));
     }
 
     private static async Task<IResult> ReadHistoryAsync(Guid id, HttpContext ctx, ClinicalAccess access,
@@ -399,7 +399,7 @@ internal static class ClinicalEndpoints
             envelope.Scope != root.Envelope.Scope || access.FindByScope(envelope.Scope) is not { } patient)
             return Results.NotFound();
         var latest = await access.StateAsync(envelope.Scope, cancellationToken);
-        if (!access.Allows(Current(ctx), patient, latest, "Read") || !access.Allows(Current(ctx), patient, latest, "ReadHistory"))
+        if (!await access.AllowsAsync(Current(ctx), patient, latest, "Read") || !await access.AllowsAsync(Current(ctx), patient, latest, "ReadHistory"))
             return Results.NotFound();
         if (!CurrentPolicy(envelope, latest))
         {
@@ -416,7 +416,7 @@ internal static class ClinicalEndpoints
         if (root?.Envelope is not { Kind: "Observation" } envelope || envelope.Id != id || root.RootId is not null ||
             access.FindByScope(envelope.Scope) is not { } patient) return null;
         var state = await access.StateAsync(patient.Scope, cancellationToken);
-        return access.Allows(Current(ctx), patient, state, "Read") && access.Allows(Current(ctx), patient, state, "ReadHistory") ? root : null;
+        return await access.AllowsAsync(Current(ctx), patient, state, "Read") && await access.AllowsAsync(Current(ctx), patient, state, "ReadHistory") ? root : null;
     }
 
     private static async Task<IResult> UpdateObservationAsync(Guid id, ClinicalCorrection input, HttpContext ctx, ClinicalAccess access,
@@ -452,7 +452,7 @@ internal static class ClinicalEndpoints
             null, store, cancellationToken)) return StaleVersion();
 
         var state = await access.StateAsync(patient.Scope, cancellationToken);
-        if (!access.Allows(doctor, patient, state, "Read") || !access.Allows(doctor, patient, state, "Update") || !CurrentPolicy(envelope, state))
+        if (!await access.AllowsAsync(doctor, patient, state, "Read") || !await access.AllowsAsync(doctor, patient, state, "Update") || !CurrentPolicy(envelope, state))
             return StaleVersion();
         var saved = await workflow.ChangeAsync<RecordHistory, ClinicalVersion?>(RecordKey(id), existing =>
         {
@@ -471,15 +471,15 @@ internal static class ClinicalEndpoints
         envelope.PolicyVersion == (state?.Policy(ClinicalAccess.Category(envelope.Kind)).Version ?? 0);
 
     private static Task<IResult> ReadDicomAsync(Guid id, string instanceUid, HttpContext ctx,
-        ClinicalAccess access, IClinicalStore store, ClinicalOrthanc orthanc, CancellationToken cancellationToken) =>
-        ReadProtectedDicomAsync(id, instanceUid, null, ctx, access, store, orthanc, cancellationToken);
+        ClinicalAccess access, IClinicalStore store, ClinicalOrthanc orthanc, IWorkflowStore workflow, CancellationToken cancellationToken) =>
+        ReadProtectedDicomAsync(id, instanceUid, null, ctx, access, store, orthanc, workflow, cancellationToken);
 
     private static Task<IResult> ReadViewerDicomAsync(string patientId, Guid id, string instanceUid, HttpContext ctx,
-        ClinicalAccess access, IClinicalStore store, ClinicalOrthanc orthanc, CancellationToken cancellationToken) =>
-        ReadProtectedDicomAsync(id, instanceUid, patientId, ctx, access, store, orthanc, cancellationToken);
+        ClinicalAccess access, IClinicalStore store, ClinicalOrthanc orthanc, IWorkflowStore workflow, CancellationToken cancellationToken) =>
+        ReadProtectedDicomAsync(id, instanceUid, patientId, ctx, access, store, orthanc, workflow, cancellationToken);
 
     private static async Task<IResult> ReadProtectedDicomAsync(Guid id, string instanceUid, string? hospitalPatientId, HttpContext ctx,
-        ClinicalAccess access, IClinicalStore store, ClinicalOrthanc orthanc, CancellationToken cancellationToken)
+        ClinicalAccess access, IClinicalStore store, ClinicalOrthanc orthanc, IWorkflowStore workflow, CancellationToken cancellationToken)
     {
         if (!ClinicalOrthanc.IsUid(instanceUid)) return Results.BadRequest(new ApiResult(false, "SOP Instance UID không hợp lệ."));
         var record = await store.FindAsync(id, cancellationToken);
@@ -489,23 +489,72 @@ internal static class ClinicalEndpoints
             access.FindByScope(envelope.Scope) is not { } patient ||
             hospitalPatientId is not null && access.FindByHospitalId(hospitalPatientId)?.Scope != patient.Scope)
             return Results.NotFound();
+        var account = Current(ctx);
         var policy = await access.StateAsync(patient.Scope, cancellationToken);
-        if (!access.Allows(Current(ctx), patient, policy, "ReadImaging") || !CurrentPolicy(envelope, policy) ||
-            policy?.Policy("imaging").Pending == true) return Results.NotFound();
-        if (hospitalPatientId is not null &&
-            (await store.ReadImagingStudyAsync(record, cancellationToken) is not { } canonical ||
-                StudyText(canonical, "status") != "available" || !MatchesStudy(canonical, record.StudyResourceId, patient, study) ||
-                !StudyInstances(canonical).Contains(instanceUid, StringComparer.Ordinal))) return Results.NotFound();
-        var dicom = await orthanc.ReadInstanceAsync(patient, study, instanceUid, cancellationToken);
-        var latest = await access.StateAsync(patient.Scope, cancellationToken);
-        if (dicom is null || !CurrentPolicy(envelope, latest) || latest?.Policy("imaging").Pending == true ||
-            !access.Allows(Current(ctx), patient, latest, "ReadImaging")) return Results.NotFound();
-        if (!CurrentPolicy(dicom, latest))
+        bool initiallyAllowed = await MayRead(account, policy);
+        bool denied = !initiallyAllowed;
+        bool queueStale = false;
+        ClinicalEnvelope? dicom = null;
+        try
         {
-            await access.QueueStaleRecordAsync(dicom, cancellationToken);
+            // Khi đã từ chối, chỉ dùng dữ liệu nghiên cứu phía máy chủ để xác minh UID, không tải ảnh.
+            if ((!initiallyAllowed || hospitalPatientId is not null) && !await HasCanonicalInstanceAsync())
+                return Results.NotFound();
+            if (initiallyAllowed)
+            {
+                dicom = await orthanc.ReadInstanceAsync(patient, study, instanceUid, cancellationToken);
+                // Chụp lại liên kết FHIR sau khi tải ảnh; tránh gọi FHIR trong giao dịch SQL.
+                if (dicom is null || hospitalPatientId is not null && !await HasCanonicalInstanceAsync())
+                {
+                    var current = await ApiHost.FindCurrentUserAsync(ctx);
+                    return current?.UserId == account.UserId ? Results.NotFound() : ApiHost.InvalidSession();
+                }
+            }
+
+            var decision = await workflow.DecideDicomReleaseAsync(account.UserId, patient.Scope, id, instanceUid,
+                DecideAsync, cancellationToken);
+            if (decision == DicomReleaseDecision.InvalidSession) return ApiHost.InvalidSession();
+            if (decision == DicomReleaseDecision.Released) return Results.Ok(dicom);
+            if (queueStale && dicom is not null) await access.QueueStaleRecordAsync(dicom, cancellationToken);
             return Results.NotFound();
         }
-        return Results.Ok(dicom);
+        catch (Exception ex) when (denied && !cancellationToken.IsCancellationRequested)
+        {
+            // Giữ phản hồi thống nhất khi việc xác minh hoặc ghi nhận một yêu cầu đã bị từ chối gặp lỗi.
+            ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("DicomReleaseAudit")
+                .LogWarning("Không hoàn tất ghi nhận từ chối DICOM ({ExceptionType}).", ex.GetType().Name);
+            return Results.NotFound();
+        }
+
+        /// <summary>Đối chiếu quyền đọc và phiên bản chính sách của hồ sơ.</summary>
+        /// <param name="user">Tài khoản đã xác minh.</param>
+        /// <param name="state">Trạng thái quyền hiện tại của bệnh nhân.</param>
+        async Task<bool> MayRead(User user, ClinicalPatientState? state) =>
+            await access.AllowsAsync(user, patient, state, "ReadImaging") && CurrentPolicy(envelope, state) &&
+            state?.Policy("imaging").Pending != true;
+
+        // Tuyến viewer dựa trên ImagingStudy. Tuyến clinical đã dùng liên kết Orthanc khi được phép tải.
+        // Khi từ chối ngay từ đầu, đối chiếu FHIR để xác minh nguồn gốc mà không tải ảnh từ Orthanc.
+        async Task<bool> HasCanonicalInstanceAsync() =>
+            await store.ReadImagingStudyAsync(record, cancellationToken) is { } canonical &&
+            StudyText(canonical, "status") == "available" && MatchesStudy(canonical, record.StudyResourceId, patient, study) &&
+            StudyInstances(canonical).Contains(instanceUid, StringComparer.Ordinal);
+
+        /// <summary>Ra quyết định trong khi kho workflow giữ khóa trạng thái bệnh nhân.</summary>
+        /// <param name="state">Trạng thái đọc được dưới khóa cùng giao dịch ghi audit.</param>
+        async Task<DicomReleaseDecision> DecideAsync(ClinicalPatientState? state)
+        {
+            var current = await ApiHost.FindCurrentUserAsync(ctx);
+            if (current is null || current.UserId != account.UserId) return DicomReleaseDecision.InvalidSession;
+            if (access.FindByScope(patient.Scope) is not { } mapped || mapped.PatientId != patient.PatientId ||
+                mapped.DicomPatientId != patient.DicomPatientId ||
+                hospitalPatientId is not null && access.FindByHospitalId(hospitalPatientId)?.Scope != patient.Scope)
+                return DicomReleaseDecision.Unverified;
+            bool allowed = initiallyAllowed && await MayRead(current, state);
+            queueStale = allowed && dicom is not null && !CurrentPolicy(dicom, state);
+            denied = !allowed || queueStale;
+            return denied ? DicomReleaseDecision.Denied : DicomReleaseDecision.Released;
+        }
     }
 
     private static async Task<ClinicalEnvelope> SealAsync(ClinicalCryptography crypto, IConfiguration configuration,

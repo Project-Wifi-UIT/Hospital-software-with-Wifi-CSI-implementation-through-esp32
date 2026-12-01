@@ -131,11 +131,14 @@ internal static class Program
         await Until(() => preview.Image is not null, "retry encrypted DICOM");
         Check(preview.Image is not null, "Retry restores the preview");
 
-        fixture.ImageStatus = 404;
-        open.PerformClick();
+        // Chỉ thu hồi quyền đọc danh sách; giữ nguyên ảnh và không bấm nút trên form.
+        int downloadsBeforeRevoke = fixture.ImageRequests;
+        fixture.StudiesRevoked = true;
         await Until(() => studies.Items.Count == 0, "cleared study after 404");
         Check(preview.Image is null && !open.Enabled, "404 removes study metadata and preview");
 
+        Check(fixture.ImageRequests == downloadsBeforeRevoke, "Idle revocation clears preview without downloading image again");
+        fixture.StudiesRevoked = false;
         patients.SelectedIndex = 1;
         await Until(() => studies.Items.Count == 2, "second patient's studies");
         studies.SelectedIndex = 0;
@@ -188,6 +191,7 @@ internal sealed class ImagingFixture(DirectoryInfo work, ClinicalEnvelope envelo
     internal string? SelectedKey { get; set; }
     private int imageRequests;
     private int invalidBearerRequests;
+    internal volatile bool StudiesRevoked;
     internal volatile int ImageStatus = 200;
     internal int ImageRequests => Volatile.Read(ref imageRequests);
     internal int InvalidBearerRequests => Volatile.Read(ref invalidBearerRequests);
@@ -223,6 +227,7 @@ internal sealed class ImagingFixture(DirectoryInfo work, ClinicalEnvelope envelo
                 break;
             case "/api/imaging/patients/DEMO-P1/studies":
             case "/api/imaging/patients/DEMO-P2/studies":
+                if (StudiesRevoked) { response.StatusCode = 404; break; }
                 await response.WriteAsJsonAsync(new
                 {
                     studies = new[]

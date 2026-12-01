@@ -10,12 +10,13 @@ internal sealed record ClinicalPermissionAudit(string Actor, string Target, stri
 internal sealed record ClinicalPatientState(Dictionary<string, ClinicalGrant> Grants,
     Dictionary<string, ClinicalPolicyStatus> Policies, List<ClinicalPermissionAudit> Audit)
 {
+    public Dictionary<Guid, StoredImagingAssignment> Assignments { get; init; } = [];
     public Dictionary<Guid, string> Records { get; init; } = [];
     public static ClinicalPatientState Empty() => new(new(StringComparer.Ordinal), new(StringComparer.Ordinal), []);
     public ClinicalPolicyStatus Policy(string category) => Policies.GetValueOrDefault(category) ?? new(0, false);
 }
 
-internal sealed class ClinicalAccess(IConfiguration configuration, TimeProvider clock, IWorkflowStore store)
+internal sealed class ClinicalAccess(IConfiguration configuration, TimeProvider clock, IWorkflowStore store, AssignmentAuthority authority)
 {
     public ClinicalPatient? FindById(string? patientId) =>
         IsFhirId(patientId) ? Find("PatientId", patientId!) : null;
@@ -82,14 +83,23 @@ internal sealed class ClinicalAccess(IConfiguration configuration, TimeProvider 
 
         bool CanSave(ClinicalPatientState? current) => version == (current?.Policy(category).Version ?? 0) &&
             (category != "imaging" || current?.Policy(category).Pending != true) &&
-            Allows(doctor, patient, current, permission) && (permission != "Update" || Allows(doctor, patient, current, "Read"));
+            LegacyAllows(doctor, patient, current, permission) && (permission != "Update" || LegacyAllows(doctor, patient, current, "Read"));
     }
 
-    public bool Allows(User doctor, ClinicalPatient patient, ClinicalPatientState? state, string permission)
+    public async Task<bool> AllowsAsync(User doctor, ClinicalPatient patient, ClinicalPatientState? state, string permission)
     {
-        if (doctor.IsAdmin || doctor.ApprovalStatus != "APPROVED" || doctor.ApprovedRole != "Doctor") return false;
-        var entry = FindEntry("Scope", patient.Scope.ToString("N"));
-        if (entry is null || !entry.GetValue<bool>("TreatmentConsent")) return false;
+        if (!authority.Enabled) return LegacyAllows(doctor, patient, state, permission);
+        if (permission != "ReadImaging" || !Consents(patient)) return false;
+        return (await authority.EffectiveGrantAsync(patient, state, doctor)).ReadImaging;
+    }
+
+    private bool Consents(ClinicalPatient patient) =>
+        FindEntry("Scope", patient.Scope.ToString("N"))?.GetValue<bool>("TreatmentConsent") == true;
+
+    private bool LegacyAllows(User doctor, ClinicalPatient patient, ClinicalPatientState? state, string permission)
+    {
+        if (authority.Enabled || doctor.IsAdmin || doctor.ApprovalStatus != "APPROVED" || doctor.ApprovedRole != "Doctor") return false;
+        if (!Consents(patient)) return false;
         var grant = Grant(patient, state, doctor.StaffId);
         return grant.Allows(permission) && grant.ExpiresAt > clock.GetUtcNow();
     }
