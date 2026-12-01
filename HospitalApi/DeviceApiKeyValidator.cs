@@ -39,6 +39,27 @@ public sealed class DeviceApiKeyValidator
     }
     // Kiem tra thiet bi co duoc phep gui du lieu cho phong chi dinh hay khong.
     public bool Allows(string id, string room) => devices.TryGetValue(id, out var device) && device.Rooms.Contains(room);
+
+    /// <summary>Liệt kê các thiết bị CSI tĩnh từ cấu hình cùng danh sách phòng được gắn kết.</summary>
+    public IReadOnlyList<(string DeviceId, string[] Rooms)> ConfiguredDevices() =>
+        devices.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => (pair.Key, pair.Value.Rooms.OrderBy(r => r, StringComparer.Ordinal).ToArray()))
+            .ToArray();
+
+    /// <summary>Đọc khóa gốc và danh sách phòng của một thiết bị tĩnh để kiểm tra chuyển đổi.</summary>
+    internal bool TryGetConfiguredDevice(string id, out byte[] key, out string[] rooms)
+    {
+        if (devices.TryGetValue(id, out var device))
+        {
+            key = device.Key;
+            rooms = device.Rooms.OrderBy(r => r, StringComparer.Ordinal).ToArray();
+            return true;
+        }
+        key = [];
+        rooms = [];
+        return false;
+    }
+
     // Yeu cau khoa la chuoi Base64 chuan 44 ky tu dai dien cho dung 32 byte ngau nhien.
     public static bool TryDecodeKey(string? text, out byte[] bytes)
     {

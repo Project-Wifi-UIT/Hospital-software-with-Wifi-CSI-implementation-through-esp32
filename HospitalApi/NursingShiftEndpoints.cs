@@ -149,7 +149,9 @@ internal static class NursingShiftEndpoints
         ScopedAuthority authority, IWorkflowStore workflow, IConfiguration configuration, User user, string room,
         DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (user.ApprovalStatus != "APPROVED" || user.IsAdmin || RoomScope(configuration, room) is not { } wardScope)
+        if (user.ApprovalStatus != "APPROVED" || user.IsAdmin ||
+            await authority.IsPendingVerificationAsync(user.StaffId, cancellationToken) ||
+            RoomScope(configuration, room) is not { } wardScope)
             return [];
         var state = await workflow.ReadAsync<NursingRoomState>(StateKey(room), cancellationToken);
         if (state is null || state.Assignments.Count == 0) return [];

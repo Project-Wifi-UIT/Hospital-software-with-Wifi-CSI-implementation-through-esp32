@@ -139,11 +139,43 @@ public static class OperationsEndpoints
             return records is null ? Results.StatusCode(403) : Results.Ok(new CsiResponse(true, "", records));
         });
         // POST /api/FhirObservation/receive-csi: Chuyen doi du lieu CSI sang FHIR R4 Observation; khong luu xuong SQL Server.
-        app.MapPost("/api/FhirObservation/receive-csi", async (HttpContext ctx, DeviceApiKeyValidator keys, IFhirObservationService fhirService) =>
+        app.MapPost("/api/FhirObservation/receive-csi", async (HttpContext ctx, DeviceApiKeyValidator keys, IFhirObservationService fhirService,
+            ScopedAuthority scoped, IWorkflowStore workflow, IConfiguration configuration, TimeProvider clock) =>
         {
             // Xac thuc khoa thiet bi X-Device-Api-Key (kem X-Device-Id neu co) truoc khi doc noi dung JSON.
             string device = ctx.Request.Headers["X-Device-Id"].ToString();
             string apiKey = ctx.Request.Headers[DeviceApiKeyValidator.HeaderName].ToString();
+            if (scopedEnabled)
+            {
+                return await scoped.SerializeAsync(async () =>
+                {
+                    if (!DeviceApiKeyValidator.TryDecodeKey(apiKey, out _))
+                        return Results.Unauthorized();
+                    bool allowLegacyKeyOnly = configuration.GetValue<bool>("ScopedAuthority:AllowLegacyKeyOnlyObservation");
+                    if (string.IsNullOrWhiteSpace(device))
+                    {
+                        if (!allowLegacyKeyOnly)
+                            return Results.Json(new ApiResult(false, "Thiết bị phải gửi kèm X-Device-Id đã được chuyển đổi hoặc bật chế độ tương thích key cũ."), statusCode: 403);
+                        if (!await DeviceLifecycleEndpoints.VerifyAnyActiveKeyAsync(workflow, apiKey, ctx.RequestAborted))
+                            return Results.Unauthorized();
+                    }
+                    else
+                    {
+                        var (authStatus, _) = await DeviceLifecycleEndpoints.AuthorizeUploadAsync(
+                            workflow, clock, device, apiKey, null, null, false, ctx.RequestAborted);
+                        if (authStatus != 200)
+                            return Results.Unauthorized();
+                    }
+
+                    if (!ctx.Request.HasJsonContentType()) return Results.StatusCode(415);
+                    CsiObservationInputDto? scopedInput;
+                    try { scopedInput = await ctx.Request.ReadFromJsonAsync<CsiObservationInputDto>(); }
+                    catch (System.Text.Json.JsonException) { return Results.BadRequest(new { message = "Thiếu dữ liệu CSI." }); }
+                    if (scopedInput is null) return Results.BadRequest(new { message = "Thiếu dữ liệu CSI." });
+                    FhirObservationResult scopedResult = fhirService.ConvertCsi(scopedInput);
+                    return MapFhirResult(scopedResult, "Đã dịch thành công sang chuẩn y tế FHIR", "Dữ liệu CSI");
+                }, ctx.RequestAborted);
+            }
             if (!keys.VerifyDeviceOrKey(device, apiKey)) return Results.Unauthorized();
             if (!ctx.Request.HasJsonContentType()) return Results.StatusCode(415);
 

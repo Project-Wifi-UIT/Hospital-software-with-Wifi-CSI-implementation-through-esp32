@@ -1,10 +1,10 @@
 # Bổ nhiệm theo phạm vi và ủy quyền có thời hạn
 
-`ScopedAuthority:Enabled` mặc định là `false`. Khi bật cùng API lâm sàng, bật cả `Clinical:Phase2:Enabled`. Chế độ Phase 2 hiện có đọc `Clinical:Phase2:Appointments` khi cờ mới tắt. Khi bật cờ mới, luồng đọc ảnh lấy thẩm quyền từ sổ bổ nhiệm và cần tạo phân công mới theo phạm vi đơn vị.
+`ScopedAuthority:Enabled` mặc định là `false`. Khi bật cùng API lâm sàng, bật cả `Clinical:Phase2:Enabled`. Chế độ Phase 2 hiện có đọc `Clinical:Phase2:Appointments` khi cờ mới tắt. Khi bật cờ mới, luồng đọc ảnh lấy thẩm quyền từ sổ bổ nhiệm và cần tạo phân công mới theo phạm vi đơn vị. Xem tổng hợp toàn bộ 13 hạng mục, các tuyến mới, migration 009 và quy trình chuyển đổi tại [Kiến trúc phân cấp thẩm quyền](AUTHORITY-HIERARCHY.md).
 
 ## Cấu hình pilot
 
-Áp dụng migration 008 sau 006 và 007 để `SecurityAuditLogs` lưu bổ nhiệm cùng giao dịch với thay đổi trạng thái và `TokenVersion`. Manifest của `deploy-authenticator.py` có migration 008. Một tiến trình API cục bộ có thể dùng `Workflow:LocalPath`. Với SQL, các tiến trình dùng chung một cơ sở dữ liệu chia sẻ khóa thẩm quyền.
+Áp dụng migration 008 và [009-authority-audit.sql](../database/009-authority-audit.sql) sau 006 và 007 để `SecurityAuditLogs` lưu bổ nhiệm cùng giao dịch với thay đổi trạng thái và `TokenVersion`, đồng thời `dbo.AuthorityAudit` ghi nhật ký append-only cho mọi quyết định thẩm quyền, khẩn cấp, điều tra, xuất báo cáo, bảo trì, thiết bị và chuyển đổi. Manifest của `deploy-authenticator.py` có đủ migration 002 đến 009. Một tiến trình API cục bộ có thể dùng `Workflow:LocalPath`. Với SQL, các tiến trình dùng chung một cơ sở dữ liệu chia sẻ khóa thẩm quyền.
 
 `ScopedAuthority:People:<StaffId>` lưu `AccountId` và danh sách `Scopes` đã xác minh. API đối chiếu cả hai khóa danh tính với kho tài khoản hiện hành. Mã đơn vị phân biệt chữ hoa và chữ thường. Tên khoa người dùng nhập lúc đăng ký dùng cho hồ sơ. Danh bạ pilot xác nhận phạm vi của mỗi danh tính nhân viên chính tắc.
 
@@ -87,6 +87,7 @@ Trong chế độ mới, các tuyến legacy duyệt tài khoản đang chờ v�
 
 ```powershell
 dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --scoped-appointments
+dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --all-hierarchy
 dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --dicom-release-sql database
 dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --clinical-assignment
 ```

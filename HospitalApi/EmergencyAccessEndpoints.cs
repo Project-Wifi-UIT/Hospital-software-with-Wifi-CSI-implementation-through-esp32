@@ -268,7 +268,7 @@ internal static class EmergencyAccessEndpoints
         EmergencyLedger? snapshot = null, bool readFromStore = true)
     {
         if (!authority.Enabled || user.IsAdmin || user.ApprovalStatus != "APPROVED" || user.ApprovedRole != "Doctor" ||
-            patient.OrganizationScope is null)
+            patient.OrganizationScope is null || await authority.IsPendingVerificationAsync(user.StaffId, cancellationToken))
             return null;
         var store = readFromStore ? await workflow.ReadAsync<EmergencyLedger>(StateKey, cancellationToken) : snapshot;
         if (store is null) return null;
@@ -293,6 +293,7 @@ internal static class EmergencyAccessEndpoints
         IConfiguration configuration, TimeProvider clock, User user, string room, CancellationToken cancellationToken)
     {
         if (!authority.Enabled || user.IsAdmin || user.ApprovalStatus != "APPROVED" || user.ApprovedRole != "Nurse" ||
+            await authority.IsPendingVerificationAsync(user.StaffId, cancellationToken) ||
             NursingShiftEndpoints.RoomScope(configuration, room) is not { } wardScope)
             return null;
         var store = await workflow.ReadAsync<EmergencyLedger>(StateKey, cancellationToken);

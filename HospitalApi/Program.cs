@@ -74,6 +74,15 @@ public static class ApiHost
             ? new FileWorkflowStore(Path.GetFullPath(workflowPath))
             : new SqlWorkflowStore(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
         bool scopedEnabled = builder.Configuration.GetValue<bool>("ScopedAuthority:Enabled");
+        if (scopedEnabled && builder.Configuration.GetValue<bool>("Classroom:DirectSqlEnabled"))
+            throw new InvalidOperationException("Classroom direct SQL mode cannot be enabled in a protected ScopedAuthority deployment.");
+        Version? minClientVersion = null;
+        if (builder.Configuration["ScopedAuthority:MinimumClientVersion"] is { Length: > 0 } rawMinClient)
+        {
+            string normalizedMin = rawMinClient.Split(['-', '+'], 2)[0];
+            if (!Version.TryParse(normalizedMin, out minClientVersion))
+                throw new InvalidOperationException("Invalid ScopedAuthority:MinimumClientVersion configuration.");
+        }
         builder.Services.AddSingleton(sp => new ScopedAuthority(builder.Configuration, sp.GetRequiredService<IUserRepository>(),
             sp.GetRequiredService<IWorkflowStore>(), sp.GetRequiredService<TimeProvider>(), scopedEnabled));
         builder.Services.AddSingleton<IAuthenticatorRepository>(testCredentials ?? new SqlAuthenticatorRepository(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
@@ -220,11 +229,51 @@ public static class ApiHost
             }
             return await next(context);
         });
-        authenticated.MapGet("/me", (HttpContext ctx) => Results.Ok(new ApiResult(true, "", User: UserProfile.From(Current(ctx)))));
+        authenticated.MapGet("/me", async (HttpContext ctx, IWorkflowStore workflow, CancellationToken ct) =>
+        {
+            var user = Current(ctx);
+            if (!scopedEnabled)
+                return Results.Ok(new ApiResult(true, "", User: UserProfile.From(user)));
+            var transition = await workflow.ReadAsync<TransitionLedger>(TransitionEndpoints.StateKey, ct);
+            var pending = transition?.PendingAccounts.GetValueOrDefault(user.StaffId);
+            return Results.Ok(new
+            {
+                success = true,
+                message = "",
+                user = UserProfile.From(user),
+                transitionStatus = pending is not null ? "PendingVerification" : "Verified",
+                pendingReasons = pending?.Reasons ?? []
+            });
+        });
         // Nhom /api/admin kiem tra them quyen IsAdmin tren ban ghi tai khoan moi doc tu DB.
         var admin = authenticated.MapGroup("/admin");
         if (scopedEnabled)
+        {
             ScopedAuthorityEndpoints.Map(admin);
+            if (minClientVersion is not null)
+            {
+                admin.AddEndpointFilter(async (context, next) =>
+                {
+                    if (IsLegacyUnsupportedAdminRequest(context.HttpContext.Request))
+                    {
+                        bool okVersion = context.HttpContext.Request.Headers.TryGetValue("X-Hospital-Client-Version", out var values) &&
+                            values.Count == 1 &&
+                            Version.TryParse(values[0]?.Split(['-', '+'], 2)[0], out var clientVersion) &&
+                            clientVersion >= minClientVersion;
+                        if (!okVersion)
+                        {
+                            return Results.Json(new
+                            {
+                                success = false,
+                                message = "Phiên bản ứng dụng đã cũ và không còn hỗ trợ quy trình quản trị cũ; vui lòng nâng cấp client.",
+                                minimumClientVersion = minClientVersion.ToString()
+                            }, statusCode: StatusCodes.Status426UpgradeRequired);
+                        }
+                    }
+                    return await next(context);
+                });
+            }
+        }
         else
             admin.AddEndpointFilter(async (context, next) => Current(context.HttpContext).IsAdmin
                 ? await next(context) : Results.Json(new ApiResult(false, "Tài khoản này không có quyền quản trị."), statusCode: 403));
@@ -343,6 +392,32 @@ public static class ApiHost
     }
 
     private static User Current(HttpContext ctx) => (User)ctx.Items["AuthenticatedUser"]!;
+    private static bool IsLegacyUnsupportedAdminRequest(HttpRequest request)
+    {
+        var segments = (request.Path.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 3 &&
+            segments[0].Equals("api", StringComparison.OrdinalIgnoreCase) &&
+            segments[1].Equals("admin", StringComparison.OrdinalIgnoreCase) &&
+            segments[2].Equals("pending", StringComparison.OrdinalIgnoreCase) &&
+            HttpMethods.IsGet(request.Method))
+            return true;
+        if (segments.Length == 5 &&
+            segments[0].Equals("api", StringComparison.OrdinalIgnoreCase) &&
+            segments[1].Equals("admin", StringComparison.OrdinalIgnoreCase) &&
+            segments[2].Equals("users", StringComparison.OrdinalIgnoreCase) &&
+            ((segments[4].Equals("decision", StringComparison.OrdinalIgnoreCase) && HttpMethods.IsPost(request.Method)) ||
+             (segments[4].Equals("room", StringComparison.OrdinalIgnoreCase) && (HttpMethods.IsPut(request.Method) || HttpMethods.IsDelete(request.Method)))))
+            return true;
+        if (segments.Length == 7 &&
+            segments[0].Equals("api", StringComparison.OrdinalIgnoreCase) &&
+            segments[1].Equals("admin", StringComparison.OrdinalIgnoreCase) &&
+            segments[2].Equals("clinical", StringComparison.OrdinalIgnoreCase) &&
+            segments[3].Equals("patients", StringComparison.OrdinalIgnoreCase) &&
+            segments[5].Equals("grants", StringComparison.OrdinalIgnoreCase) &&
+            HttpMethods.IsPut(request.Method))
+            return true;
+        return false;
+    }
     private static string? Token(HttpContext ctx)
     {
         var value = ctx.Request.Headers.Authorization.ToString();

@@ -149,12 +149,14 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
     public bool Enabled { get; } = enabled;
 
     private sealed record Person(int AccountId, string[] Scopes);
-    private sealed record Snapshot(AuthorityLedger? Ledger);
+    private sealed record Snapshot(AuthorityLedger? Ledger, TransitionLedger? Transition);
 
     public static bool ValidScope(string? scope) => CsiRules.IsName(scope);
 
     public string[] Scopes(User user) =>
         people.TryGetValue(user.StaffId, out var person) && person.AccountId == user.UserId ? person.Scopes : [];
+
+    public IReadOnlyCollection<string> ConfiguredPeopleStaffIds() => people.Keys;
 
     /// <summary>Chạy quyết định trong cùng thứ tự với các thay đổi bổ nhiệm và tài khoản.</summary>
     /// <param name="action">Thao tác đã được xác thực trong chế độ bổ nhiệm.</param>
@@ -167,7 +169,9 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
             return await workflow.SerializeAuthorityAsync(async () =>
             {
                 // Đọc trước khi giữ khóa bệnh nhân, vì kho file dùng chung khóa cho mọi bản ghi.
-                current.Value = new(await workflow.ReadAsync<AuthorityLedger>(StateKey, cancellationToken));
+                current.Value = new(
+                    await workflow.ReadAsync<AuthorityLedger>(StateKey, cancellationToken),
+                    await workflow.ReadAsync<TransitionLedger>(TransitionEndpoints.StateKey, cancellationToken));
                 try { return await action(); }
                 finally { current.Value = null; }
             }, cancellationToken);
@@ -185,10 +189,45 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
         workflow.ChangeLockedAsync<AuthorityLedger, IResult>(StateKey, async state =>
         {
             var (next, result) = await action(state ?? new([]));
-            if (next is not null && current.Value is not null)
-                current.Value = new(next);
+            if (next is not null && current.Value is { } snap)
+                current.Value = snap with { Ledger = next };
             return (next, result);
         }, cancellationToken);
+
+    public void UpdateTransitionSnapshot(TransitionLedger next)
+    {
+        if (current.Value is { } snap)
+            current.Value = snap with { Transition = next };
+    }
+
+    public async Task<bool> IsPendingVerificationAsync(string staffId, CancellationToken cancellationToken)
+    {
+        if (!Enabled) return false;
+        var transition = current.Value is { } snap
+            ? snap.Transition
+            : await workflow.ReadAsync<TransitionLedger>(TransitionEndpoints.StateKey, cancellationToken);
+        return transition?.PendingAccounts.ContainsKey(staffId) == true;
+    }
+
+    public async Task<bool> HasAnyActiveAppointmentAsync(User user, AuthorityLedger? ledger, Func<AuthorityGrant, bool> predicate)
+    {
+        foreach (var root in roots.Values)
+        {
+            if (root.AccountId == user.UserId && root.StaffId == user.StaffId && predicate(root) &&
+                await ResolveAsync(root.Id, ledger) is not null)
+                return true;
+        }
+        if (ledger is not null)
+        {
+            foreach (var grant in ledger.Grants.Values)
+            {
+                if (grant.AccountId == user.UserId && grant.StaffId == user.StaffId && predicate(grant) &&
+                    await ResolveAsync(grant.Id, ledger) is not null)
+                    return true;
+            }
+        }
+        return false;
+    }
 
     public AuthorityGrant? Find(Guid id, AuthorityLedger? state)
     {
@@ -301,6 +340,7 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
         {
             var row = Find(key, ledger);
             if (row is null || row.Id != key || !row.Current(now) || !ValidTerms(row) ||
+                await IsPendingVerificationAsync(row.StaffId, default) ||
                 await users.FindAsync(row.StaffId) is not { ApprovalStatus: "APPROVED" } person ||
                 person.UserId != row.AccountId || person.StaffId != row.StaffId ||
                 !Eligible(row, person)) return null;

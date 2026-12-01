@@ -46,6 +46,26 @@ if (args is ["--maintenance-devices"])
     return;
 }
 
+if (args is ["--transition-drill"])
+{
+    await TransitionDrillChecks.Run();
+    return;
+}
+
+if (args is ["--all-hierarchy"])
+{
+    await ScopedAppointmentChecks.Run();
+    await OwnerContinuityChecks.Run();
+    await CareHandoverObservationChecks.Run();
+    await NursingShiftCsiChecks.Run();
+    await EmergencyReadChecks.Run();
+    await OversightReportChecks.Run();
+    await MaintenanceDeviceChecks.Run();
+    await TransitionDrillChecks.Run();
+    Console.WriteLine("All 8 authority hierarchy smoke suites passed.");
+    return;
+}
+
 // Chạy riêng mô hình phân công đọc ảnh với các bổ nhiệm tổng hợp.
 if (args is ["--clinical-assignment"])
 {

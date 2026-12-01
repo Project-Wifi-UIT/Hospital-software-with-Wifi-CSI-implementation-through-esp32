@@ -103,6 +103,7 @@ internal sealed class ClinicalAccess(IConfiguration configuration, TimeProvider 
     {
         if (!authority.Enabled) return LegacyAllows(doctor, patient, state, permission);
         if (authority.Scoped && FindByScope(patient.Scope) != patient) return false;
+        if (authority.Scoped && await authority.IsPendingVerificationAsync(doctor.StaffId)) return false;
         if (!authority.Scoped && permission != "ReadImaging") return false;
         if (!Consents(patient)) return false;
         return (await authority.EffectiveGrantAsync(patient, state, doctor)).Allows(permission);
@@ -124,12 +125,33 @@ internal sealed class ClinicalAccess(IConfiguration configuration, TimeProvider 
         if (state?.Grants.TryGetValue(staffId, out var saved) == true) return saved;
         var matches = FindEntry("Scope", patient.Scope.ToString("N"))?.GetSection("Grants").GetChildren()
             .Where(grant => string.Equals(grant["StaffId"], staffId, StringComparison.Ordinal)).Take(2).ToArray();
-        var configured = matches is { Length: 1 } ? matches[0] : null;
-        return new(configured?.GetValue<DateTimeOffset?>("ExpiresAt"), configured?.GetValue<bool>("Write") == true,
+        return ParseGrantSection(matches is { Length: 1 } ? matches[0] : null);
+    }
+
+    public IReadOnlyList<(string StaffId, ClinicalGrant Grant)> ConfiguredGrants(ClinicalPatient patient)
+    {
+        var section = FindEntry("Scope", patient.Scope.ToString("N"))?.GetSection("Grants");
+        if (section is null) return [];
+        var byStaff = new Dictionary<string, (int Count, IConfigurationSection Row)>(StringComparer.Ordinal);
+        foreach (var row in section.GetChildren())
+        {
+            if (row["StaffId"] is not { } staffId || !HospitalUsers.Services.Validation.IsStaffId(staffId)) continue;
+            byStaff[staffId] = byStaff.TryGetValue(staffId, out var prev) ? (prev.Count + 1, prev.Row) : (1, row);
+        }
+        var result = new List<(string, ClinicalGrant)>();
+        foreach (var (staffId, (count, row)) in byStaff)
+        {
+            if (count != 1) continue;
+            result.Add((staffId, ParseGrantSection(row)));
+        }
+        return result;
+    }
+
+    private static ClinicalGrant ParseGrantSection(IConfigurationSection? configured) =>
+        new(configured?.GetValue<DateTimeOffset?>("ExpiresAt"), configured?.GetValue<bool>("Write") == true,
             configured?.GetValue<bool>("Read") == true, configured?.GetValue<bool>("LinkImaging") == true,
             configured?.GetValue<bool>("ReadImaging") == true, configured?.GetValue<bool>("Update") == true,
             configured?.GetValue<bool>("ReadHistory") == true);
-    }
 
     private ClinicalPatient? Find(string field, string value)
     {

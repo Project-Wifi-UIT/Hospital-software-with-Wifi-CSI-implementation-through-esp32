@@ -26,6 +26,9 @@ internal sealed class AssignmentAuthority(IConfiguration configuration, IUserRep
     public bool Enabled { get; } = enabled;
     public bool Scoped => scoped.Enabled;
 
+    public Task<bool> IsPendingVerificationAsync(string staffId, CancellationToken cancellationToken = default) =>
+        Scoped ? scoped.IsPendingVerificationAsync(staffId, cancellationToken) : Task.FromResult(false);
+
     /// <summary>Phân giải bổ nhiệm cho đúng bệnh nhân bằng nguồn thẩm quyền đang được bật.</summary>
     /// <param name="id">Khóa tra cứu, không phải bằng chứng về quyền.</param>
     /// <param name="patient">Bệnh nhân và đơn vị đã tra trên máy chủ.</param>
@@ -109,7 +112,9 @@ internal sealed class AssignmentAuthority(IConfiguration configuration, IUserRep
 
     public async Task<ClinicalGrant> EffectiveGrantAsync(ClinicalPatient patient, ClinicalPatientState? state, User doctor)
     {
-        if (state is null || doctor is not { IsAdmin: false, ApprovedRole: "Doctor", ApprovalStatus: "APPROVED" }) return new(null);
+        if (state is null || doctor is not { IsAdmin: false, ApprovedRole: "Doctor", ApprovalStatus: "APPROVED" } ||
+            await IsPendingVerificationAsync(doctor.StaffId))
+            return new(null);
         DateTimeOffset? readImaging = null, write = null, read = null, update = null, readHistory = null;
         var now = clock.GetUtcNow();
         foreach (var row in state.Assignments.Values)
