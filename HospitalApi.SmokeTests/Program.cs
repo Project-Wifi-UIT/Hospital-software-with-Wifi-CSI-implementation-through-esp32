@@ -80,6 +80,12 @@ if (args is ["--dicom-release-sql", var migrationDirectory])
     return;
 }
 
+if (args is ["--verify-role-seed", var repoRoot])
+{
+    await RoleSeedChecks.Run(repoRoot);
+    return;
+}
+
 var originalOut = Console.Out;
 using var recorder = new SmokeTestLogRecorder(originalOut);
 Console.SetOut(recorder);

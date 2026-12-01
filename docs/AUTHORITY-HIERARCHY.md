@@ -18,6 +18,8 @@ Tài liệu này tổng hợp mô hình phân cấp thẩm quyền theo phạm v
 
 ## Danh mục 22 vai trò và 30 quyền (`AuthorityPower`)
 
+Xem danh sách 23 tài khoản thử nghiệm (`StaffId`, mật khẩu, cấu hình và chi tiết quyền/hạn chế của từng vai trò) tại [Danh bạ tài khoản & quyền 22 vai trò](ROLE-ACCOUNTS.md).
+
 - **Quản trị & kế nhiệm**: `Owner` (`AppointAdmin`, `ManageAccounts`, `TransferOwner`, `AppointOversight`, `AppointTechnical`, `AppointLeaders`, `ManageTransition`), `TransferVerifier` (`VerifyOwnerTransfer`), `RecoveryAuthority` (`RecoverOwner`), `Administrator` (`AppointOfficer`, `ManageAccounts`, `ManageTransition`), `Officer` (`Activate`).
 - **Lâm sàng bác sĩ**: `ClinicalLeader` (`AppointClinical`, `Sponsor`, `ConfirmRoomRemap`, `ReviewEmergency`, `EmergencyRead`), `ClinicalApprover` (`ApproveImaging`, `ApprovePersonnel`), `AttendingDoctor` & `ResidentDoctor` (`Sponsor`, `WriteObservation`, `EmergencyRead`).
 - **Điều dưỡng & CSI**: `DirectorOfNursing` (`AppointNursing`, `SponsorNursing`, `ApproveNursing`, `ConfirmRoomRemap`, `EmergencyRead`), `WardNurseManager` (`SponsorNursing`, `ApproveNursing`, `ConfirmRoomRemap`, `EmergencyRead`), `ChargeNurse` (`SponsorNursing`, `ApproveNursing`, `EmergencyRead` — chỉ duyệt ca thay thường lệ khi có `Delegation` tường minh), `StaffNurse` (`EmergencyRead`).
