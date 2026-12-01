@@ -25,11 +25,13 @@ internal static class ScopedAuthorityEndpoints
 
     public static void Map(RouteGroupBuilder admin)
     {
-        var group = admin.MapGroup("/authority/appointments");
-        group.MapGet("", ListAsync);
-        group.MapGet("/{id:guid}", GetAsync);
-        group.MapPost("", IssueAsync);
-        group.MapPost("/{id:guid}/{operation}", DecideAsync);
+        var group = admin.MapGroup("/authority");
+        OwnerContinuityEndpoints.Map(group);
+        var appointments = group.MapGroup("/appointments");
+        appointments.MapGet("", ListAsync);
+        appointments.MapGet("/{id:guid}", GetAsync);
+        appointments.MapPost("", IssueAsync);
+        appointments.MapPost("/{id:guid}/{operation}", DecideAsync);
     }
 
     /// <summary>Liệt kê lịch sử bổ nhiệm trong phạm vi của bổ nhiệm đang dùng.</summary>
@@ -192,7 +194,7 @@ internal static class ScopedAuthorityEndpoints
         var actor = await authority.ActorAsync(context, ledger);
         if (actor is null || !actor.Has(AuthorityPower.ManageAccounts) ||
             await context.RequestServices.GetRequiredService<IUserRepository>().FindAsync(staffId) is not { } target ||
-            target.StaffId != staffId || actor.SamePerson(target.UserId, target.StaffId) || authority.IsRootPerson(target) ||
+            target.StaffId != staffId || actor.SamePerson(target.UserId, target.StaffId) || authority.IsRootPerson(target, ledger) ||
             actor.Role != AuthorityRole.Owner && authority.IsProtectedTarget(target, ledger))
             return Forbidden();
         var scopes = authority.Scopes(target);

@@ -110,9 +110,23 @@ internal sealed record AuthorityGrant(Guid Id, int AccountId, string StaffId, Au
     public bool Current(DateTimeOffset now) => Revocation is null && ValidFrom <= now && now < ValidUntil;
 }
 
+internal sealed record OwnerBootstrapRecord(Guid Id, Guid OwnerAppointmentId, int AccountId, string StaffId,
+    DateTimeOffset ValidFrom, DateTimeOffset ValidUntil, string Evidence, DateTimeOffset At);
+
+internal sealed record OwnerTransferProposal(Guid Id, Guid OutgoingAppointmentId, int OutgoingAccountId, string OutgoingStaffId,
+    int TargetAccountId, string TargetStaffId, DateTimeOffset ValidUntil, string Reason,
+    AuthorityDecision Proposed, AuthorityDecision? Verified = null, Guid? ReplacementAppointmentId = null);
+
+internal sealed record OwnerRecoveryProposal(Guid Id, Guid? FormerAppointmentId, int? FormerAccountId, string? FormerStaffId,
+    int TargetAccountId, string TargetStaffId, DateTimeOffset ValidUntil, string Reason,
+    AuthorityDecision FirstApproval, AuthorityDecision? SecondApproval = null, Guid? ReplacementAppointmentId = null);
+
 internal sealed record AuthorityLedger(Dictionary<Guid, AuthorityGrant> Grants)
 {
     public HashSet<Guid> RevokedRoots { get; init; } = [];
+    public OwnerBootstrapRecord? OwnerBootstrap { get; init; }
+    public List<OwnerTransferProposal> OwnerTransfers { get; init; } = [];
+    public List<OwnerRecoveryProposal> OwnerRecoveries { get; init; } = [];
 }
 
 /// <summary>Phân giải quyền của một bổ nhiệm từ danh tính, đơn vị và chuỗi quyết định phía máy chủ.</summary>
@@ -206,7 +220,7 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
     }
 
     public bool IsProtectedTarget(User target, AuthorityLedger? ledger) =>
-        target.IsAdmin || roots.Values.Any(root => root.SamePerson(target.UserId, target.StaffId)) ||
+        target.IsAdmin || roots.Values.Any(root => ledger?.RevokedRoots.Contains(root.Id) != true && root.SamePerson(target.UserId, target.StaffId)) ||
         ledger?.Grants.Values.Any(grant =>
             grant.Role is AuthorityRole.Owner or AuthorityRole.Administrator or AuthorityRole.TransferVerifier
                 or AuthorityRole.RecoveryAuthority or AuthorityRole.PrivacyOfficer or AuthorityRole.PrivacyAlternate
@@ -214,7 +228,42 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
             grant.Revocation is null && clock.GetUtcNow() < grant.ValidUntil &&
             grant.SamePerson(target.UserId, target.StaffId)) == true;
 
-    public bool IsRootPerson(User target) => roots.Values.Any(root => root.SamePerson(target.UserId, target.StaffId));
+    public bool IsRootPerson(User target, AuthorityLedger? ledger = null) =>
+        roots.Values.Any(root => ledger?.RevokedRoots.Contains(root.Id) != true && root.SamePerson(target.UserId, target.StaffId)) ||
+        ledger?.Grants.Values.Any(grant => grant.Role == AuthorityRole.Owner && grant.Revocation is null &&
+            clock.GetUtcNow() < grant.ValidUntil && grant.SamePerson(target.UserId, target.StaffId)) == true;
+
+    public AuthorityGrant? ActiveOwner(AuthorityLedger? ledger)
+    {
+        var now = clock.GetUtcNow();
+        var ledgerOwner = ledger?.Grants.Values.FirstOrDefault(grant =>
+            grant.Role == AuthorityRole.Owner && grant.Current(now) &&
+            ledger is not null && VerifyOwnerContinuity(grant, ledger));
+        if (ledgerOwner is not null) return ledgerOwner;
+        return roots.Values.FirstOrDefault(root =>
+            root.Role == AuthorityRole.Owner && ledger?.RevokedRoots.Contains(root.Id) != true && root.Current(now));
+    }
+
+    public static bool VerifyOwnerContinuity(AuthorityGrant row, AuthorityLedger ledger)
+    {
+        if (row.Role != AuthorityRole.Owner || row.ContinuityId is not { } id) return false;
+        if (ledger.OwnerBootstrap is { } boot && boot.Id == id)
+            return boot.OwnerAppointmentId == row.Id && boot.AccountId == row.AccountId &&
+                boot.StaffId == row.StaffId && !string.IsNullOrWhiteSpace(boot.Evidence);
+        var transfer = ledger.OwnerTransfers.FirstOrDefault(item => item.Id == id);
+        if (transfer is { Verified: { } verified, ReplacementAppointmentId: { } replacement } && replacement == row.Id)
+            return transfer.TargetAccountId == row.AccountId && transfer.TargetStaffId == row.StaffId &&
+                transfer.Proposed.AccountId != verified.AccountId && verified.AccountId != row.AccountId;
+        var recovery = ledger.OwnerRecoveries.FirstOrDefault(item => item.Id == id);
+        if (recovery is { SecondApproval: { } second, ReplacementAppointmentId: { } recoveredId } && recoveredId == row.Id)
+            return recovery.TargetAccountId == row.AccountId && recovery.TargetStaffId == row.StaffId &&
+                recovery.FirstApproval.AccountId != second.AccountId && second.AccountId != row.AccountId;
+        return false;
+    }
+
+    public bool HasConfiguredRootOwner() => roots.Values.Any(root => root.Role == AuthorityRole.Owner);
+
+    public bool IsRootKey(Guid id) => roots.ContainsKey(id);
 
     /// <summary>Đọc bổ nhiệm đã chọn và kiểm tra bổ nhiệm thuộc người giữ phiên.</summary>
     /// <param name="context">Phiên hiện tại và tiêu đề chọn một bổ nhiệm.</param>
@@ -258,7 +307,9 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
 
             if (roots.ContainsKey(key))
                 return ledger?.RevokedRoots.Contains(key) == true ? null : (row.IsRootRole ? row : null);
-            if (row.Role == AuthorityRole.Owner || row.Issued is not { } issuance ||
+            if (row.Role == AuthorityRole.Owner)
+                return ledger is not null && VerifyOwnerContinuity(row, ledger) ? row : null;
+            if (row.Issued is not { } issuance ||
                 await Resolve(issuance.AppointmentId) is not { } issuer ||
                 !Matches(issuance, issuer) ||
                 (row.Kind == AuthorityKind.Acting ? issuance.At > row.ValidFrom : issuance.At != row.ValidFrom) ||

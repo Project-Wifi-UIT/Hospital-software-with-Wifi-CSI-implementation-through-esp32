@@ -25,6 +25,13 @@ internal interface IScopedAccountRepository
     /// <param name="action">suspend, unsuspend hoặc revoke-sessions.</param>
     /// <param name="appointmentId">Bổ nhiệm được dùng để cho phép toàn bộ thao tác.</param>
     Task<bool> ChangeScopedAccount(User actor, User target, string action, Guid appointmentId);
+
+    /// <summary>Thu hồi phiên đặc quyền của Owner cũ khi chuyển giao hoặc khôi phục hoàn tất.</summary>
+    /// <param name="actor">Người xác minh hoặc thẩm quyền khôi phục hoàn tất bàn giao.</param>
+    /// <param name="target">Tài khoản Owner cũ cần tăng TokenVersion.</param>
+    /// <param name="action">Tên sự kiện nhật ký bảo mật (tối đa 40 ký tự).</param>
+    /// <param name="appointmentId">Bổ nhiệm hoàn tất chuyển giao hoặc khôi phục.</param>
+    Task<bool> RevokePrivilegedSessions(User actor, User target, string action, Guid appointmentId);
 }
 
 // Moi thay doi va nhat ky duoc luu chung: loi giua chung thi huy ca hai.
@@ -96,6 +103,33 @@ public sealed class SqlOperationsRepository(Func<string> connectionString) : IOp
               AND EXISTS (SELECT 1 FROM dbo.Users WITH(UPDLOCK,HOLDLOCK)
                 WHERE UserId=@actorId AND TenDangNhap=@actor AND TokenVersion=@actorVersion AND ApprovalStatus='APPROVED')
             """ + change.Item2, ("@targetId", target.UserId), ("@target", target.StaffId), ("@targetVersion", target.TokenVersion),
+            ("@actorId", actor.UserId), ("@actor", actor.StaffId), ("@actorVersion", actor.TokenVersion));
+        if (await update.ExecuteNonQueryAsync() != 1) return false;
+
+        using var audit = Cmd(connection, transaction,
+            "INSERT dbo.SecurityAuditLogs (Actor,Target,Action,AppointmentId) VALUES (@actor,@target,@action,@appointment)",
+            ("@actor", actor.StaffId), ("@target", target.StaffId), ("@action", action), ("@appointment", appointmentId));
+        await audit.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
+        return true;
+    }
+
+    /// <inheritdoc />
+    async Task<bool> IScopedAccountRepository.RevokePrivilegedSessions(User actor, User target, string action, Guid appointmentId)
+    {
+        if (actor.UserId == target.UserId || appointmentId == Guid.Empty ||
+            action is not ("owner-transfer-revoke-sessions" or "owner-recovery-revoke-sessions"))
+            return false;
+
+        await using var connection = new SqlConnection(connectionString());
+        await connection.OpenAsync();
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable);
+        using var update = Cmd(connection, transaction, """
+            UPDATE dbo.Users SET TokenVersion=TokenVersion+1
+            WHERE UserId=@targetId AND TenDangNhap=@target AND TokenVersion=@targetVersion AND TokenVersion<2147483647
+              AND EXISTS (SELECT 1 FROM dbo.Users WITH(UPDLOCK,HOLDLOCK)
+                WHERE UserId=@actorId AND TenDangNhap=@actor AND TokenVersion=@actorVersion AND ApprovalStatus='APPROVED')
+            """, ("@targetId", target.UserId), ("@target", target.StaffId), ("@targetVersion", target.TokenVersion),
             ("@actorId", actor.UserId), ("@actor", actor.StaffId), ("@actorVersion", actor.TokenVersion));
         if (await update.ExecuteNonQueryAsync() != 1) return false;
 

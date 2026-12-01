@@ -239,6 +239,18 @@ internal sealed class MemoryOperations(MemoryRepository users) : IOperationsRepo
         ScopedAccountAppointments.Add(appointmentId);
         return Task.FromResult(true);
     }
+
+    public Task<bool> RevokePrivilegedSessions(User actor, User target, string action, Guid appointmentId)
+    {
+        if (actor.UserId == target.UserId || users.Users[actor.UserId] != actor || users.Users[target.UserId] != target ||
+            target.TokenVersion == int.MaxValue || appointmentId == Guid.Empty ||
+            action is not ("owner-transfer-revoke-sessions" or "owner-recovery-revoke-sessions"))
+            return Task.FromResult(false);
+        users.Users[target.UserId] = target with { TokenVersion = target.TokenVersion + 1 };
+        users.SecurityAudits.Add(new(users.SecurityAudits.Count + 1, actor.StaffId, target.StaffId, null, action, "SUCCESS", DateTime.UtcNow));
+        ScopedAccountAppointments.Add(appointmentId);
+        return Task.FromResult(true);
+    }
     // Mo phong doi trang thai tai khoan va tang TokenVersion
     public Task<bool> ChangeAccount(string actor, string target, string action, string? room)
     {

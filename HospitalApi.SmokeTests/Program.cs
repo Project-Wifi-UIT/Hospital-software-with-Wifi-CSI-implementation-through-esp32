@@ -10,6 +10,12 @@ if (args is ["--scoped-appointments"])
     return;
 }
 
+if (args is ["--owner-continuity"])
+{
+    await OwnerContinuityChecks.Run();
+    return;
+}
+
 // Chạy riêng mô hình phân công đọc ảnh với các bổ nhiệm tổng hợp.
 if (args is ["--clinical-assignment"])
 {

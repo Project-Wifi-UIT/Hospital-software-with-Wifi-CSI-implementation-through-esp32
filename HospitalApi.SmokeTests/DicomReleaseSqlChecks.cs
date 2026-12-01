@@ -177,11 +177,11 @@ internal static class DicomReleaseSqlChecks
     {
         await Execute(connection, """
             CREATE TABLE dbo.Users (UserId int PRIMARY KEY, TenDangNhap nvarchar(20) NOT NULL,
-                ApprovalStatus varchar(16) NOT NULL, TokenVersion int NOT NULL);
+                IsAdmin bit NOT NULL DEFAULT 0, ApprovalStatus varchar(16) NOT NULL, TokenVersion int NOT NULL);
             CREATE TABLE dbo.SecurityAuditLogs (Id bigint IDENTITY PRIMARY KEY,
                 Actor nvarchar(60) NOT NULL, Target nvarchar(50) NOT NULL, Action varchar(40) NOT NULL);
             GRANT INSERT ON dbo.SecurityAuditLogs TO hospital_app;
-            INSERT dbo.Users VALUES(99,'BV-A999','APPROVED',1),(2,'BV-D002','APPROVED',1);
+            INSERT dbo.Users VALUES(99,'BV-A999',1,'APPROVED',1),(2,'BV-D002',0,'APPROVED',1);
             """, token);
         await ApplyMigration(connection, migrationDirectory, "008-scoped-account-audit.sql", token);
         await ApplyMigration(connection, migrationDirectory, "008-scoped-account-audit.sql", token);
@@ -198,6 +198,12 @@ internal static class DicomReleaseSqlChecks
         target = target with { ApprovalStatus = "APPROVED", TokenVersion = 3 };
         Check(await repository.ChangeScopedAccount(actor, target, "revoke-sessions", appointment),
             "SQL revokes sessions with a new TokenVersion");
+        var verifier = user with { UserId = 2, StaffId = "BV-D002", IsAdmin = false, TokenVersion = 4 };
+        var outgoingOwner = user with { UserId = 99, StaffId = "BV-A999", IsAdmin = true, TokenVersion = 1 };
+        Check(await repository.RevokePrivilegedSessions(verifier, outgoingOwner, "owner-transfer-revoke-sessions", appointment),
+            "SQL revokes former Owner privileged sessions and audits transfer");
+        Check(Convert.ToInt32(await Execute(connection, "SELECT TokenVersion FROM dbo.Users WHERE UserId=99", token)) == 2,
+            "SQL increments former Owner TokenVersion");
         Check(Convert.ToInt32(await Execute(connection, $"""
             SELECT COUNT(*) FROM dbo.SecurityAuditLogs WHERE Actor='BV-A999' AND Target='BV-D002'
                 AND AppointmentId='{appointment:D}' AND Action IN ('suspend','unsuspend','revoke-sessions');
@@ -209,11 +215,11 @@ internal static class DicomReleaseSqlChecks
             SELECT HAS_PERMS_BY_NAME('dbo.SecurityAuditLogs','OBJECT','INSERT');
             REVERT;
             """, token)) == 1, "SQL migration retains the application audit INSERT permission");
-        Check(!await repository.ChangeScopedAccount(actor, target, "suspend", appointment),
+        Check(!await repository.ChangeScopedAccount(actor with { TokenVersion = 2 }, target, "suspend", appointment),
             "SQL rejects an outdated target TokenVersion");
         await Execute(connection, "ALTER TABLE dbo.SecurityAuditLogs DROP COLUMN AppointmentId", token);
         bool failed = false;
-        try { await repository.ChangeScopedAccount(actor, target with { TokenVersion = 4 }, "suspend", appointment); }
+        try { await repository.ChangeScopedAccount(actor with { TokenVersion = 2 }, target with { TokenVersion = 4 }, "suspend", appointment); }
         catch (SqlException exception) when (exception.Number == 207) { failed = true; }
         Check(failed && Convert.ToInt32(await Execute(connection, "SELECT TokenVersion FROM dbo.Users WHERE UserId=2 AND ApprovalStatus='APPROVED'", token)) == 4,
             "SQL rolls back account suspension when appointment audit cannot be written");
