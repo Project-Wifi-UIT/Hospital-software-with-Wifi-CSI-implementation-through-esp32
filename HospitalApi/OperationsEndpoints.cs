@@ -57,11 +57,37 @@ public static class OperationsEndpoints
                 : Results.Conflict(new ApiResult(false, "Điều dưỡng hiện không có phân công phòng phù hợp."));
         });
         // Nhan ban ghi CSI tho tu thiet bi da cau hinh khoa rieng, khong dung JWT nguoi dung.
-        app.MapPost("/api/csi/records", async (HttpContext ctx, DeviceApiKeyValidator keys, IOperationsRepository repo, TimeProvider clock) =>
+        app.MapPost("/api/csi/records", async (HttpContext ctx, DeviceApiKeyValidator keys, IOperationsRepository repo,
+            ScopedAuthority scoped, IWorkflowStore workflow, TimeProvider clock) =>
         {
-            // Kiem tra khoa truoc khi doc noi dung gui len. Khoa nguoi dung khong thay khoa thiet bi.
             string device = ctx.Request.Headers["X-Device-Id"].ToString();
-            if (!keys.Verify(device, ctx.Request.Headers[DeviceApiKeyValidator.HeaderName].ToString())) return Results.Unauthorized();
+            string apiKey = ctx.Request.Headers[DeviceApiKeyValidator.HeaderName].ToString();
+            if (scopedEnabled)
+            {
+                return await scoped.SerializeAsync(async () =>
+                {
+                    var (authStatus, _) = await DeviceLifecycleEndpoints.AuthorizeUploadAsync(
+                        workflow, clock, device, apiKey, null, null, false, ctx.RequestAborted);
+                    if (authStatus != 200) return Results.Unauthorized();
+                    if (!ctx.Request.HasJsonContentType()) return Results.StatusCode(415);
+                    CsiUpload? scopedInput;
+                    try { scopedInput = await ctx.Request.ReadFromJsonAsync<CsiUpload>(); }
+                    catch (System.Text.Json.JsonException) { return Results.BadRequest(new ApiResult(false, "Dữ liệu JSON không hợp lệ.")); }
+                    if (scopedInput is null || !CsiRules.Valid(scopedInput, clock.GetUtcNow()))
+                        return Results.BadRequest(new ApiResult(false, "Bản ghi CSI không hợp lệ (v1, tối đa 8192 byte)."));
+                    var (roomStatus, _) = await DeviceLifecycleEndpoints.AuthorizeUploadAsync(
+                        workflow, clock, device, apiKey, scopedInput.DeviceId, scopedInput.RoomNumber, true, ctx.RequestAborted);
+                    if (roomStatus == 401) return Results.Unauthorized();
+                    if (roomStatus != 200) return Results.StatusCode(403);
+                    var scopedResult = await repo.Ingest(scopedInput);
+                    return Results.Json(new ApiResult(scopedResult != IngestResult.Conflict, scopedResult switch
+                    {
+                        IngestResult.Created => "Đã lưu bản ghi CSI.", IngestResult.Duplicate => "Bản ghi đã được lưu trước đó.", _ => "Mã bản ghi đã có nội dung khác."
+                    }), statusCode: scopedResult == IngestResult.Created ? 201 : scopedResult == IngestResult.Duplicate ? 200 : 409);
+                }, ctx.RequestAborted);
+            }
+            // Kiem tra khoa truoc khi doc noi dung gui len. Khoa nguoi dung khong thay khoa thiet bi.
+            if (!keys.Verify(device, apiKey)) return Results.Unauthorized();
             if (!ctx.Request.HasJsonContentType()) return Results.StatusCode(415);
             CsiUpload? input;
             try { input = await ctx.Request.ReadFromJsonAsync<CsiUpload>(); }

@@ -34,6 +34,18 @@ if (args is ["--emergency-read"])
     return;
 }
 
+if (args is ["--oversight-reports"])
+{
+    await OversightReportChecks.Run();
+    return;
+}
+
+if (args is ["--maintenance-devices"])
+{
+    await MaintenanceDeviceChecks.Run();
+    return;
+}
+
 // Chạy riêng mô hình phân công đọc ảnh với các bổ nhiệm tổng hợp.
 if (args is ["--clinical-assignment"])
 {

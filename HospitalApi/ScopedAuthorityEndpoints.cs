@@ -28,6 +28,9 @@ internal static class ScopedAuthorityEndpoints
         var group = admin.MapGroup("/authority");
         OwnerContinuityEndpoints.Map(group);
         EmergencyAccessEndpoints.MapAdmin(admin);
+        OversightEndpoints.Map(admin);
+        MaintenanceEndpoints.Map(admin);
+        DeviceLifecycleEndpoints.Map(admin);
         var appointments = group.MapGroup("/appointments");
         appointments.MapGet("", ListAsync);
         appointments.MapGet("/{id:guid}", GetAsync);
