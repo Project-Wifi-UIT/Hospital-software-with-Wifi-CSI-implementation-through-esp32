@@ -16,6 +16,12 @@ if (args is ["--owner-continuity"])
     return;
 }
 
+if (args is ["--care-handover-observation"])
+{
+    await CareHandoverObservationChecks.Run();
+    return;
+}
+
 // Chạy riêng mô hình phân công đọc ảnh với các bổ nhiệm tổng hợp.
 if (args is ["--clinical-assignment"])
 {

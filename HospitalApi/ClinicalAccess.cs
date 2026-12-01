@@ -13,6 +13,8 @@ internal sealed record ClinicalPatientState(Dictionary<string, ClinicalGrant> Gr
     Dictionary<string, ClinicalPolicyStatus> Policies, List<ClinicalPermissionAudit> Audit)
 {
     public Dictionary<Guid, StoredImagingAssignment> Assignments { get; init; } = [];
+    public Dictionary<Guid, StoredPatientHandover> Handovers { get; init; } = [];
+    public string? CurrentRoom { get; init; }
     public Dictionary<Guid, string> Records { get; init; } = [];
     public static ClinicalPatientState Empty() => new(new(StringComparer.Ordinal), new(StringComparer.Ordinal), []);
     public ClinicalPolicyStatus Policy(string category) => Policies.GetValueOrDefault(category) ?? new(0, false);
@@ -71,9 +73,9 @@ internal sealed class ClinicalAccess(IConfiguration configuration, TimeProvider 
     {
         string key = StateKey(patient.Scope);
         // Catalog first so a provider write can always be found after an interrupted request.
-        bool tracked = await store.ChangeAsync<ClinicalPatientState, bool>(key, existing =>
+        bool tracked = await store.ChangeLockedAsync<ClinicalPatientState, bool>(key, async existing =>
         {
-            if (!CanSave(existing)) return (null, false);
+            if (!await CanSaveAsync(existing)) return (null, false);
             var state = existing ?? ClinicalPatientState.Empty();
             state.Records[recordId] = category;
             return (state, true);
@@ -81,19 +83,29 @@ internal sealed class ClinicalAccess(IConfiguration configuration, TimeProvider 
         if (!tracked) return stale;
 
         return await store.ReadLockedAsync<ClinicalPatientState, TResult>(key,
-            current => CanSave(current) ? save() : Task.FromResult(stale), cancellationToken);
+            async current => await CanSaveAsync(current) ? await save() : stale, cancellationToken);
 
-        bool CanSave(ClinicalPatientState? current) => version == (current?.Policy(category).Version ?? 0) &&
+        async Task<bool> CanSaveAsync(ClinicalPatientState? current) => version == (current?.Policy(category).Version ?? 0) &&
             (category != "imaging" || current?.Policy(category).Pending != true) &&
-            LegacyAllows(doctor, patient, current, permission) && (permission != "Update" || LegacyAllows(doctor, patient, current, "Read"));
+            await CanUseSavePermissionAsync(current);
+
+        async Task<bool> CanUseSavePermissionAsync(ClinicalPatientState? current)
+        {
+            if (authority.Scoped)
+                return await AllowsAsync(doctor, patient, current, permission) &&
+                    (permission != "Update" || await AllowsAsync(doctor, patient, current, "Read"));
+            return LegacyAllows(doctor, patient, current, permission) &&
+                (permission != "Update" || LegacyAllows(doctor, patient, current, "Read"));
+        }
     }
 
     public async Task<bool> AllowsAsync(User doctor, ClinicalPatient patient, ClinicalPatientState? state, string permission)
     {
         if (!authority.Enabled) return LegacyAllows(doctor, patient, state, permission);
         if (authority.Scoped && FindByScope(patient.Scope) != patient) return false;
-        if (permission != "ReadImaging" || !Consents(patient)) return false;
-        return (await authority.EffectiveGrantAsync(patient, state, doctor)).ReadImaging;
+        if (!authority.Scoped && permission != "ReadImaging") return false;
+        if (!Consents(patient)) return false;
+        return (await authority.EffectiveGrantAsync(patient, state, doctor)).Allows(permission);
     }
 
     private bool Consents(ClinicalPatient patient) =>

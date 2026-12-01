@@ -75,8 +75,10 @@ internal static class ClinicalGrantEndpoints
             string action = "revoke-" + input.Permission;
             string rotationAction = "revoke-and-rotate-" + input.Permission;
             // Hủy cả đề nghị đang chờ hoặc chưa tới ngày hiệu lực, kể cả khi bổ nhiệm vừa bị rút.
-            var revokeAssignments = input.Permission == "ReadImaging"
-                ? state.Assignments.Where(pair => pair.Value.Terms.StaffId == staffId && pair.Value.Revoked is null).ToArray() : [];
+            var revokeAssignments = (authority.Scoped || input.Permission == "ReadImaging")
+                ? state.Assignments.Where(pair => pair.Value.Terms.StaffId == staffId &&
+                    pair.Value.Terms.Permission == input.Permission && pair.Value.Revoked is null).ToArray()
+                : [];
             foreach (var (id, row) in revokeAssignments)
             {
                 var user = (User)context.Items["AuthenticatedUser"]!;

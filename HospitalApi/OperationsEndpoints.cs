@@ -104,7 +104,8 @@ public static class OperationsEndpoints
         }).RequireRateLimiting("device-csi");
 
         // POST /api/fhir/observations: Tuyen rieng cho Bac si (Doctor) da duoc duyet gui thong tin / quan sat benh nhan.
-        authenticated.MapPost("/fhir/observations", async (HttpContext ctx, IFhirObservationService fhirService) =>
+        authenticated.MapPost("/fhir/observations", async (HttpContext ctx, IFhirObservationService fhirService, ScopedAuthority scoped,
+            IWorkflowStore workflow, TimeProvider clock) =>
         {
             var user = Current(ctx);
             if (user.IsAdmin || user.ApprovalStatus != "APPROVED" || user.ApprovedRole != "Doctor")
@@ -116,6 +117,24 @@ public static class OperationsEndpoints
             catch (System.Text.Json.JsonException) { return Results.BadRequest(new { message = "Dữ liệu quan sát bệnh nhân không hợp lệ." }); }
 
             if (input is null) return Results.BadRequest(new { message = "Thiếu dữ liệu quan sát bệnh nhân." });
+
+            if (scoped.Enabled)
+            {
+                var access = ctx.RequestServices.GetService<ClinicalAccess>();
+                var patient = access is not null && input.PatientId is { } pid ? access.FindById(pid) ?? access.FindByHospitalId(pid) : null;
+                if (access is null || patient is null ||
+                    !await access.AllowsAsync(user, patient, await access.StateAsync(patient.Scope, ctx.RequestAborted), "Write"))
+                    return Results.Json(new ApiResult(false, "Bạn không có phân công ghi quan sát còn hiệu lực cho bệnh nhân này."), statusCode: 403);
+                FhirObservationResult scopedResult = fhirService.ConvertDoctorObservation(input, user.StaffId, user.FullName);
+                if (scopedResult.Outcome == FhirObservationOutcome.Success)
+                {
+                    await workflow.RecordAuthorityAuditAsync(new AuthorityAuditEvent(
+                        "ClinicalObservation", "write-fhir-observation", user.UserId, user.StaffId, null,
+                        patient.PatientId, patient.OrganizationScope ?? "", "Allowed",
+                        """{"route":"/api/fhir/observations"}""", clock.GetUtcNow()), ctx.RequestAborted);
+                }
+                return MapFhirResult(scopedResult, "Đã ghi nhận và chuyển đổi thông tin bệnh nhân sang chuẩn FHIR R4.", "Thông tin quan sát");
+            }
 
             FhirObservationResult result = fhirService.ConvertDoctorObservation(input, user.StaffId, user.FullName);
             return MapFhirResult(result, "Đã ghi nhận và chuyển đổi thông tin bệnh nhân sang chuẩn FHIR R4.", "Thông tin quan sát");

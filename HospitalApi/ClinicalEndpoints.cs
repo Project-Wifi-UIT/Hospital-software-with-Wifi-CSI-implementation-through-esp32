@@ -55,6 +55,7 @@ internal static class ClinicalEndpoints
     {
         var group = authenticated.MapGroup("/clinical");
         ImagingAssignmentEndpoints.Map(group);
+        CareAssignmentEndpoints.Map(group);
         group.MapPost("/observations", WriteObservationAsync);
         group.MapPost("/imaging-studies", LinkImagingAsync);
         group.MapGet("/records/{id:guid}", ReadRecordAsync);
