@@ -4,6 +4,12 @@ using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
 
+if (args is ["--scoped-appointments"])
+{
+    await ScopedAppointmentChecks.Run();
+    return;
+}
+
 // Chạy riêng mô hình phân công đọc ảnh với các bổ nhiệm tổng hợp.
 if (args is ["--clinical-assignment"])
 {

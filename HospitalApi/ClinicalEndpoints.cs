@@ -62,12 +62,13 @@ internal static class ClinicalEndpoints
         group.MapGet("/records/{id:guid}/versions", ReadHistoryAsync);
         group.MapGet("/records/{id:guid}/versions/{number:int}", ReadVersionAsync);
         group.MapPost("/records/{id:guid}/versions", UpdateObservationAsync);
-        group.MapGet("/imaging-studies/{id:guid}/instances/{instanceUid}", ReadDicomAsync);
+        group.MapGet("/imaging-studies/{id:guid}/instances/{instanceUid}", ReadDicomAsync).WithMetadata(ScopedAuthority.LockAtRelease);
         group.MapGet("/imaging-import-patients/{patientId}", FindImportPatientAsync);
         group.MapPost("/imaging-import-patients/{patientId}", ImportDicomAsync);
         authenticated.MapGet("/imaging/patients", ListImagingPatientsAsync);
         authenticated.MapGet("/imaging/patients/{patientId}/studies", ListImagingStudiesAsync);
-        authenticated.MapGet("/imaging/patients/{patientId}/studies/{id:guid}/images/{instanceUid}", ReadViewerDicomAsync);
+        authenticated.MapGet("/imaging/patients/{patientId}/studies/{id:guid}/images/{instanceUid}", ReadViewerDicomAsync)
+            .WithMetadata(ScopedAuthority.LockAtRelease);
     }
 
     private static async Task<IResult> WriteObservationAsync(DoctorObservationInputDto input, HttpContext ctx,
@@ -490,6 +491,7 @@ internal static class ClinicalEndpoints
             hospitalPatientId is not null && access.FindByHospitalId(hospitalPatientId)?.Scope != patient.Scope)
             return Results.NotFound();
         var account = Current(ctx);
+        var scoped = ctx.RequestServices.GetRequiredService<ScopedAuthority>();
         var policy = await access.StateAsync(patient.Scope, cancellationToken);
         bool initiallyAllowed = await MayRead(account, policy);
         bool denied = !initiallyAllowed;
@@ -511,8 +513,9 @@ internal static class ClinicalEndpoints
                 }
             }
 
-            var decision = await workflow.DecideDicomReleaseAsync(account.UserId, patient.Scope, id, instanceUid,
-                DecideAsync, cancellationToken);
+            Task<DicomReleaseDecision> RecordDecisionAsync() => workflow.DecideDicomReleaseAsync(
+                account.UserId, patient.Scope, id, instanceUid, DecideAsync, cancellationToken);
+            var decision = await (scoped.Enabled ? scoped.SerializeAsync(RecordDecisionAsync, cancellationToken) : RecordDecisionAsync());
             if (decision == DicomReleaseDecision.InvalidSession) return ApiHost.InvalidSession();
             if (decision == DicomReleaseDecision.Released) return Results.Ok(dicom);
             if (queueStale && dicom is not null) await access.QueueStaleRecordAsync(dicom, cancellationToken);
@@ -548,6 +551,7 @@ internal static class ClinicalEndpoints
             if (current is null || current.UserId != account.UserId) return DicomReleaseDecision.InvalidSession;
             if (access.FindByScope(patient.Scope) is not { } mapped || mapped.PatientId != patient.PatientId ||
                 mapped.DicomPatientId != patient.DicomPatientId ||
+                scoped.Enabled && mapped.OrganizationScope != patient.OrganizationScope ||
                 hospitalPatientId is not null && access.FindByHospitalId(hospitalPatientId)?.Scope != patient.Scope)
                 return DicomReleaseDecision.Unverified;
             bool allowed = initiallyAllowed && await MayRead(current, state);
@@ -555,6 +559,7 @@ internal static class ClinicalEndpoints
             denied = !allowed || queueStale;
             return denied ? DicomReleaseDecision.Denied : DicomReleaseDecision.Released;
         }
+
     }
 
     private static async Task<ClinicalEnvelope> SealAsync(ClinicalCryptography crypto, IConfiguration configuration,

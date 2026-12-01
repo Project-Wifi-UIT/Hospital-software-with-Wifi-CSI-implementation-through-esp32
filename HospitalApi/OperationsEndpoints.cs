@@ -21,7 +21,12 @@ public static class CsiRules
 // Noi cac thao tac moi vao API. Quyen quan tri van duoc kiem tra o nhom /api/admin.
 public static class OperationsEndpoints
 {
-    public static void Map(WebApplication app, RouteGroupBuilder authenticated, RouteGroupBuilder admin)
+    /// <summary>Đăng ký tuyến nghiệp vụ và chọn kiểm tra quản trị theo chế độ bật trên máy chủ.</summary>
+    /// <param name="app">Máy chủ chứa các tuyến dành cho thiết bị.</param>
+    /// <param name="authenticated">Nhóm yêu cầu phiên người dùng hiện hành.</param>
+    /// <param name="admin">Nhóm yêu cầu mạng quản trị riêng.</param>
+    /// <param name="scopedEnabled">Dùng bổ nhiệm theo đơn vị cho quản trị tài khoản.</param>
+    public static void Map(WebApplication app, RouteGroupBuilder authenticated, RouteGroupBuilder admin, bool scopedEnabled)
     {
         // Cac lenh quan tri tai khoan: thu hoi phien, khoa tam hoac mo khoa tai khoan nhan vien.
         foreach (string action in new[] { "revoke-sessions", "suspend", "unsuspend" })
@@ -30,6 +35,7 @@ public static class OperationsEndpoints
             admin.MapPut("/users/{staffId}/" + selected, async (string staffId, HttpContext ctx, IOperationsRepository repo) =>
             {
                 if (!HospitalUsers.Services.Validation.IsStaffId(staffId)) return Results.BadRequest(new ApiResult(false, "Mã nhân viên không hợp lệ."));
+                if (scopedEnabled) return await ScopedAuthorityEndpoints.AccountAsync(staffId, selected, ctx, repo);
                 bool changed = await repo.ChangeAccount(Current(ctx).StaffId, staffId, selected, null);
                 return Results.Json(new ApiResult(changed, changed ? "Đã cập nhật tài khoản." : "Không thể thực hiện thay đổi này."), statusCode: changed ? 200 : 409);
             });
@@ -37,12 +43,14 @@ public static class OperationsEndpoints
         // Phan phong quan ly cho dieu duong da duoc duyet; dong thoi tang TokenVersion de bat dang nhap lai.
         admin.MapPut("/users/{staffId}/room", async (string staffId, RoomAssignment input, HttpContext ctx, IOperationsRepository repo) =>
         {
+            if (scopedEnabled) return Results.StatusCode(403);
             if (!HospitalUsers.Services.Validation.IsStaffId(staffId) || !CsiRules.IsName(input.RoomNumber)) return Results.BadRequest(new ApiResult(false, "Mã nhân viên hoặc phòng không hợp lệ."));
             bool changed = await repo.ChangeAccount(Current(ctx).StaffId, staffId, "assign-room", input.RoomNumber);
             return Results.Json(new ApiResult(changed, changed ? "Đã phân phòng." : "Chỉ phân phòng cho điều dưỡng đã được duyệt."), statusCode: changed ? 200 : 409);
         });
         admin.MapDelete("/users/{staffId}/room", async (string staffId, HttpContext ctx, IOperationsRepository repo) =>
         {
+            if (scopedEnabled) return Results.StatusCode(403);
             if (!HospitalUsers.Services.Validation.IsStaffId(staffId)) return Results.BadRequest(new ApiResult(false, "Mã nhân viên không hợp lệ."));
             return await repo.ChangeAccount(Current(ctx).StaffId, staffId, "unassign-room", null)
                 ? Results.Ok(new ApiResult(true, "Đã bỏ phân công phòng."))

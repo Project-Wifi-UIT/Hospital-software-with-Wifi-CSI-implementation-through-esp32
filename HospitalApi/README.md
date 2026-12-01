@@ -63,6 +63,8 @@ Sign in with an authorized account and a TOTP code from an authenticator app (th
 
 ## Deploy or update the API on Ubuntu
 
+For opt-in scoped appointments, see the [pilot configuration and HTTP commands](../docs/SCOPED-APPOINTMENTS.md).
+
 These steps assume an x64 Ubuntu host with Python 3, systemd, Docker, and the named tunnel connector on the same host as the API. Build from the organization repository's `main` branch using a .NET 10 SDK. For private administration, connect over the team's authorized SSH or Tailscale route.
 
 ### 1. Prepare SQL Server

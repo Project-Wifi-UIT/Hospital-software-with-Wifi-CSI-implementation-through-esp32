@@ -17,8 +17,18 @@ public interface IOperationsRepository
     Task<IReadOnlyList<CsiRecord>?> ReadRoom(string actor, string room, int limit);
 }
 
+internal interface IScopedAccountRepository
+{
+    /// <summary>Áp dụng thao tác đã được bổ nhiệm hợp lệ cho phép và ghi nhật ký trong cùng giao dịch.</summary>
+    /// <param name="actor">Tài khoản thực hiện, đã được xác thực lại dưới khóa thẩm quyền.</param>
+    /// <param name="target">Tài khoản đích đã đối chiếu toàn bộ đơn vị làm việc.</param>
+    /// <param name="action">suspend, unsuspend hoặc revoke-sessions.</param>
+    /// <param name="appointmentId">Bổ nhiệm được dùng để cho phép toàn bộ thao tác.</param>
+    Task<bool> ChangeScopedAccount(User actor, User target, string action, Guid appointmentId);
+}
+
 // Moi thay doi va nhat ky duoc luu chung: loi giua chung thi huy ca hai.
-public sealed class SqlOperationsRepository(Func<string> connectionString) : IOperationsRepository
+public sealed class SqlOperationsRepository(Func<string> connectionString) : IOperationsRepository, IScopedAccountRepository
 {
     private static SqlCommand Cmd(SqlConnection c, SqlTransaction tx, string sql, params (string, object)[] values)
     {
@@ -61,6 +71,42 @@ public sealed class SqlOperationsRepository(Func<string> connectionString) : IOp
         if (await update.ExecuteNonQueryAsync() != 1) return false;
         await Audit(c, tx, actor, target, action); await tx.CommitAsync(); return true;
     }
+
+    /// <inheritdoc />
+    async Task<bool> IScopedAccountRepository.ChangeScopedAccount(User actor, User target, string action, Guid appointmentId)
+    {
+        if (actor.UserId == target.UserId || appointmentId == Guid.Empty) return false;
+        var change = action switch
+        {
+            "suspend" => ("ApprovalStatus='SUSPENDED',", " AND ApprovalStatus='APPROVED'"),
+            "unsuspend" => ("ApprovalStatus='APPROVED',", " AND ApprovalStatus='SUSPENDED'"),
+            "revoke-sessions" => ("", ""),
+            _ => (null, null)
+        };
+        if (change.Item1 is null) return false;
+
+        await using var connection = new SqlConnection(connectionString());
+        await connection.OpenAsync();
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable);
+        using var update = Cmd(connection, transaction, """
+            UPDATE dbo.Users SET
+            """ + " " + change.Item1 + """
+             TokenVersion=TokenVersion+1
+            WHERE UserId=@targetId AND TenDangNhap=@target AND TokenVersion=@targetVersion AND TokenVersion<2147483647
+              AND EXISTS (SELECT 1 FROM dbo.Users WITH(UPDLOCK,HOLDLOCK)
+                WHERE UserId=@actorId AND TenDangNhap=@actor AND TokenVersion=@actorVersion AND ApprovalStatus='APPROVED')
+            """ + change.Item2, ("@targetId", target.UserId), ("@target", target.StaffId), ("@targetVersion", target.TokenVersion),
+            ("@actorId", actor.UserId), ("@actor", actor.StaffId), ("@actorVersion", actor.TokenVersion));
+        if (await update.ExecuteNonQueryAsync() != 1) return false;
+
+        using var audit = Cmd(connection, transaction,
+            "INSERT dbo.SecurityAuditLogs (Actor,Target,Action,AppointmentId) VALUES (@actor,@target,@action,@appointment)",
+            ("@actor", actor.StaffId), ("@target", target.StaffId), ("@action", action), ("@appointment", appointmentId));
+        await audit.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
+        return true;
+    }
+
     // Luu ban ghi CSI theo bo ba khoa duy nhat (DeviceId, SessionId, Sequence) va chong trung lap bang bam noi dung.
     public async Task<IngestResult> Ingest(CsiUpload input)
     {

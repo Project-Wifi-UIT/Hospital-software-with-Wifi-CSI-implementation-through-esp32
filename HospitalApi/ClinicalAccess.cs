@@ -3,9 +3,11 @@ using HospitalUsers.Models;
 
 namespace HospitalApi;
 
-internal sealed record ClinicalPatient(string PatientId, Guid Scope, string? DicomPatientId, string HospitalPatientId, string DisplayName);
+// Scope là khóa bệnh nhân. OrganizationScope là đơn vị do máy chủ gắn với bệnh nhân.
+internal sealed record ClinicalPatient(string PatientId, Guid Scope, string? DicomPatientId, string HospitalPatientId, string DisplayName,
+    string? OrganizationScope = null);
 
-internal sealed record ClinicalPermissionAudit(string Actor, string Target, string Action, DateTimeOffset At);
+internal sealed record ClinicalPermissionAudit(string Actor, string Target, string Action, DateTimeOffset At, Guid? AppointmentId = null);
 
 internal sealed record ClinicalPatientState(Dictionary<string, ClinicalGrant> Grants,
     Dictionary<string, ClinicalPolicyStatus> Policies, List<ClinicalPermissionAudit> Audit)
@@ -89,6 +91,7 @@ internal sealed class ClinicalAccess(IConfiguration configuration, TimeProvider 
     public async Task<bool> AllowsAsync(User doctor, ClinicalPatient patient, ClinicalPatientState? state, string permission)
     {
         if (!authority.Enabled) return LegacyAllows(doctor, patient, state, permission);
+        if (authority.Scoped && FindByScope(patient.Scope) != patient) return false;
         if (permission != "ReadImaging" || !Consents(patient)) return false;
         return (await authority.EffectiveGrantAsync(patient, state, doctor)).ReadImaging;
     }
@@ -125,7 +128,9 @@ internal sealed class ClinicalAccess(IConfiguration configuration, TimeProvider 
             return null;
         string hospitalId = entry["HospitalPatientId"] ?? id;
         if (!IsFhirId(hospitalId)) return null;
-        return new(id, scope, entry["DicomPatientId"], hospitalId, entry["DisplayName"] ?? hospitalId);
+        var organizationScope = entry["OrganizationScope"];
+        return new(id, scope, entry["DicomPatientId"], hospitalId, entry["DisplayName"] ?? hospitalId,
+            ScopedAuthority.ValidScope(organizationScope) ? organizationScope : null);
     }
 
     private IConfigurationSection? FindEntry(string field, string value)

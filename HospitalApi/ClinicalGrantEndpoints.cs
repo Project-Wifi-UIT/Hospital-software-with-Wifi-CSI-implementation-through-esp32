@@ -15,18 +15,27 @@ internal static class ClinicalGrantEndpoints
         admin.MapGet("/clinical/key-plan/{staffId}", KeyPlanAsync);
     }
 
-    private static async Task<IResult> GetAsync(string patientId, string staffId, ClinicalAccess access, AssignmentAuthority authority, IUserRepository users, CancellationToken cancellationToken)
+    private static async Task<IResult> GetAsync(string patientId, string staffId, HttpContext context, ClinicalAccess access,
+        AssignmentAuthority authority, ScopedAuthority scoped, IUserRepository users, CancellationToken cancellationToken)
     {
+        if (scoped.Enabled && !await ScopedAuthorityEndpoints.HasManageAccountsAsync(context, scoped))
+            return Results.StatusCode(403);
         if (access.FindById(patientId) is not { } patient || !Validation.IsStaffId(staffId)) return Results.NotFound();
+        if (scoped.Enabled && (patient.OrganizationScope is not { } scope ||
+            await ScopedAuthorityEndpoints.ClinicalAdminAsync(context, scoped, users, staffId, scope) is null))
+            return Results.StatusCode(403);
         var state = await access.StateAsync(patient.Scope, cancellationToken);
         return Results.Ok(await ViewAsync(state, patient, staffId, authority, users, access));
     }
 
     private static async Task<IResult> SetAsync(string patientId, string staffId, ClinicalGrantUpdate input, HttpContext context,
-        IUserRepository users, ClinicalAccess access, AssignmentAuthority authority, IWorkflowStore store, TimeProvider clock, CancellationToken cancellationToken)
+        IUserRepository users, ClinicalAccess access, AssignmentAuthority authority, ScopedAuthority scoped,
+        IWorkflowStore store, TimeProvider clock, CancellationToken cancellationToken)
     {
-        if (access.FindById(patientId) is not { } patient || !Validation.IsStaffId(staffId)) return Results.NotFound();
+        if (scoped.Enabled && !await ScopedAuthorityEndpoints.HasManageAccountsAsync(context, scoped))
+            return Results.StatusCode(403);
         if (authority.Enabled) return Results.StatusCode(403);
+        if (access.FindById(patientId) is not { } patient || !Validation.IsStaffId(staffId)) return Results.NotFound();
         var target = await users.FindAsync(staffId);
         if (target is not { IsAdmin: false, ApprovedRole: "Doctor", ApprovalStatus: "APPROVED" } || target.StaffId != staffId)
             return Results.NotFound();
@@ -45,9 +54,16 @@ internal static class ClinicalGrantEndpoints
     }
 
     private static async Task<IResult> RevokeAsync(string patientId, string staffId, ClinicalRevocation input, HttpContext context,
-        ClinicalAccess access, AssignmentAuthority authority, IUserRepository users, IWorkflowStore store, TimeProvider clock, CancellationToken cancellationToken)
+        ClinicalAccess access, AssignmentAuthority authority, ScopedAuthority scoped, IUserRepository users, IWorkflowStore store,
+        TimeProvider clock, CancellationToken cancellationToken)
     {
+        if (scoped.Enabled && !await ScopedAuthorityEndpoints.HasManageAccountsAsync(context, scoped))
+            return Results.StatusCode(403);
         if (access.FindById(patientId) is not { } patient || !Validation.IsStaffId(staffId)) return Results.NotFound();
+        AuthorityGrant? actor = null;
+        if (scoped.Enabled && (patient.OrganizationScope is not { } scope ||
+            (actor = await ScopedAuthorityEndpoints.ClinicalAdminAsync(context, scoped, users, staffId, scope)) is null))
+            return Results.StatusCode(403);
         var category = input.Permission switch { "Read" => "observation", "ReadImaging" => "imaging", _ => null };
         if (input.Permission is not ("Read" or "ReadImaging" or "Write" or "LinkImaging" or "Update" or "ReadHistory") ||
             (input.Rotate && category is null)) return Results.BadRequest(new ApiResult(false, "Quyền cần thu hồi không hợp lệ."));
@@ -64,7 +80,7 @@ internal static class ClinicalGrantEndpoints
             foreach (var (id, row) in revokeAssignments)
             {
                 var user = (User)context.Items["AuthenticatedUser"]!;
-                state.Assignments[id] = row with { Revoked = new(user.UserId, user.StaffId, clock.GetUtcNow()),
+                state.Assignments[id] = row with { Revoked = new(user.UserId, user.StaffId, clock.GetUtcNow(), actor?.Id),
                     State = row.State with { Revision = checked(row.State.Revision + 1) } };
             }
             if (revokeAssignments.Length == 0 && !grant.Allows(input.Permission))
@@ -83,7 +99,7 @@ internal static class ClinicalGrantEndpoints
             };
             if (input.Rotate)
                 state.Policies[category!] = new(checked(state.Policy(category!).Version + 1), true);
-            state.Audit.Add(new(Actor(context), staffId, input.Rotate ? rotationAction : action, clock.GetUtcNow()));
+            state.Audit.Add(new(Actor(context), staffId, input.Rotate ? rotationAction : action, clock.GetUtcNow(), actor?.Id));
             return (state, state);
         }, cancellationToken);
         return Results.Ok(await ViewAsync(result, patient, staffId, authority, users, access));
@@ -107,15 +123,21 @@ internal static class ClinicalGrantEndpoints
 
     private static int Revision(ClinicalPatientState? state, string staffId) => state?.Audit.Count(entry => entry.Target == staffId) ?? 0;
 
-    private static async Task<IResult> KeyPlanAsync(string staffId, IUserRepository users, ClinicalAccess access,
+    private static async Task<IResult> KeyPlanAsync(string staffId, HttpContext context, ScopedAuthority scoped, IUserRepository users, ClinicalAccess access,
         CancellationToken cancellationToken)
     {
+        if (scoped.Enabled && !await ScopedAuthorityEndpoints.HasManageAccountsAsync(context, scoped))
+            return Results.StatusCode(403);
         if (!Validation.IsStaffId(staffId) || await users.FindAsync(staffId) is not
             { IsAdmin: false, ApprovalStatus: "APPROVED", ApprovedRole: "Doctor" } doctor || doctor.StaffId != staffId)
             return Results.NotFound();
+        AuthorityGrant? actor = null;
+        if (scoped.Enabled && (actor = await ScopedAuthorityEndpoints.ClinicalAdminAsync(context, scoped, users, staffId, null)) is null)
+            return Results.StatusCode(403);
         var attributes = new List<string>();
         foreach (var patient in access.Patients())
         {
+            if (actor is not null && (patient.OrganizationScope is not { } scope || !actor.Covers(scope))) continue;
             var state = await access.StateAsync(patient.Scope, cancellationToken);
             if (await access.AllowsAsync(doctor, patient, state, "Read"))
                 attributes.Add(FormattableString.Invariant($"observation:{patient.Scope:N}:{state?.Policy("observation").Version ?? 0}"));

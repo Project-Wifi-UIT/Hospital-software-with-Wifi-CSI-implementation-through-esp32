@@ -21,6 +21,11 @@ internal static class DicomReleaseSqlChecks
             await ApplyMigration(testConnection, migrationDirectory, "006-hospital-workflow.sql", token);
             await ApplyMigration(testConnection, migrationDirectory, "007-dicom-release-audit.sql", token);
             await ApplyMigration(testConnection, migrationDirectory, "007-dicom-release-audit.sql", token);
+            await ApplyMigration(testConnection, migrationDirectory, "009-authority-audit.sql", token);
+            await ApplyMigration(testConnection, migrationDirectory, "009-authority-audit.sql", token);
+            await VerifyAuthorityLock(testConnection, testConnection, token);
+            await VerifyAuthorityAudit(testConnection, testConnection, false, token);
+            await VerifyScopedAccountAudit(testConnection, migrationDirectory, token);
             await VerifyEvents(testConnection, testConnection, false, token);
         }
         finally
@@ -42,7 +47,176 @@ internal static class DicomReleaseSqlChecks
             throw new InvalidOperationException("Matching disposable SQL databases and separate app/owner accounts required");
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        await VerifyAuthorityLock(owner.ConnectionString, app.ConnectionString, timeout.Token);
+        await VerifyAuthorityAudit(owner.ConnectionString, app.ConnectionString, true, timeout.Token);
+        await VerifyDeploymentScopedAccountAudit(owner.ConnectionString, app.ConnectionString, timeout.Token);
         await VerifyEvents(owner.ConnectionString, app.ConnectionString, true, timeout.Token);
+    }
+
+    /// <summary>Kiểm tra bảng kiểm toán thẩm quyền chỉ cho phép thêm mới và đọc lại qua chỉ mục workflow.</summary>
+    private static async Task VerifyAuthorityAudit(string ownerConnection, string appConnection, bool restricted, CancellationToken token)
+    {
+        IWorkflowStore store = new SqlWorkflowStore(() => appConnection);
+        var appointment = Guid.NewGuid();
+        var at = DateTimeOffset.UtcNow;
+        var entry = new AuthorityAuditEvent("EmergencyAccess", "emergency-activate", 7, "BV-D007", appointment,
+            "P1", "Imaging", "Allowed", """{"durationMinutes":15}""", at);
+        await store.RecordAuthorityAuditAsync(entry, token);
+        var indexed = await store.ReadAuthorityAuditAsync(token);
+        Check(indexed.Any(item => item.AppointmentId == appointment && item.Action == "emergency-activate"),
+            "SQL authority audit persists entry and records index");
+        Check(Convert.ToInt32(await Execute(ownerConnection, $"""
+            SELECT COUNT(*) FROM dbo.AuthorityAudit WHERE AppointmentId='{appointment:D}' AND Action='emergency-activate'
+            """, token)) == 1, "SQL dbo.AuthorityAudit stores the immutable event");
+        Check(Convert.ToInt32(await Execute(ownerConnection, """
+            EXECUTE AS USER = 'hospital_app';
+            SELECT CASE WHEN HAS_PERMS_BY_NAME('dbo.AuthorityAudit','OBJECT','INSERT')=1
+              AND HAS_PERMS_BY_NAME('dbo.AuthorityAudit','OBJECT','SELECT')=0
+              AND HAS_PERMS_BY_NAME('dbo.AuthorityAudit','OBJECT','UPDATE')=0
+              AND HAS_PERMS_BY_NAME('dbo.AuthorityAudit','OBJECT','DELETE')=0 THEN 1 ELSE 0 END;
+            REVERT;
+            """, token)) == 1, "SQL application has append-only AuthorityAudit permissions");
+
+        await Execute(ownerConnection, "DENY INSERT ON dbo.AuthorityAudit TO hospital_app", token);
+        bool blocked = false;
+        try
+        {
+            if (restricted)
+                await store.RecordAuthorityAuditAsync(entry with { Action = "blocked-check" }, token);
+            else
+                await Execute(ownerConnection, """
+                    EXECUTE AS USER = 'hospital_app';
+                    INSERT dbo.AuthorityAudit(Category,Action,ActorAccountId,ActorStaffId,AppointmentId,TargetRef,Scope,Outcome,DetailsJson,AtUtc)
+                    VALUES('EmergencyAccess','blocked-check',7,'BV-D007',NULL,'P1','Imaging','Denied','{}',SYSUTCDATETIME());
+                    REVERT;
+                    """, token);
+        }
+        catch (SqlException exception) when (exception.Number == 229) { blocked = true; }
+        finally
+        {
+            await Execute(ownerConnection, """
+                REVOKE INSERT ON dbo.AuthorityAudit TO hospital_app;
+                GRANT INSERT ON dbo.AuthorityAudit TO hospital_app;
+                """, CancellationToken.None);
+        }
+        Check(blocked, "SQL denies AuthorityAudit insert when INSERT permission is revoked");
+    }
+
+    /// <summary>Kiểm tra giao dịch tài khoản và nhật ký bổ nhiệm trên schema triển khai đầy đủ.</summary>
+    private static async Task VerifyDeploymentScopedAccountAudit(string ownerConnection, string appConnection, CancellationToken token)
+    {
+        await Execute(ownerConnection, """
+            INSERT dbo.Users(TenDangNhap,HoTen,MatKhauBam,Salt,IsAdmin,ApprovalStatus,ApprovedRole)
+            VALUES('BV-S901',N'Scoped Deploy Admin','unused','unused',0,'APPROVED','Doctor'),
+                  ('BV-S902',N'Scoped Deploy Target','unused','unused',0,'APPROVED','Doctor');
+            """, token);
+        int actorId = Convert.ToInt32(await Execute(ownerConnection, "SELECT UserId FROM dbo.Users WHERE TenDangNhap='BV-S901'", token));
+        int targetId = Convert.ToInt32(await Execute(ownerConnection, "SELECT UserId FROM dbo.Users WHERE TenDangNhap='BV-S902'", token));
+        var baseUser = new MemoryRepository().Users[99];
+        var actor = baseUser with { UserId = actorId, StaffId = "BV-S901", IsAdmin = false };
+        var target = baseUser with { UserId = targetId, StaffId = "BV-S902", IsAdmin = false };
+        var appointment = Guid.NewGuid();
+        IScopedAccountRepository repo = new SqlOperationsRepository(() => appConnection);
+        Check(await repo.ChangeScopedAccount(actor, target, "suspend", appointment),
+            "Deployment SQL scoped actor suspends target with audit appointment");
+        Check(Convert.ToInt32(await Execute(ownerConnection, $"""
+            SELECT COUNT(*) FROM dbo.SecurityAuditLogs WHERE Actor='BV-S901' AND Target='BV-S902'
+                AND AppointmentId='{appointment:D}' AND Action='suspend'
+            """, token)) == 1, "Deployment SQL records AppointmentId in SecurityAuditLogs");
+        Check(await repo.ChangeScopedAccount(actor, target with { ApprovalStatus = "SUSPENDED", TokenVersion = 2 }, "unsuspend", appointment),
+            "Deployment SQL restores target with new TokenVersion");
+    }
+
+    /// <summary>Kiểm tra hai kết nối độc lập nhận khóa theo thứ tự, kể cả khi callback lỗi.</summary>
+    /// <param name="ownerConnection">Kết nối dùng để quan sát khóa qua APPLOCK_TEST.</param>
+    /// <param name="appConnection">Kết nối mà hai kho workflow độc lập sử dụng.</param>
+    /// <param name="token">Tín hiệu hủy của lượt kiểm thử.</param>
+    private static async Task VerifyAuthorityLock(string ownerConnection, string appConnection, CancellationToken token)
+    {
+        IWorkflowStore first = new SqlWorkflowStore(() => appConnection);
+        IWorkflowStore second = new SqlWorkflowStore(() => appConnection);
+        foreach (bool fails in new[] { false, true })
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var failure = new InvalidOperationException("Simulated callback exception");
+            var holder = first.SerializeAuthorityAsync(async () =>
+            {
+                entered.SetResult();
+                await release.Task.WaitAsync(token);
+                if (fails) throw failure;
+                return 1;
+            }, token);
+            await entered.Task.WaitAsync(token);
+            var contender = second.SerializeAuthorityAsync(() => Task.FromResult(2), token);
+            try
+            {
+                const string lockTest = "SELECT APPLOCK_TEST('public','HospitalApi.ScopedAuthority.v1','Exclusive','Session')";
+                Check(Convert.ToInt32(await Execute(ownerConnection, lockTest, token)) == 0,
+                    "SQL authority lock is exclusive across connections");
+                bool blocked = false;
+                try { await contender.WaitAsync(TimeSpan.FromMilliseconds(250), token); }
+                catch (TimeoutException) { blocked = true; }
+                Check(blocked, "Second SqlWorkflowStore waits for the active authority decision");
+            }
+            finally { release.TrySetResult(); }
+            bool failedAsExpected = false;
+            int firstResult = 0;
+            try { firstResult = await holder; }
+            catch (InvalidOperationException ex) when (ReferenceEquals(ex, failure)) { failedAsExpected = true; }
+            Check((fails ? failedAsExpected : firstResult == 1) && await contender == 2,
+                fails ? "SQL releases the authority lock after a callback exception" : "Second SQL authority action runs after first completes");
+        }
+    }
+
+    /// <summary>Kiểm tra migration và giao dịch tài khoản bằng bảng tổng hợp dùng một lần.</summary>
+    /// <param name="connection">Kết nối LocalDB đến cơ sở dữ liệu vừa tạo.</param>
+    /// <param name="migrationDirectory">Thư mục chứa migration 008 của bản đang kiểm thử.</param>
+    /// <param name="token">Tín hiệu hủy của lượt kiểm thử.</param>
+    private static async Task VerifyScopedAccountAudit(string connection, string migrationDirectory, CancellationToken token)
+    {
+        await Execute(connection, """
+            CREATE TABLE dbo.Users (UserId int PRIMARY KEY, TenDangNhap nvarchar(20) NOT NULL,
+                ApprovalStatus varchar(16) NOT NULL, TokenVersion int NOT NULL);
+            CREATE TABLE dbo.SecurityAuditLogs (Id bigint IDENTITY PRIMARY KEY,
+                Actor nvarchar(60) NOT NULL, Target nvarchar(50) NOT NULL, Action varchar(40) NOT NULL);
+            GRANT INSERT ON dbo.SecurityAuditLogs TO hospital_app;
+            INSERT dbo.Users VALUES(99,'BV-A999','APPROVED',1),(2,'BV-D002','APPROVED',1);
+            """, token);
+        await ApplyMigration(connection, migrationDirectory, "008-scoped-account-audit.sql", token);
+        await ApplyMigration(connection, migrationDirectory, "008-scoped-account-audit.sql", token);
+        var user = new MemoryRepository().Users[99];
+        var actor = user with { IsAdmin = false };
+        var target = user with { UserId = 2, StaffId = "BV-D002", IsAdmin = false };
+        var appointment = Guid.NewGuid();
+        IScopedAccountRepository repository = new SqlOperationsRepository(() => connection);
+        Check(await repository.ChangeScopedAccount(actor, target, "suspend", appointment),
+            "SQL appointment-authorized actor without IsAdmin suspends target");
+        target = target with { ApprovalStatus = "SUSPENDED", TokenVersion = 2 };
+        Check(await repository.ChangeScopedAccount(actor, target, "unsuspend", appointment),
+            "SQL restores account with a new TokenVersion");
+        target = target with { ApprovalStatus = "APPROVED", TokenVersion = 3 };
+        Check(await repository.ChangeScopedAccount(actor, target, "revoke-sessions", appointment),
+            "SQL revokes sessions with a new TokenVersion");
+        Check(Convert.ToInt32(await Execute(connection, $"""
+            SELECT COUNT(*) FROM dbo.SecurityAuditLogs WHERE Actor='BV-A999' AND Target='BV-D002'
+                AND AppointmentId='{appointment:D}' AND Action IN ('suspend','unsuspend','revoke-sessions');
+            """, token)) == 3, "SQL audit binds all account decisions to the selected appointment");
+        Check(Convert.ToInt32(await Execute(connection, "SELECT TokenVersion FROM dbo.Users WHERE UserId=2 AND ApprovalStatus='APPROVED'", token)) == 4,
+            "SQL restores the account and invalidates each prior TokenVersion");
+        Check(Convert.ToInt32(await Execute(connection, """
+            EXECUTE AS USER='hospital_app';
+            SELECT HAS_PERMS_BY_NAME('dbo.SecurityAuditLogs','OBJECT','INSERT');
+            REVERT;
+            """, token)) == 1, "SQL migration retains the application audit INSERT permission");
+        Check(!await repository.ChangeScopedAccount(actor, target, "suspend", appointment),
+            "SQL rejects an outdated target TokenVersion");
+        await Execute(connection, "ALTER TABLE dbo.SecurityAuditLogs DROP COLUMN AppointmentId", token);
+        bool failed = false;
+        try { await repository.ChangeScopedAccount(actor, target with { TokenVersion = 4 }, "suspend", appointment); }
+        catch (SqlException exception) when (exception.Number == 207) { failed = true; }
+        Check(failed && Convert.ToInt32(await Execute(connection, "SELECT TokenVersion FROM dbo.Users WHERE UserId=2 AND ApprovalStatus='APPROVED'", token)) == 4,
+            "SQL rolls back account suspension when appointment audit cannot be written");
     }
 
     /// <summary>Kiểm tra thứ tự giao dịch, dữ liệu audit và quyền của tài khoản ứng dụng.</summary>

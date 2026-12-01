@@ -73,6 +73,9 @@ public static class ApiHost
         builder.Services.AddSingleton<IWorkflowStore>(_ => builder.Configuration["Workflow:LocalPath"] is { Length: > 0 } workflowPath
             ? new FileWorkflowStore(Path.GetFullPath(workflowPath))
             : new SqlWorkflowStore(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
+        bool scopedEnabled = builder.Configuration.GetValue<bool>("ScopedAuthority:Enabled");
+        builder.Services.AddSingleton(sp => new ScopedAuthority(builder.Configuration, sp.GetRequiredService<IUserRepository>(),
+            sp.GetRequiredService<IWorkflowStore>(), sp.GetRequiredService<TimeProvider>(), scopedEnabled));
         builder.Services.AddSingleton<IAuthenticatorRepository>(testCredentials ?? new SqlAuthenticatorRepository(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
         builder.Services.AddSingleton(new AuthenticatorChallenges(clock ?? TimeProvider.System));
         builder.Services.AddSingleton(sp => testProtector ?? MfaSecretProtector.FromConfiguration(builder.Configuration));
@@ -85,8 +88,11 @@ public static class ApiHost
         if (clinicalEnabled)
         {
             bool phase2 = builder.Configuration.GetValue<bool>("Clinical:Phase2:Enabled");
+            if (scopedEnabled && !phase2)
+                throw new InvalidOperationException("ScopedAuthority requires Clinical:Phase2:Enabled when Clinical is enabled.");
             builder.Services.AddSingleton(sp => new AssignmentAuthority(builder.Configuration,
-                sp.GetRequiredService<IUserRepository>(), sp.GetRequiredService<TimeProvider>(), phase2));
+                sp.GetRequiredService<IUserRepository>(), sp.GetRequiredService<TimeProvider>(), phase2,
+                sp.GetRequiredService<ScopedAuthority>()));
             builder.Services.AddSingleton<ClinicalAccess>();
             ClinicalEndpoints.Register(builder.Services, builder.Configuration);
         }
@@ -195,25 +201,47 @@ public static class ApiHost
             var user = await FindCurrentUserAsync(ctx);
             if (user is null) return InvalidSession();
             ctx.Items["AuthenticatedUser"] = user;
+            if (scopedEnabled && !ctx.GetEndpoint()!.Metadata.Contains(ScopedAuthority.LockAtRelease) &&
+                (ctx.Request.Path.StartsWithSegments("/api/admin", StringComparison.OrdinalIgnoreCase) ||
+                ctx.Request.Path.StartsWithSegments("/api/clinical", StringComparison.OrdinalIgnoreCase) ||
+                ctx.Request.Path.StartsWithSegments("/api/imaging", StringComparison.OrdinalIgnoreCase) ||
+                ctx.Request.Path.StartsWithSegments("/api/csi", StringComparison.OrdinalIgnoreCase) ||
+                ctx.Request.Path.StartsWithSegments("/api/fhir", StringComparison.OrdinalIgnoreCase) ||
+                ctx.Request.Path.StartsWithSegments("/api/handoff", StringComparison.OrdinalIgnoreCase)))
+            {
+                var authority = ctx.RequestServices.GetRequiredService<ScopedAuthority>();
+                return await authority.SerializeAsync(async () =>
+                {
+                    var current = await FindCurrentUserAsync(ctx);
+                    if (current is null) return InvalidSession();
+                    ctx.Items["AuthenticatedUser"] = current;
+                    return await next(context);
+                }, ctx.RequestAborted);
+            }
             return await next(context);
         });
         authenticated.MapGet("/me", (HttpContext ctx) => Results.Ok(new ApiResult(true, "", User: UserProfile.From(Current(ctx)))));
         // Nhom /api/admin kiem tra them quyen IsAdmin tren ban ghi tai khoan moi doc tu DB.
         var admin = authenticated.MapGroup("/admin");
-        admin.AddEndpointFilter(async (context, next) => Current(context.HttpContext).IsAdmin
-            ? await next(context) : Results.Json(new ApiResult(false, "Tài khoản này không có quyền quản trị."), statusCode: 403));
+        if (scopedEnabled)
+            ScopedAuthorityEndpoints.Map(admin);
+        else
+            admin.AddEndpointFilter(async (context, next) => Current(context.HttpContext).IsAdmin
+                ? await next(context) : Results.Json(new ApiResult(false, "Tài khoản này không có quyền quản trị."), statusCode: 403));
         admin.MapGet("/pending", async (HttpContext ctx, AdminService service) =>
         {
+            if (scopedEnabled) return Results.StatusCode(403);
             var r = await service.LoadPendingAsync(Current(ctx));
             return Results.Json(new PendingResponse(r.Error is null, SafeMessage(r.Error ?? ""), r.Users?.Select(UserProfile.From).ToArray()),
                 statusCode: r.Error is null ? 200 : 503);
         });
         admin.MapPost("/users/{id:int}/decision", async (int id, DecisionRequest request, HttpContext ctx, AdminService service) =>
         {
+            if (scopedEnabled) return Results.StatusCode(403);
             var r = await service.DecideAsync(Current(ctx), id, request.Decision ?? "", request.ApprovedRole);
             return Results.Json(new ApiResult(r.Success, SafeMessage(r.Message)), statusCode: r.Success ? 200 : 400);
         });
-        OperationsEndpoints.Map(app, authenticated, admin);
+        OperationsEndpoints.Map(app, authenticated, admin, scopedEnabled);
         HandoffEndpoints.Map(authenticated);
         if (clinicalEnabled)
         {

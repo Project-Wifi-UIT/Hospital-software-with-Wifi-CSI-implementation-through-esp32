@@ -18,8 +18,38 @@ internal enum DicomReleaseDecision { Released, Denied, InvalidSession, Unverifie
 internal sealed record DicomReleaseEvent(int AccountId, Guid PatientScope, Guid StudyRecordId, string InstanceUid,
     string Operation, string Outcome, DateTimeOffset AtUtc);
 
+/// <summary>Sự kiện kiểm toán bổ sung cho mọi quyết định thẩm quyền, khẩn cấp, điều tra, xuất báo cáo, bảo trì và chuyển đổi.</summary>
+/// <param name="Category">Nhóm sự kiện: OwnerContinuity, EmergencyAccess, Investigation, ReportExport, Maintenance, DeviceLifecycle, Transition.</param>
+/// <param name="Action">Tên hành động cụ thể được máy chủ ghi nhận.</param>
+/// <param name="ActorAccountId">Khóa tài khoản người thực hiện hoặc 0 nếu là thiết bị.</param>
+/// <param name="ActorStaffId">Mã nhân viên hoặc định danh thiết bị.</param>
+/// <param name="AppointmentId">Khóa bổ nhiệm duy nhất cho phép thao tác, nếu có.</param>
+/// <param name="TargetRef">Tài nguyên hoặc danh tính đích bị tác động.</param>
+/// <param name="Scope">Đơn vị hoặc phạm vi áp dụng.</param>
+/// <param name="Outcome">Allowed, Denied hoặc Recorded.</param>
+/// <param name="DetailsJson">Chuỗi JSON bổ sung siêu dữ liệu tối thiểu, không chứa bí mật hay pixel.</param>
+/// <param name="AtUtc">Thời điểm ghi nhận theo UTC.</param>
+internal sealed record AuthorityAuditEvent(string Category, string Action, int ActorAccountId, string ActorStaffId,
+    Guid? AppointmentId, string TargetRef, string Scope, string Outcome, string DetailsJson, DateTimeOffset AtUtc);
+
+internal sealed record AuthorityAuditIndex(List<AuthorityAuditEvent> Events);
+
 internal interface IWorkflowStore
 {
+    /// <summary>Tuần tự hóa các quyết định thẩm quyền giữa các tiến trình dùng chung kho SQL.</summary>
+    /// <param name="action">Quyết định và các thao tác kho được thực hiện trong khi giữ khóa.</param>
+    /// <param name="cancellationToken">Tín hiệu hủy lúc mở kết nối hoặc đợi khóa.</param>
+    Task<T> SerializeAuthorityAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken);
+
+    /// <summary>Ghi bền vững sự kiện thẩm quyền dạng append-only trước khi hoàn tất hoặc trả dữ liệu.</summary>
+    /// <param name="entry">Sự kiện cần ghi nhận.</param>
+    /// <param name="cancellationToken">Tín hiệu hủy thao tác.</param>
+    Task RecordAuthorityAuditAsync(AuthorityAuditEvent entry, CancellationToken cancellationToken);
+
+    /// <summary>Đọc danh sách sự kiện từ chỉ mục đối chiếu cho quy trình giám sát đã được duyệt.</summary>
+    /// <param name="cancellationToken">Tín hiệu hủy thao tác.</param>
+    Task<IReadOnlyList<AuthorityAuditEvent>> ReadAuthorityAuditAsync(CancellationToken cancellationToken);
+
     /// <summary>Kiểm tra quyền dưới khóa trạng thái bệnh nhân và ghi sự kiện trước khi trả kết quả.</summary>
     /// <remarks>Lỗi ghi hoặc commit được trả về cho tuyến HTTP. Tuyến giữ mã 404 khi đã từ chối và trả 503 khi chưa ghi được quyết định cấp ảnh.</remarks>
     /// <param name="accountId">Khóa tài khoản đã xác thực.</param>
@@ -42,6 +72,69 @@ internal interface IWorkflowStore
 
 internal sealed class SqlWorkflowStore(Func<string> connectionString) : IWorkflowStore
 {
+    /// <inheritdoc />
+    public async Task<T> SerializeAuthorityAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString());
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        using var command = new SqlCommand("""
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock @Resource='HospitalApi.ScopedAuthority.v1',
+                @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000;
+            SELECT @result;
+            """, connection, transaction);
+        if (await command.ExecuteScalarAsync(cancellationToken) is not int status || status < 0)
+            throw new InvalidOperationException("Could not acquire the scoped authority lock.");
+        // Giao dịch này chỉ giữ khóa. Các thao tác nghiệp vụ tự commit trước khi giải phóng khóa.
+        return await action();
+    }
+
+    private const string AuditIndexKey = "authority/audit-index/v1";
+
+    /// <inheritdoc />
+    public async Task RecordAuthorityAuditAsync(AuthorityAuditEvent entry, CancellationToken cancellationToken)
+    {
+        var utc = entry.AtUtc.ToUniversalTime();
+        await using var connection = new SqlConnection(connectionString());
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        using var insert = new SqlCommand("""
+            INSERT dbo.AuthorityAudit(Category,Action,ActorAccountId,ActorStaffId,AppointmentId,TargetRef,Scope,Outcome,DetailsJson,AtUtc)
+            VALUES(@category,@action,@actorId,@actorStaff,@appointment,@target,@scope,@outcome,@details,@atUtc)
+            """, connection, transaction);
+        insert.Parameters.Add("@category", SqlDbType.VarChar, 32).Value = entry.Category;
+        insert.Parameters.Add("@action", SqlDbType.VarChar, 64).Value = entry.Action;
+        insert.Parameters.Add("@actorId", SqlDbType.Int).Value = entry.ActorAccountId;
+        insert.Parameters.Add("@actorStaff", SqlDbType.NVarChar, 20).Value = entry.ActorStaffId;
+        insert.Parameters.Add("@appointment", SqlDbType.UniqueIdentifier).Value = (object?)entry.AppointmentId ?? DBNull.Value;
+        insert.Parameters.Add("@target", SqlDbType.NVarChar, 128).Value = entry.TargetRef;
+        insert.Parameters.Add("@scope", SqlDbType.NVarChar, 64).Value = entry.Scope;
+        insert.Parameters.Add("@outcome", SqlDbType.VarChar, 16).Value = entry.Outcome;
+        insert.Parameters.Add("@details", SqlDbType.NVarChar, -1).Value = string.IsNullOrWhiteSpace(entry.DetailsJson) ? "{}" : entry.DetailsJson;
+        insert.Parameters.Add("@atUtc", SqlDbType.DateTimeOffset, 7).Value = utc;
+        await insert.ExecuteNonQueryAsync(cancellationToken);
+
+        using var hasStateTable = new SqlCommand("SELECT CASE WHEN OBJECT_ID('dbo.HospitalWorkflowState','U') IS NOT NULL THEN 1 ELSE 0 END", connection, transaction);
+        if (Convert.ToInt32(await hasStateTable.ExecuteScalarAsync(cancellationToken)) == 1)
+        {
+            var index = await ReadAsync<AuthorityAuditIndex>(connection, transaction, AuditIndexKey, cancellationToken) ?? new([]);
+            index.Events.Add(entry with { AtUtc = utc });
+            var sql = index.Events.Count == 1
+                ? "IF NOT EXISTS(SELECT 1 FROM dbo.HospitalWorkflowState WHERE StateKey=@key) INSERT dbo.HospitalWorkflowState(StateKey, StateJson) VALUES(@key, @json) ELSE UPDATE dbo.HospitalWorkflowState SET StateJson=@json WHERE StateKey=@key"
+                : "UPDATE dbo.HospitalWorkflowState SET StateJson=@json WHERE StateKey=@key";
+            using var update = new SqlCommand(sql, connection, transaction);
+            update.Parameters.Add("@key", SqlDbType.NVarChar, 160).Value = AuditIndexKey;
+            update.Parameters.Add("@json", SqlDbType.NVarChar, -1).Value = JsonSerializer.Serialize(index, JsonSerializerOptions.Web);
+            await update.ExecuteNonQueryAsync(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AuthorityAuditEvent>> ReadAuthorityAuditAsync(CancellationToken cancellationToken) =>
+        (await ReadAsync<AuthorityAuditIndex>(AuditIndexKey, cancellationToken))?.Events ?? [];
+
     /// <inheritdoc />
     public async Task<DicomReleaseDecision> DecideDicomReleaseAsync(int accountId, Guid patientScope, Guid studyRecordId,
         string instanceUid, Func<ClinicalPatientState?, Task<DicomReleaseDecision>> decide, CancellationToken cancellationToken)
@@ -134,6 +227,60 @@ internal sealed class SqlWorkflowStore(Func<string> connectionString) : IWorkflo
 internal sealed class FileWorkflowStore(string path) : IWorkflowStore, IDisposable
 {
     private readonly SemaphoreSlim gate = new(1);
+    private readonly SemaphoreSlim auditGate = new(1);
+    private long auditSequence;
+    internal bool FailAuthorityAudit { get; set; }
+
+    /// <inheritdoc />
+    // Kho file dành cho một tiến trình. ScopedAuthority đã giữ khóa trong tiến trình này.
+    public Task<T> SerializeAuthorityAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken) => action();
+
+    /// <inheritdoc />
+    public async Task RecordAuthorityAuditAsync(AuthorityAuditEvent entry, CancellationToken cancellationToken)
+    {
+        if (FailAuthorityAudit) throw new IOException("Simulated authority audit write failure.");
+        await auditGate.WaitAsync(cancellationToken);
+        try
+        {
+            string directory = path + ".authority-audit";
+            Directory.CreateDirectory(directory);
+            long seq = Interlocked.Increment(ref auditSequence);
+            string destination = Path.Combine(directory, $"{seq:D12}-{Guid.NewGuid():N}.json");
+            string temporary = destination + ".tmp";
+            try
+            {
+                await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
+                {
+                    await JsonSerializer.SerializeAsync(file, entry with { AtUtc = entry.AtUtc.ToUniversalTime() },
+                        JsonSerializerOptions.Web, cancellationToken);
+                    file.Flush(flushToDisk: true);
+                }
+                File.Move(temporary, destination);
+            }
+            finally { File.Delete(temporary); }
+        }
+        finally { auditGate.Release(); }
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<AuthorityAuditEvent>> ReadAuthorityAuditAsync(CancellationToken cancellationToken)
+    {
+        await auditGate.WaitAsync(cancellationToken);
+        try
+        {
+            string directory = path + ".authority-audit";
+            if (!Directory.Exists(directory)) return [];
+            var result = new List<AuthorityAuditEvent>();
+            foreach (var file in Directory.EnumerateFiles(directory, "*.json").OrderBy(f => f, StringComparer.Ordinal))
+            {
+                await using var stream = File.OpenRead(file);
+                var item = await JsonSerializer.DeserializeAsync<AuthorityAuditEvent>(stream, JsonSerializerOptions.Web, cancellationToken);
+                if (item is not null) result.Add(item);
+            }
+            return result;
+        }
+        finally { auditGate.Release(); }
+    }
 
     public Task<DicomReleaseDecision> DecideDicomReleaseAsync(int accountId, Guid patientScope, Guid studyRecordId,
         string instanceUid, Func<ClinicalPatientState?, Task<DicomReleaseDecision>> decide, CancellationToken cancellationToken) =>
@@ -224,5 +371,9 @@ internal sealed class FileWorkflowStore(string path) : IWorkflowStore, IDisposab
             ?? throw new IOException("Invalid workflow storage.");
     }
 
-    public void Dispose() => gate.Dispose();
+    public void Dispose()
+    {
+        gate.Dispose();
+        auditGate.Dispose();
+    }
 }
