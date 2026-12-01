@@ -75,10 +75,38 @@ public static class OperationsEndpoints
             }), statusCode: result == IngestResult.Created ? 201 : result == IngestResult.Duplicate ? 200 : 409);
         });
         // Doc ban ghi CSI theo phong: Bac si xem duoc cac phong, Dieu duong chi xem phong duoc phan.
-        authenticated.MapGet("/csi/rooms/{room}", async (string room, int? limit, HttpContext ctx, IOperationsRepository repo) =>
+        authenticated.MapGet("/csi/rooms/{room}", async (string room, int? limit, HttpContext ctx, IOperationsRepository repo,
+            ScopedAuthority scoped, IWorkflowStore workflow, IConfiguration configuration, TimeProvider clock) =>
         {
             if (!CsiRules.IsName(room) || limit is < 1 or > 100) return Results.BadRequest(new CsiResponse(false, "Phòng hoặc số bản ghi không hợp lệ."));
             var user = Current(ctx);
+            if (scopedEnabled)
+            {
+                if (user.IsAdmin || user.ApprovalStatus != "APPROVED" || repo is not IScopedAccountRepository scopedRepo)
+                    return Results.StatusCode(403);
+                var now = clock.GetUtcNow();
+                var windows = await NursingShiftEndpoints.ActiveRoomCsiWindowsAsync(
+                    scoped, workflow, configuration, user, room, now, ctx.RequestAborted);
+                if (windows.Count > 0)
+                {
+                    var fromUtc = windows.Min(w => w.StartsAt);
+                    var toUtc = windows.Max(w => w.EndsAt);
+                    var raw = await scopedRepo.ReadScopedRoom(user.StaffId, room, fromUtc, toUtc, limit ?? 20, windows[0].AppointmentId);
+                    if (raw is null) return Results.StatusCode(403);
+                    var filtered = raw.Where(r => windows.Any(w => w.StartsAt <= r.CapturedAt && r.CapturedAt < w.EndsAt)).ToArray();
+                    return Results.Ok(new CsiResponse(true, "", filtered));
+                }
+
+                var emergency = await EmergencyAccessEndpoints.ActiveRoomEmergencyAsync(
+                    scoped, workflow, configuration, clock, user, room, ctx.RequestAborted);
+                if (emergency is null) return Results.StatusCode(403);
+                if (!await EmergencyAccessEndpoints.TryRecordEmergencyReadAsync(
+                    workflow, clock, emergency, user, "emergency-csi-read", room, ctx.RequestAborted))
+                    return Results.Json(new ApiResult(false, EmergencyAccessEndpoints.DowntimeMessage), statusCode: 503);
+                var emergencyRecords = await scopedRepo.ReadScopedRoom(
+                    user.StaffId, room, DateTimeOffset.UnixEpoch, emergency.EndsAt, limit ?? 20, emergency.AppointmentId);
+                return emergencyRecords is null ? Results.StatusCode(403) : Results.Ok(new CsiResponse(true, "", emergencyRecords));
+            }
             if (user.ApprovalStatus != "APPROVED" || user.ApprovedRole is not ("Doctor" or "Nurse")
                 || user.ApprovedRole == "Nurse" && user.ManagedRoom != room) return Results.StatusCode(403);
             var records = await repo.ReadRoom(user.StaffId, room, limit ?? 20);

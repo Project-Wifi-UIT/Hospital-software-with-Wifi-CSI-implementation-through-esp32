@@ -18,8 +18,22 @@ internal static class HandoffEndpoints
             var request = context.HttpContext;
             var name = request.Request.RouteValues["room"] as string;
             var user = Current(request);
-            return CsiRules.IsName(name) && user is { IsAdmin: false, ApprovalStatus: "APPROVED", ApprovedRole: "Nurse" } &&
-                   StringComparer.Ordinal.Equals(user.ManagedRoom, name)
+            if (!CsiRules.IsName(name) || user is not { IsAdmin: false, ApprovalStatus: "APPROVED", ApprovedRole: "Nurse" })
+                return Results.NotFound();
+            var scoped = request.RequestServices.GetRequiredService<ScopedAuthority>();
+            if (scoped.Enabled)
+            {
+                var windows = await NursingShiftEndpoints.ActiveRoomCsiWindowsAsync(
+                    scoped,
+                    request.RequestServices.GetRequiredService<IWorkflowStore>(),
+                    request.RequestServices.GetRequiredService<IConfiguration>(),
+                    user,
+                    name!,
+                    request.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow(),
+                    request.RequestAborted);
+                return windows.Count > 0 ? await next(context) : Results.NotFound();
+            }
+            return StringComparer.Ordinal.Equals(user.ManagedRoom, name)
                 ? await next(context) : Results.NotFound();
         });
         room.MapGet("", ReadAsync);

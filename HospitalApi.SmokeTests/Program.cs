@@ -22,6 +22,18 @@ if (args is ["--care-handover-observation"])
     return;
 }
 
+if (args is ["--nursing-shift-csi"])
+{
+    await NursingShiftCsiChecks.Run();
+    return;
+}
+
+if (args is ["--emergency-read"])
+{
+    await EmergencyReadChecks.Run();
+    return;
+}
+
 // Chạy riêng mô hình phân công đọc ảnh với các bổ nhiệm tổng hợp.
 if (args is ["--clinical-assignment"])
 {

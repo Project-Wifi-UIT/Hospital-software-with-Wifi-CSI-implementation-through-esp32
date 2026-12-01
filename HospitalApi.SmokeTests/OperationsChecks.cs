@@ -251,6 +251,23 @@ internal sealed class MemoryOperations(MemoryRepository users) : IOperationsRepo
         ScopedAccountAppointments.Add(appointmentId);
         return Task.FromResult(true);
     }
+
+    public Task<IReadOnlyList<CsiRecord>?> ReadScopedRoom(string actor, string room, DateTimeOffset fromUtc, DateTimeOffset toUtc,
+        int limit, Guid? appointmentId)
+    {
+        var reader = users.Users.Values.SingleOrDefault(x => x.StaffId == actor);
+        if (reader is not { ApprovalStatus: "APPROVED", ApprovedRole: "Doctor" or "Nurse" })
+            return Task.FromResult<IReadOnlyList<CsiRecord>?>(null);
+        users.SecurityAudits.Add(new(users.SecurityAudits.Count + 1, actor, room, null, "csi-read", "SUCCESS", DateTime.UtcNow));
+        if (appointmentId is { } id) ScopedAccountAppointments.Add(id);
+        lock (Rows)
+            return Task.FromResult<IReadOnlyList<CsiRecord>?>(Rows
+                .Where(x => x.RoomNumber == room && x.CapturedAt >= fromUtc && x.CapturedAt < toUtc)
+                .OrderByDescending(x => x.CapturedAt)
+                .Take(Math.Clamp(limit, 1, 100))
+                .Select((x, idx) => new CsiRecord(idx + 1, x.DeviceId!, x.SessionId!, x.Sequence, x.RoomNumber!, x.CapturedAt.ToUniversalTime(), x.Data!))
+                .ToArray());
+    }
     // Mo phong doi trang thai tai khoan va tang TokenVersion
     public Task<bool> ChangeAccount(string actor, string target, string action, string? room)
     {

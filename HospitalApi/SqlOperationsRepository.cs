@@ -32,6 +32,10 @@ internal interface IScopedAccountRepository
     /// <param name="action">Tên sự kiện nhật ký bảo mật (tối đa 40 ký tự).</param>
     /// <param name="appointmentId">Bổ nhiệm hoàn tất chuyển giao hoặc khôi phục.</param>
     Task<bool> RevokePrivilegedSessions(User actor, User target, string action, Guid appointmentId);
+
+    /// <summary>Đọc CSI của một phòng trong đúng cửa sổ thời gian hiệu lực và ghi nhận bổ nhiệm vào nhật ký.</summary>
+    Task<IReadOnlyList<CsiRecord>?> ReadScopedRoom(string actor, string room, DateTimeOffset fromUtc, DateTimeOffset toUtc,
+        int limit, Guid? appointmentId);
 }
 
 // Moi thay doi va nhat ky duoc luu chung: loi giua chung thi huy ca hai.
@@ -139,6 +143,38 @@ public sealed class SqlOperationsRepository(Func<string> connectionString) : IOp
         await audit.ExecuteNonQueryAsync();
         await transaction.CommitAsync();
         return true;
+    }
+
+    /// <inheritdoc />
+    async Task<IReadOnlyList<CsiRecord>?> IScopedAccountRepository.ReadScopedRoom(string actor, string room,
+        DateTimeOffset fromUtc, DateTimeOffset toUtc, int limit, Guid? appointmentId)
+    {
+        await using var c = new SqlConnection(connectionString());
+        await c.OpenAsync();
+        await using var tx = (SqlTransaction)await c.BeginTransactionAsync(IsolationLevel.Serializable);
+        using (var check = Cmd(c, tx, """
+            SELECT COUNT(*) FROM dbo.Users WITH(HOLDLOCK) WHERE TenDangNhap=@actor AND ApprovalStatus='APPROVED'
+            AND ApprovedRole IN ('Doctor','Nurse')
+            """, ("@actor", actor)))
+            if (Convert.ToInt32(await check.ExecuteScalarAsync()) != 1) return null;
+        using var cmd = Cmd(c, tx, """
+            SELECT TOP (@limit) Id,DeviceId,SessionId,Sequence,RoomNumber,CapturedAt,Data
+            FROM dbo.CsiRecords
+            WHERE RoomNumber=@room AND CapturedAt>=@fromUtc AND CapturedAt<@toUtc
+            ORDER BY CapturedAt DESC,Id DESC
+            """, ("@room", room), ("@fromUtc", fromUtc.UtcDateTime), ("@toUtc", toUtc.UtcDateTime),
+            ("@limit", Math.Clamp(limit, 1, 100)));
+        var result = new List<CsiRecord>();
+        await using (var r = await cmd.ExecuteReaderAsync())
+            while (await r.ReadAsync())
+                result.Add(new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt64(3), r.GetString(4),
+                    new DateTimeOffset(DateTime.SpecifyKind(r.GetDateTime(5), DateTimeKind.Utc)), r.GetString(6)));
+        using var audit = Cmd(c, tx,
+            "INSERT dbo.SecurityAuditLogs(Actor,Target,Action,AppointmentId) VALUES(@actor,@target,@action,@appointment)",
+            ("@actor", actor), ("@target", room), ("@action", "csi-read"), ("@appointment", (object?)appointmentId ?? DBNull.Value));
+        await audit.ExecuteNonQueryAsync();
+        await tx.CommitAsync();
+        return result;
     }
 
     // Luu ban ghi CSI theo bo ba khoa duy nhat (DeviceId, SessionId, Sequence) va chong trung lap bang bam noi dung.
