@@ -1,17 +1,14 @@
-# Hospital software with WiFi CSI & FHIR R4 integration
+# Hospital software with WiFi CSI, FHIR R4, DICOM & ABAC/CP-ABE integration
 
-## 0.8.3: launcher, automatic updates, and server connection status
+## 0.9.1: 22-role authority hierarchy, FHIR R4 / DICOM / ABAC_CP_ABE layout & dev role seed
 
-The new `HospitalLauncher.exe` bundles the Windows x64 client, installs per user under `%LOCALAPPDATA%\HospitalApp`, and creates a Desktop shortcut. Each launch checks the configured GitHub repository for a newer release and verifies the downloaded client against GitHub's SHA-256 digest. If the check fails, it uses an installed or bundled client when available.
+Release **0.9.1** completes all 13 hospital authority hierarchy tickets (`ScopedAuthority:Enabled`, default `false`), reorganizes the repository into clean top-level component folders (`API/`, `UI/`, `FHIR_R4/`, `DICOM/`, `ABAC_CP_ABE/`, `Database/`, `Server/`, `Tunnel/`, `Launcher/`, `SmokeTest/`, `docs/`), adds append-only authority auditing (`Database/009-authority-audit.sql`), and provides a verified 23-account dev/staging seed covering all 22 roles ([docs/ROLE-ACCOUNTS.md](docs/ROLE-ACCOUNTS.md)).
 
-**This release is source-only.** The configured repository is private, so anonymous GitHub update checks cannot retrieve releases. No public downloads are published. For live updates, build with an explicitly configured public release repository and upload an asset named `HospitalUsers.exe`; do not embed GitHub credentials in the launcher.
+The Windows x64 `HospitalLauncher.exe` continues to bundle `HospitalUsers.exe`, install per user under `%LOCALAPPDATA%\HospitalApp`, create a Desktop shortcut, and verify SHA-256 digests (`.\Launcher\Publish-Launcher.ps1`; see [Launcher/HospitalLauncher/README.md](Launcher/HospitalLauncher/README.md)). The login screen checks API `/health` every 15 seconds.
 
-The login screen checks API `/health` and refreshes the connection indicator every 15 seconds. This indicates API reachability, not SQL or ESP32 hardware health.
+> **Source-only release:** Because the repository is private, anonymous GitHub update checks cannot retrieve releases; build with an explicitly configured public release repository for live updates and never embed credentials in the launcher.
 
-Build with `./Publish-Launcher.ps1`. See [launcher packaging and behavior](HospitalLauncher/README.md).
-
-
-Nhánh chính ([`main`](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/tree/main)) chứa ứng dụng desktop Windows Forms (`HospitalUsers`), máy chủ ASP.NET Core API (`HospitalApi`), bộ kiểm thử cô lập (`HospitalApi.SmokeTests`), giao diện xem trước (`UI-Preview`), luồng xác thực TOTP, quản lý phiên JWT, thu thập CSI theo phòng, chuyển đổi dữ liệu sang chuẩn **FHIR R4 `Observation`** và tính năng gửi quan sát bệnh nhân dành cho Bác sĩ.
+Nhánh hiện tại chứa ứng dụng desktop Windows Forms (`UI/`), máy chủ ASP.NET Core API (`API/`), các module chuyên biệt `FHIR_R4/`, `DICOM/`, `ABAC_CP_ABE/`, bộ kiểm thử cô lập & LocalDB (`SmokeTest/`), migration & seed SQL (`Database/`), cấu hình server/tunnel/launcher (`Server/`, `Tunnel/`, `Launcher/`) và tài liệu đầy đủ (`docs/`).
 
 > Giữ bí mật chuỗi kết nối database, mật khẩu SMTP, JWT signing key, device API key, tunnel token và tệp cấu hình cục bộ bên ngoài Git.
 
@@ -153,6 +150,7 @@ Lịch sử các thay đổi từ khi khởi tạo dự án đến hiện tại,
 | **v0.8.2** | 2026-11-15 | PR phát hành | Khóa đăng nhập 5 phút sau 5 lần sai mật khẩu hoặc TOTP, mã hóa JWT bằng JWE AES-256-GCM và cập nhật giao diện quản trị, giám sát CSI và cổng bệnh nhân minh họa. |
 | **v0.8.3** | 2026-11-16 | `release/0.8.3-launcher-and-auto-update` | Launcher Windows x64 chua san client, ho tro cap nhat tu GitHub Releases va kiem tra SHA-256, tao shortcut Desktop, hien thi trang thai ket noi API. |
 | **v0.9.0** | 2026-11-21 | `release/0.9.0-legacy-desktop-jwt-cleanup` (#13) | Loại bỏ đường dẫn xác thực desktop cũ (JWT cục bộ + SQL trực tiếp): xóa `SelfTest.cs`, `DiagnosticAuthService.cs` và lệnh `--self-test`; thêm `Diagnostics/TestAuthService.cs` (test-only `IAuthService`, token mờ) và rewire `SqlIntegrationTest`/`UiWorkflowTest`; `MainForm.OpenAdmin` chỉ gọi API, xóa constructor SQL trực tiếp của `AdminForm`, admin chỉ quyền quản trị tài khoản; `LoginForm` bỏ nhánh `AuthService` cục bộ; untrack `reports/`; re-seal `AuthService`, `Repository`/`Failure` thành private; đồng bộ README và `docs/ADMIN-ACCESS-*`; `.gitignore` track lại `docs/` để commit báo cáo phiên bản. Kiểm thử: build 0 lỗi, smoke 161 checks pass, `git diff --check` clean. Chi tiết: `docs/REPORT-v0.9.0-legacy-desktop-jwt-cleanup.md`. |
+| **v0.9.1** | 2026-12-02 | `hierarchy03-scoped-appointments-worker` | Hoàn thiện toàn bộ 13 ticket phân cấp thẩm quyền 22 vai trò / 30 quyền (`ScopedAuthority:Enabled`, mặc định `false`): bổ nhiệm/ủy quyền/`Acting`, kế nhiệm & khôi phục Owner 2 người, bàn giao bệnh nhân & ghi Observation theo phân công, ca trực CSI điều dưỡng, đọc khẩn cấp fail-closed <=30 phút, điều tra vụ việc & báo cáo che nhóm nhỏ, bảo trì Host/DB & vòng đời/đổi phòng ESP32, chuyển đổi & diễn tập rollback 2 nguồn grant; thêm migration `008`/`009` (`dbo.AuthorityAudit`), bộ seed 23 tài khoản dev/staging cho đủ 22 vai trò (`Database/seed-role-accounts.sql`, `Server/seed-role-accounts.py`, `docs/ROLE-ACCOUNTS.md`); chuẩn hóa cấu trúc thư mục (`API/`, `UI/`, `FHIR_R4/`, `DICOM/`, `ABAC_CP_ABE/`, `Database/`, `Server/`, `Tunnel/`, `Launcher/`, `SmokeTest/`, `docs/`) kèm `README.md` cho mọi thư mục và `HospitalApp.slnx`. Kiểm thử: 7/7 project build Release 0 cảnh báo/0 lỗi, `--all-hierarchy` (482 checks), `--clinical-assignment` (105), `--clinical-tool` (259), `--dicom-release-sql` (31 LocalDB), `--verify-role-seed` (23 tài khoản / 22 vai trò) và `ImagingSmokeTests` (16 WinForms) đều đạt. |
 
 #### Báo cáo và học tập
 
@@ -164,7 +162,7 @@ Lịch sử các thay đổi từ khi khởi tạo dự án đến hiện tại,
 <!-- v0.9.0 - Untrack reports/ khoi repository, file van con tren disk -->
 - [Quy tắc mỗi commit push trên một nhánh mới](CONTRIBUTING.md).
 
-Trên nhánh này, `HospitalUsers/` là ứng dụng nghiệp vụ chính và `UI-Preview/` là project xem trước độc lập.
+Trên nhánh này, `UI/` (`HospitalUsers.csproj`) là ứng dụng nghiệp vụ chính và `UI-Preview/` là project xem trước độc lập.
 
 ## Organization collaboration and policy
 
