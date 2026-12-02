@@ -1,9 +1,14 @@
+// Tuyen quan ly vong doi thiet bi ESP32 va doi phong co xac nhan doc lap (/api/admin/devices/*):
+// - DeviceTechnician (ManageDevices) dang ky thiet bi gan 1 phong thuoc don vi, xoay khoa SHA-256, ngung hoat dong va xem chan doan;
+// - De xuat doi phong (/remaps) chi co hieu luc tai EffectiveAt sau khi nguoi co quyen ConfirmRoomRemap o phong dich xac nhan doc lap;
+// - AuthorizeUploadAsync & VerifyAnyActiveKeyAsync xac thuc upload CSI/FHIR va bao toan quy thuoc phong lich su.
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace HospitalApi;
 
+/// <summary>Yeu cau dang ky thiet bi ESP32 moi gan voi mot phong da xac minh trong ScopedAuthority:Rooms.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record EnrollDeviceRequest(string? DeviceId, string? RoomNumber, string? Key);
 

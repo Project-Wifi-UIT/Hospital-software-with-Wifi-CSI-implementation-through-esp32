@@ -1,3 +1,5 @@
+// Kiem thu Ticket 03 (--scoped-appointments): bo nhiem theo don vi, uy quyen (Delegation), tam thoi (Acting),
+// tach biet nhiem vu (SoD), 403-before-404, thu hoi chuoi cha va kiem tra khong hoi quy khi ScopedAuthority:Enabled=false.
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;

@@ -63,7 +63,7 @@ Sign in with an authorized account and a TOTP code from an authenticator app (th
 
 ## Deploy or update the API on Ubuntu
 
-For opt-in scoped appointments and the complete 13-ticket hospital authority hierarchy, see the [pilot configuration and HTTP commands](../docs/SCOPED-APPOINTMENTS.md) and [authority hierarchy guide](../docs/AUTHORITY-HIERARCHY.md).
+For opt-in scoped appointments, the complete 22-role hospital authority hierarchy, and dev/staging role test accounts, see [SCOPED-APPOINTMENTS.md](../docs/SCOPED-APPOINTMENTS.md), [AUTHORITY-HIERARCHY.md](../docs/AUTHORITY-HIERARCHY.md), and [ROLE-ACCOUNTS.md](../docs/ROLE-ACCOUNTS.md).
 
 These steps assume an x64 Ubuntu host with Python 3, systemd, Docker, and the named tunnel connector on the same host as the API. Build from the organization repository's `main` branch using a .NET 10 SDK. For private administration, connect over the team's authorized SSH or Tailscale route.
 
@@ -198,18 +198,28 @@ GO
 | POST | `/api/auth/otp/send`, `/api/auth/otp/verify`, `/api/auth/otp/resend` | Send, verify or resend an OTP challenge |
 | POST | `/api/auth/reset-password` | Finish password recovery |
 | POST | `/api/auth/logout` | Revoke the bearer session |
-| GET | `/api/me` | Get the signed-in user's profile |
-| GET | `/api/admin/pending` | List pending registrations for an administrator |
-| POST | `/api/admin/users/{id:int}/decision` | Approve or reject a registration as an administrator; `id` is an integer user ID |
+| GET | `/api/me` | Get the signed-in user's profile (plus `transitionStatus` & `pendingReasons` when `ScopedAuthority:Enabled=true`) |
+| GET | `/api/admin/pending` | List pending registrations (legacy mode; returns `403` or `426` in scoped mode) |
+| POST | `/api/admin/users/{id:int}/decision` | Approve or reject a registration (legacy mode; returns `403` or `426` in scoped mode) |
+| GET/POST | `/api/admin/authority/appointments`, `/owner/*` | Scoped 22-role appointment lifecycle, Owner bootstrap, verified transfer & 2-person recovery |
+| POST | `/api/clinical/patients/{patientId}/care-assignments/*`, `/handovers/*`, `/bed-transfer`, `/care-teams/*` | Per-permission care assignments (`ReadImaging`, `Write`, `Read`, `Update`, `ReadHistory`), handovers & team batches |
+| POST | `/api/clinical/rooms/{room}/shift-assignments/*`, `/handovers/*` | Room-scoped nursing shift assignments, routine `ChargeNurse` cover & CSI window enforcement |
+| POST/GET | `/api/clinical/emergency-access/*`, `/api/admin/oversight/emergency-alerts/*` | Fail-closed <=30-minute read-only emergency access, 24h independent review & escalation |
+| POST/GET | `/api/admin/oversight/cases/*`, `/api/admin/reports/*` | Case-scoped investigations (`PrivacyAlternate` conflict fallback) & small-cell suppressed aggregate reports/exports |
+| POST/GET | `/api/admin/maintenance/*`, `/api/admin/devices/*` | Separated Host/DB named maintenance, `PrivacyOfficer` data-exposure approval & ESP32 lifecycle/destination-confirmed room remaps |
+| POST/GET | `/api/admin/transition/*` | Account/MFA transition assessment, `PendingVerification` queue, single-room ESP32 carry-forward & 2-source rollback audit/remediation |
 
-Protected calls use `Authorization: Bearer <accessToken>`. The server rechecks the account and credential version on protected requests, and admin access on admin requests (`ApiHost.Build`). Sessions expire after eight hours and are stored in memory (`SessionStore.Create`). The request limits and loopback proxy boundary are specified in [Invariants](#invariants).
+Protected calls use `Authorization: Bearer <accessToken>`, and scoped administrative actions also require a single `X-Authority-Appointment` header. See [AUTHORITY-HIERARCHY.md](../docs/AUTHORITY-HIERARCHY.md) and [ROLE-ACCOUNTS.md](../docs/ROLE-ACCOUNTS.md) for all 22 roles, 30 powers, dev/staging test credentials, and `database/seed-role-accounts.sql`. Sessions expire after eight hours and are stored in memory (`SessionStore.Create`). The request limits and loopback proxy boundary are specified in [Invariants](#invariants).
 
 ## Verification
 
-Run isolated API/OTP checks without contacting the deployed SQL Server or SMTP service:
+Run isolated API/OTP, hierarchy, LocalDB SQL, and role-seed checks without contacting live staging/production servers:
 
 ```powershell
 dotnet run --project .\HospitalApi.SmokeTests\HospitalApi.SmokeTests.csproj -c Release
+dotnet run --project .\HospitalApi.SmokeTests\HospitalApi.SmokeTests.csproj -c Release -- --all-hierarchy
+dotnet run --project .\HospitalApi.SmokeTests\HospitalApi.SmokeTests.csproj -c Release -- --dicom-release-sql database
+dotnet run --project .\HospitalApi.SmokeTests\HospitalApi.SmokeTests.csproj -c Release -- --verify-role-seed .
 ```
 
 [Historical SQL and UI test evidence](../reports/evidence/2026-10-13/README.md).

@@ -1,5 +1,7 @@
 // Khoi dong may chu va noi cac dia chi API voi ham xu ly.
-// Kiem tra phien dang nhap, gioi han yeu cau va chan duong quan tri cong khai.
+// Kiem tra phien dang nhap, gioi han yeu cau, ranh gioi mang quan tri Tailscale va he thong phan cap 22 vai tro (ScopedAuthority).
+// Khi ScopedAuthority:Enabled=true: chan Classroom:DirectSqlEnabled, bo sung transitionStatus tren /api/me
+// va ap dung cong phien ban client (ScopedAuthority:MinimumClientVersion -> 426) cho tuyen quan tri cu.
 using System.Net;
 using System.Threading.RateLimiting;
 using HospitalUsers.Data;

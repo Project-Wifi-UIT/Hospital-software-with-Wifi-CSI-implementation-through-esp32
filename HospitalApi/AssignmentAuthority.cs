@@ -1,3 +1,6 @@
+// Phan giai phan cong cham soc benh nhan theo che do Phase 2 hoac ScopedAuthority (22 vai tro).
+// Ho tro doc lap tung quyen ReadImaging, Write, Read, Update, ReadHistory, ban giao (HandoverEndsAt)
+// va chan ngay khi tai khoan dang o trang thai cho xac minh chuyen doi (PendingVerification).
 using HospitalUsers.Data;
 using HospitalUsers.Models;
 using System.Globalization;

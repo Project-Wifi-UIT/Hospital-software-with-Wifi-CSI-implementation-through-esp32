@@ -1,8 +1,14 @@
+// Tuyen phan cong ca truc dieu duong va ban giao ca CSI theo phong (/api/clinical/rooms/{room}/*):
+// - DirectorOfNursing / WardNurseManager phe duyet ca truc va ban giao phong thuoc khoa (ScopedAuthority:Rooms);
+// - ChargeNurse chi duoc duyet ca thay thuong le (RoutineCover=true) khi co Delegation/Acting chua ApproveNursing;
+// - Officer thuc hien buoc kich hoat (activate) doc lap;
+// - ActiveRoomCsiWindowsAsync loc du lieu CSI va ghi chu ban giao phong dung cua so [StartsAt, EndsAt) hoac HandoverEndsAt.
 using System.Text.Json.Serialization;
 using HospitalUsers.Models;
 
 namespace HospitalApi;
 
+/// <summary>Dieu kien ca truc dieu duong cho mot phong CSI cu the va co danh dau ca thay thuong le.</summary>
 internal sealed record NursingShiftTerms(string Room, int AccountId, string StaffId, string Permission,
     DateTimeOffset StartsAt, DateTimeOffset EndsAt, bool RoutineCover = false);
 

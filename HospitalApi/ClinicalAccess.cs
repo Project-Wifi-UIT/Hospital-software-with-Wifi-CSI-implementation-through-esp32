@@ -1,3 +1,6 @@
+// Quan ly ho so benh nhan lam sang, chinh sach xoay khoa, grant cu (cau hinh + workflow) va kiem tra quyen AllowsAsync.
+// Khi bat ScopedAuthority:Enabled, quyen truy cap di qua AssignmentAuthority.EffectiveGrantAsync va chan PendingVerification;
+// ConfiguredGrants ho tro dien tap kiem ke rollback cho nguon grant tinh truoc khi tat co.
 using Hospital.Imaging;
 using HospitalUsers.Models;
 

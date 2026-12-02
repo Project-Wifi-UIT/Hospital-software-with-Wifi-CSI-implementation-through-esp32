@@ -1,9 +1,15 @@
+// Tuyen truy cap khan cap chi doc fail-closed (/api/clinical/emergency-access/* & /api/admin/oversight/emergency-alerts/*):
+// - Danh cho bac si (Patient) hoac dieu duong (Room) co quyen EmergencyRead trong dung pham vi don vi;
+// - Thoi han toi da 30 phut, cam gia han (/extend tra 403), ghi nhan so lan lap va han ra soat 24 gio;
+// - PrivacyOfficer / PrivacyAlternate / ClinicalLeader ra soat doc lap (khong tu ra soat);
+// - Neu khong ghi duoc AuthorityAudit truoc khi cap du lieu, chan ngay voi 503 (downtimeRequired=true).
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HospitalUsers.Models;
 
 namespace HospitalApi;
 
+/// <summary>Yeu cau bat quyen doc khan cap cho mot benh nhan hoac mot phong, toi da 30 phut kem ly do.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record EmergencyAccessRequest(Guid? AppointmentId, string? TargetType, string? TargetId,
     string? Reason, int DurationMinutes);

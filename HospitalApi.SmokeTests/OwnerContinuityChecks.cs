@@ -1,3 +1,5 @@
+// Kiem thu Ticket 04 (--owner-continuity): bootstrap Owner, chuyen giao co TransferVerifier doc lap,
+// khoi phuc 2 nguoi (RecoveryAuthority) va thu hoi nguyen tu phien dac quyen cua Owner cu.
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;

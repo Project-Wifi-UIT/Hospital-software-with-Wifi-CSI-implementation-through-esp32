@@ -1,3 +1,5 @@
+// Kiem thu Ticket 05 & 06 (--care-handover-observation): phan cong cham soc doc lap tung quyen,
+// ban giao dung gio / chong lan co gioi han, chuyen giuong khong mo ho so, care-teams va ghi FHIR Observation theo phan cong.
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;

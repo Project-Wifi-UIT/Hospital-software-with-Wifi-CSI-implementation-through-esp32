@@ -1,3 +1,7 @@
+// Tuyen bao tri ha tang co phe duyet va chan lo du lieu (/api/admin/maintenance/*):
+// - ItManager tao/thu hoi cua so bao tri co thoi han cho tai khoan dinh danh rieng (khong tu giao cho minh);
+// - Tach biet tuyet doi tai khoan Host (ServerAdministrator/MaintainHost) va Database (DatabaseAdministrator/MaintainDatabase);
+// - Chan doan mac dinh chi tra metadata/che du lieu; truy cap du lieu dinh danh can phe duyet rieng tu PrivacyOfficer/PrivacyAlternate.
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HospitalUsers.Data;
@@ -6,6 +10,7 @@ using HospitalUsers.Services;
 
 namespace HospitalApi;
 
+/// <summary>Yeu cau tao cua so bao tri Host hoac Database gan voi tai khoan va khoa dinh danh rieng.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record MaintenanceWindowRequest(string? TargetType, string? AssigneeStaffId, string? NamedCredentialId,
     string? Scope, string? Purpose, string? DataMode, DateTimeOffset ValidFrom, DateTimeOffset ValidUntil);

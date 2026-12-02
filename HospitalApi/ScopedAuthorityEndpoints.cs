@@ -1,3 +1,6 @@
+// Tuyen quan tri bo nhiem theo pham vi (/api/admin/authority/appointments/*) va diem noi toan bo nhom tuyen ScopedAuthority:
+// - Gan OwnerContinuityEndpoints, EmergencyAccessEndpoints, OversightEndpoints, MaintenanceEndpoints, DeviceLifecycleEndpoints, TransitionEndpoints;
+// - Moi thao tac quan tri yeu cau dung mot tieu de X-Authority-Appointment hop le, khop pham vi va chuoi bo nhiem con hieu luc.
 using System.Text.Json.Serialization;
 using HospitalUsers.Data;
 using HospitalUsers.Models;

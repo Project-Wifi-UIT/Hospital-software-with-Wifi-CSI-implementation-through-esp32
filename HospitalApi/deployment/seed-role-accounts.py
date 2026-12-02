@@ -1,8 +1,17 @@
 """Generate idempotent dev/staging SQL seed and ScopedAuthority config for all 22 roles.
 
 DEV / STAGING TEST ACCOUNTS ONLY - never use these passwords or scripts in production.
-Hashes use PBKDF2-SHA256 with 600,000 iterations and 16-byte salt matching
-HospitalUsers.Security.PasswordHasher.
+Covers all 22 AuthorityRole values across 23 accounts (including two distinct
+RecoveryAuthority accounts BV-REC01 & BV-REC02 for 2-person Owner recovery):
+  - Governance & continuity (6): Owner, TransferVerifier, RecoveryAuthority (x2), Administrator, Officer
+  - Clinical doctors (4, ApprovedRole=Doctor): ClinicalLeader, ClinicalApprover, AttendingDoctor, ResidentDoctor
+  - Nursing & CSI (4, ApprovedRole=Nurse): DirectorOfNursing, WardNurseManager, ChargeNurse, StaffNurse
+  - Oversight & reporting (5): PrivacyOfficer, PrivacyAlternate, AccessAuditor, QualityAnalyst, ExecutiveViewer
+  - Technical & ESP32 (4, ApprovedRole=Edge_Engineer): ItManager, ServerAdministrator, DatabaseAdministrator, DeviceTechnician
+
+Hashes use PBKDF2-SHA256 with 600,000 iterations and 16-byte deterministic salt matching
+HospitalUsers.Security.PasswordHasher. See docs/ROLE-ACCOUNTS.md for the full credential
+and capability matrix.
 """
 
 from __future__ import annotations

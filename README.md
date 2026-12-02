@@ -28,11 +28,11 @@ Nhóm: Nguyễn Đăng Khiêm (25520840),<br>
 | Thư mục | Nội dung |
 | --- | --- |
 | `HospitalUsers/` | Ứng dụng Windows Forms hỗ trợ High-DPI `PerMonitorV2` (`.cs`, `.Designer.cs`, `.resx`): đăng ký, đăng nhập, xác thực TOTP (`AuthenticatorForm`), hồ sơ nhân viên có tải lại trạng thái (`MainForm`), gửi quan sát bệnh nhân chuẩn FHIR R4 cho Bác sĩ (`PatientObservationForm`), quên mật khẩu và quản trị phê duyệt (`AdminForm`, mở bằng API từ `MainForm` hoặc `--admin`) <!-- v0.9.0 - client chỉ kết nối qua HospitalApi --> |
-| `HospitalApi/` | ASP.NET Core API: xác thực TOTP, quản lý phiên JWT (`SessionStore`), ranh giới mạng quản trị Tailscale (`AdminNetworkBoundary`), thu thập/đọc CSI theo phòng (`/api/csi/...`), chuyển đổi CSI sang FHIR R4 (`/api/FhirObservation/receive-csi`) và tiếp nhận quan sát bệnh nhân của Bác sĩ (`/api/fhir/observations`) |
-| `HospitalApi.SmokeTests/` | Kiểm thử API cô lập trong bộ nhớ (JWT, quyền admin/nurse/doctor, Tailscale boundary, authenticator TOTP, CSI ingest, FHIR R4 `Observation` & tải lại trạng thái `PENDING -> APPROVED`); xuất ảnh PNG báo cáo tổng hợp |
-| `database/` | Script cập nhật schema SQL Server (`002`–`005`) và công cụ hỗ trợ quản trị trên Ubuntu |
+| `HospitalApi/` | ASP.NET Core API: xác thực TOTP, quản lý phiên JWT (`SessionStore`), ranh giới mạng quản trị Tailscale (`AdminNetworkBoundary`), thu thập/đọc CSI theo phòng (`/api/csi/...`), chuyển đổi CSI sang FHIR R4 (`/api/FhirObservation/receive-csi`), quan sát bệnh nhân của Bác sĩ (`/api/fhir/observations`) và hệ thống phân cấp thẩm quyền 22 vai trò (`ScopedAuthority:Enabled`, mặc định `false`) |
+| `HospitalApi.SmokeTests/` | Kiểm thử cô lập trong bộ nhớ & LocalDB: 259 checks HTTP/CP-ABE, 105 checks chuyển trạng thái phân công, 482 checks cho toàn bộ 8 bộ phân cấp thẩm quyền (`--all-hierarchy`), 31 checks SQL LocalDB (`--dicom-release-sql`) và kiểm tra seed 22 vai trò (`--verify-role-seed`) |
+| `database/` | Script cập nhật schema SQL Server (`002`–`009`, gồm `008-scoped-account-audit.sql` và `009-authority-audit.sql`), seed tài khoản thử nghiệm 22 vai trò (`seed-role-accounts.sql`) và công cụ quản trị trên Ubuntu |
 | `UI-Preview/` | Project giao diện xem trước độc lập dùng dữ liệu mô phỏng để thiết kế bố cục; chưa kết nối API/database thật |
-| `docs/` | Tài liệu kiến trúc, quy chuẩn admin access và bằng chứng kiểm thử. `reports/` không còn được track trong repository (xem ghi chú bên dưới) <!-- v0.9.0 --> |
+| `docs/` | Tài liệu kiến trúc, quy chuẩn admin access, phân cấp thẩm quyền ([AUTHORITY-HIERARCHY.md](docs/AUTHORITY-HIERARCHY.md)), danh bạ 23 tài khoản thử nghiệm 22 vai trò ([ROLE-ACCOUNTS.md](docs/ROLE-ACCOUNTS.md)) và hướng dẫn bổ nhiệm ([SCOPED-APPOINTMENTS.md](docs/SCOPED-APPOINTMENTS.md)) |
 
 Ứng dụng sử dụng **SQL Server** chạy trên Ubuntu làm kho lưu trữ tài khoản, xác thực và bản ghi CSI. Chức năng chuyển đổi **FHIR R4 `Observation`** xử lý chuẩn hóa JSON trực tiếp trên tầng dịch vụ/API nên **không cần thêm database FHIR riêng**. Tệp PostgreSQL trong `reports/` chỉ là tài liệu tham khảo chuyển đổi, không phải database đang vận hành.
 
@@ -66,18 +66,55 @@ Xem [hướng dẫn UI preview](UI-Preview/README.md). Preview là ứng dụng 
 ```powershell
 dotnet build HospitalApi/HospitalApi.csproj -c Release
 dotnet build HospitalUsers/HospitalUsers.csproj -c Release
-dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release
-<!-- v0.9.0 - Da xoa lenh --self-test; server smoke suite (HospitalApi.SmokeTests) chiu trach nhiem kiem tra session/JWT -->
+dotnet build HospitalUsers.ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj -c Release
+dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --all-hierarchy
+dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --clinical-assignment
+dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --dicom-release-sql database
+dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --verify-role-seed .
 dotnet run --project HospitalUsers/HospitalUsers.csproj -- --authenticator-ui-test test-output/authenticator-ui
 git diff --check
 ```
 
 Bộ kiểm thử hiện tại xác minh:
-<!-- v0.9.0 - Cap nhat so luong check sau khi bo self-test: 63+17+2+79 = 161 -->
-- **`HospitalApi.SmokeTests` (161 checks trong bộ nhớ):** 63 checks JWT/tài khoản/CSI + 17 checks ranh giới mạng quản trị Tailscale + 2 checks header spoofing + 79 checks Authenticator/API, đồng thời xuất ảnh `test-output/smoke-tests/smoke-test-results.png`. Xem phạm vi tại [README smoke test](HospitalApi.SmokeTests/README.md).
-- **`HospitalUsers --authenticator-ui-test`:** Kết xuất 4 trạng thái màn hình Authenticator trong `test-output/authenticator-ui/`.
+- **`--all-hierarchy` (482 checks trên 8 suite):** bổ nhiệm theo phạm vi & `Acting`, kế nhiệm/khôi phục Owner, bàn giao bệnh nhân & ghi Observation, ca trực CSI điều dưỡng, đọc khẩn cấp fail-closed, điều tra vụ việc & báo cáo che nhóm nhỏ, bảo trì Host/DB & vòng đời ESP32, chuyển đổi & diễn tập rollback 2 nguồn grant.
+- **`--clinical-assignment` (105 checks) & `--clinical-tool` (259 checks HTTP/CP-ABE):** vòng đời phân công đọc ảnh, ABAC/CP-ABE, JWT/TOTP, Tailscale boundary và CSI/FHIR R4.
+- **`--dicom-release-sql database` (31 checks LocalDB) & `--verify-role-seed .`:** khóa SQL, bảng append-only `dbo.AuthorityAudit` (`009`), `SecurityAuditLogs.AppointmentId` (`008`) và xác minh 23 tài khoản thử nghiệm 22 vai trò.
+- **`HospitalUsers.ImagingSmokeTests` (16 checks WinForms) & `--authenticator-ui-test`:** trình xem DICOM mã hóa, tự xóa khi thu hồi quyền và giao diện Authenticator.
 
-Các kiểm thử bộ nhớ này không thay thế kiểm thử SQL Server thật (`--sql-test`), SMTP/Tailscale/Cloudflare production hoặc phần cứng ESP32 thật.
+Các kiểm thử bộ nhớ/LocalDB này không thay thế kiểm thử SQL Server staging/production thật, SMTP/Tailscale/Cloudflare hoặc phần cứng ESP32 thật.
+
+## Phân cấp thẩm quyền toàn viện (22 vai trò & tài khoản thử nghiệm)
+
+Khi bật `ScopedAuthority:Enabled=true` (mặc định `false`, yêu cầu bật kèm `Clinical:Phase2:Enabled=true` nếu dùng API lâm sàng), `HospitalApi` thực thi mô hình phân cấp **22 vai trò (`AuthorityRole`)** và **30 quyền (`AuthorityPower`)** với kiểm tra tách biệt nhiệm vụ (SoD), giới hạn phạm vi đơn vị và nhật ký append-only (`dbo.AuthorityAudit`). Xem kiến trúc đầy đủ tại [docs/AUTHORITY-HIERARCHY.md](docs/AUTHORITY-HIERARCHY.md).
+
+### 5 nhóm vai trò và năng lực hệ thống
+
+| Nhóm | Vai trò (`AuthorityRole`) | Năng lực chính |
+| --- | --- | --- |
+| **Quản trị & kế nhiệm** | `Owner`, `TransferVerifier`, `RecoveryAuthority`, `Administrator`, `Officer` | Bổ nhiệm/thu hồi theo phạm vi, bootstrap/chuyển giao có xác minh độc lập & khôi phục Owner 2 người kèm thu hồi phiên đặc quyền, kích hoạt độc lập (`Officer`), quản lý hàng chờ chuyển đổi & diễn tập rollback 2 nguồn grant (`/api/admin/authority/*`, `/api/admin/transition/*`). |
+| **Lâm sàng bác sĩ** | `ClinicalLeader`, `ClinicalApprover`, `AttendingDoctor`, `ResidentDoctor` | Phê duyệt nhân sự lâm sàng, phân công độc lập từng quyền (`ReadImaging`, `Write`, `Read`, `Update`, `ReadHistory`), bàn giao chính xác/chồng lấn có giới hạn, chuyển giường không tự mở hồ sơ, ghi Observation theo phân công (`/api/clinical/*`, `/api/fhir/observations`). |
+| **Điều dưỡng & CSI** | `DirectorOfNursing`, `WardNurseManager`, `ChargeNurse`, `StaffNurse` | Phân công ca trực theo phòng/khoa, bàn giao ca, ủy quyền `ChargeNurse` duyệt ca thay thường lệ, lọc CSI & ghi chú bàn giao phòng đúng cửa sổ ca (`/api/csi/rooms/{room}`, `/api/handoff/rooms/{room}`), đọc khẩn cấp <=30 phút fail-closed (`/api/clinical/emergency-access`). |
+| **Giám sát & báo cáo** | `PrivacyOfficer`, `PrivacyAlternate`, `AccessAuditor`, `QualityAnalyst`, `ExecutiveViewer` | Điều tra theo vụ việc có thay thế xung đột lợi ích (`PrivacyAlternate`), phê duyệt đọc hồ sơ lâm sàng tách riêng, đọc audit định danh trong phạm vi vụ việc, báo cáo chất lượng & ban điều hành áp dụng che nhóm nhỏ + che bù trừ đồng nhất giữa hiển thị và xuất file (`/api/admin/oversight/*`, `/api/admin/reports/*`). |
+| **Kỹ thuật & ESP32** | `ItManager`, `ServerAdministrator`, `DatabaseAdministrator`, `DeviceTechnician` | Cửa sổ bảo trì tách biệt tài khoản định danh Host vs Database, chẩn đoán che dữ liệu, phê duyệt độc lập từ `PrivacyOfficer` khi cần tiếp cận dữ liệu định danh, đăng ký/xoay khóa SHA-256/ngừng hoạt động và đổi phòng ESP32 có xác nhận độc lập từ phòng đích (`/api/admin/maintenance/*`, `/api/admin/devices/*`). |
+
+### Tài khoản thử nghiệm Dev / Staging (23 tài khoản cho đủ 22 vai trò)
+
+> **Cảnh báo:** Chỉ dùng cho môi trường dev/staging cục bộ — **tuyệt đối không dùng các mật khẩu hoặc root GUID này trên production**. Chi tiết từng quyền/hạn chế SoD và hướng dẫn ghép TOTP (`issue-authenticator.py`) xem tại [docs/ROLE-ACCOUNTS.md](docs/ROLE-ACCOUNTS.md).
+
+- **SQL Seed (idempotent, PBKDF2-SHA256 600.000 vòng):** [database/seed-role-accounts.sql](database/seed-role-accounts.sql)
+- **Script sinh SQL & JSON cấu hình:** [HospitalApi/deployment/seed-role-accounts.py](HospitalApi/deployment/seed-role-accounts.py)
+- **Mẫu cấu hình `ScopedAuthority` (People + 6 Roots + Rooms):** [HospitalApi/deployment/scoped-authority.roles.example.json](HospitalApi/deployment/scoped-authority.roles.example.json)
+
+| Mã tài khoản (`StaffId`) | Mật khẩu Dev/Staging | `AuthorityRole` | Phạm vi |
+| --- | --- | --- | --- |
+| `BV-OWN01` | `Hsp!2026#K01mQ` | `Owner` *(Root)* | `*` |
+| `BV-TVR01` | `Hsp!2026#K02mQ` | `TransferVerifier` *(Root)* | `*` |
+| `BV-REC01`, `BV-REC02` | `Hsp!2026#K03mQ`, `Hsp!2026#K04mQ` | `RecoveryAuthority` *(2 Roots)* | `*` |
+| `BV-ADM01`, `BV-OFC01` | `Hsp!2026#K05mQ`, `Hsp!2026#K06mQ` | `Administrator`, `Officer` | `Imaging`, `WardA` |
+| `BV-CLD01`, `BV-CAP01`, `BV-DOC01`, `BV-RES01` | `Hsp!2026#K07mQ` – `Hsp!2026#K10mQ` | `ClinicalLeader` *(Root)*, `ClinicalApprover`, `AttendingDoctor`, `ResidentDoctor` | `Imaging` |
+| `BV-DON01`, `BV-WNM01`, `BV-CNU01`, `BV-SNU01` | `Hsp!2026#K11mQ` – `Hsp!2026#K14mQ` | `DirectorOfNursing` *(Root)*, `WardNurseManager`, `ChargeNurse`, `StaffNurse` | `WardA` |
+| `BV-PRV01`, `BV-PAL01`, `BV-AUD01`, `BV-QAN01`, `BV-EXV01` | `Hsp!2026#K15mQ` – `Hsp!2026#K19mQ` | `PrivacyOfficer`, `PrivacyAlternate`, `AccessAuditor`, `QualityAnalyst`, `ExecutiveViewer` | `*` |
+| `BV-ITM01`, `BV-SRV01`, `BV-DBA01`, `BV-DEV01` | `Hsp!2026#K20mQ` – `Hsp!2026#K23mQ` | `ItManager`, `ServerAdministrator`, `DatabaseAdministrator`, `DeviceTechnician` (`WardA`) | `*` / `WardA` |
 
 ## Trạng thái hiện tại (`main`)
 

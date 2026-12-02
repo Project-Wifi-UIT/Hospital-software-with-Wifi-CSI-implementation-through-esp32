@@ -1,3 +1,5 @@
+// Kiem thu Ticket 11 & 12 (--maintenance-devices): cua so bao tri Host/Database tach biet (ItManager, ServerAdministrator,
+// DatabaseAdministrator, PrivacyOfficer) va vong doi ESP32 (DeviceTechnician, xoay khoa, doi phong xac nhan doc lap, retire).
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;

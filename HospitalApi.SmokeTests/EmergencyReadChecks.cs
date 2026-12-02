@@ -1,3 +1,5 @@
+// Kiem thu Ticket 08 (--emergency-read): doc khan cap chi doc <=30 phut (Patient/Room), cam gia han (403),
+// bao dong va ra soat doc lap 24 gio (PrivacyOfficer/PrivacyAlternate/ClinicalLeader) va chan fail-closed 503 khi loi audit.
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;

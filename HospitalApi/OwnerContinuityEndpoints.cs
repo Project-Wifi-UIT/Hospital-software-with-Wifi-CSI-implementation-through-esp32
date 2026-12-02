@@ -1,3 +1,8 @@
+// Tuyen ke nhiem va khoi phuc quyen Owner (/api/admin/authority/owner/*):
+// - Bootstrap Owner dau tien co bang chung (Evidence);
+// - Chuyen giao co ke hoach do TransferVerifier doc lap xac minh (VerifyOwnerTransfer);
+// - Khoi phuc khan cap 2 nguoi do hai RecoveryAuthority doc lap dong thuan (RecoverOwner);
+// - Thu hoi nguyen tu phien dac quyen cua Owner cu (TokenVersion++ + SecurityAuditLogs) va ghi AuthorityAudit.
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -8,15 +13,19 @@ using HospitalUsers.Services;
 
 namespace HospitalApi;
 
+/// <summary>Yeu cau khoi tao Owner ban dau khi he thong chua cau hinh Owner goc.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record OwnerBootstrapRequest(string? TargetStaffId, DateTimeOffset ValidUntil, string? Evidence);
 
+/// <summary>De xuat chuyen giao quyen Owner co ke hoach can TransferVerifier doc lap xac minh.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record OwnerTransferRequest(string? TargetStaffId, DateTimeOffset ValidUntil, string? Reason);
 
+/// <summary>De xuat khoi phuc Owner khan cap can hai RecoveryAuthority doc lap phe duyet.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record OwnerRecoveryRequest(string? TargetStaffId, DateTimeOffset ValidUntil, string? Reason);
 
+/// <summary>Dang ky cac tuyen quan ly vong doi Owner duoi nhom /api/admin/authority/owner.</summary>
 internal static class OwnerContinuityEndpoints
 {
     private static IResult Forbidden() => Results.StatusCode(403);

@@ -1,3 +1,7 @@
+// Tuyen dieu tra vu viec va bao cao tong hop co che nhom nho (/api/admin/oversight/cases/* & /api/admin/reports/*):
+// - PrivacyOfficer (hoac PrivacyAlternate khi co xung dot loi ich) mo/dong vu viec co thoi han, pham vi va AccessAuditor doc lap;
+// - AccessAuditor doc AuthorityAudit dinh danh theo vu viec; doc ho so lam sang can phe duyet rieng tu ClinicalApprover;
+// - QualityAnalyst & ExecutiveViewer xem/xuat bao cao tong hop ap dung che nhom nho + che bu tru (ApplyDisclosure) dong nhat.
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -7,6 +11,7 @@ using HospitalUsers.Services;
 
 namespace HospitalApi;
 
+/// <summary>Yeu cau mo vu viec dieu tra truy cap co pham vi nhan vien/benh nhan/phong, thoi han va quyen xuat.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record OpenInvestigationRequest(string? Purpose, string? AuditorStaffId, Guid AuditorAppointmentId,
     string[]? ScopeStaffIds, string[]? ScopePatientIds, string[]? ScopeRooms, string[]? ImplicatedStaffIds,

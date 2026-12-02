@@ -1,3 +1,7 @@
+// Tuyen chuyen doi tai khoan, thiet bi ESP32 va dien tap rollback (/api/admin/transition/*):
+// - Danh gia tai khoan cu (giu nguyen danh tinh & MFA trong IAuthenticatorRepository), dua truong hop mo ho vao PendingVerification;
+// - Mang sang thiet bi ESP32 gan dung 1 phong da xac minh (giu nguyen khoa SHA-256), chan thiet bi da phong/phong la;
+// - Kiem ke va xu ly rui ro hoi sinh quyen da thu hoi tu ca 2 nguon grant cu (ClinicalPatientState.Grants & cau hinh tinh).
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using HospitalUsers.Data;
@@ -6,18 +10,23 @@ using HospitalUsers.Services;
 
 namespace HospitalApi;
 
+/// <summary>Danh sach ma nhan vien bo sung can danh gia chuyen doi cung danh ba ScopedAuthority:People.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record AssessTransitionRequest(string[]? StaffIds = null);
 
+/// <summary>Ly do dua mot tai khoan vao hang cho xac minh chuyen doi (PendingVerification).</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record QueueAccountTransitionRequest(string? Reason);
 
+/// <summary>Ho so tai khoan dang cho xac minh, giu nguyen MFA nhung bi chan quyen nghiep vu cho den khi duoc xac minh.</summary>
 internal sealed record PendingTransitionAccount(string StaffId, int AccountId, string[] Reasons, bool MfaRetained,
     DateTimeOffset QueuedAt, string QueuedByStaffId);
 
+/// <summary>Thiet bi ESP32 co gan ket phong mo ho (da phong hoac chua anh xa khoa) bi chan chuyen doi tu dong.</summary>
 internal sealed record PendingTransitionDevice(string DeviceId, string[] ConfiguredRooms, string Reason,
     DateTimeOffset AssessedAt);
 
+/// <summary>So trang thai chuyen doi luu trong IWorkflowStore (tai khoan cho xac minh, da xac minh va thiet bi bi chan).</summary>
 internal sealed record TransitionLedger(Dictionary<string, PendingTransitionAccount> PendingAccounts,
     HashSet<string> VerifiedStaffIds, Dictionary<string, PendingTransitionDevice> PendingDevices)
 {
@@ -25,10 +34,12 @@ internal sealed record TransitionLedger(Dictionary<string, PendingTransitionAcco
         new(new(StringComparer.Ordinal), new(StringComparer.Ordinal), new(StringComparer.Ordinal));
 }
 
+/// <summary>Canh bao grant cu con hieu luc co nguy co mo lai quyen da thu hoi khi tat co ScopedAuthority/Phase2.</summary>
 internal sealed record TransitionRollbackRisk(string Source, string PatientId, string StaffId,
     string[] Permissions, DateTimeOffset ExpiresAt, bool WouldResurrectRevokedAccess,
     bool RequiresConfigRemoval, bool ShadowedByPersistedGrant);
 
+/// <summary>Dang ky cac tuyen danh gia chuyen doi, hang cho xac minh, carry-forward thiet bi va dien tap rollback.</summary>
 internal static class TransitionEndpoints
 {
     internal const string StateKey = "transition/state/v1";

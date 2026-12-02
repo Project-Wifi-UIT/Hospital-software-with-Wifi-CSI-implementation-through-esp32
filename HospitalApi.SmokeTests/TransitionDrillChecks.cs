@@ -1,3 +1,5 @@
+// Kiem thu Ticket 13 (--transition-drill): giu danh tinh & MFA, hang cho PendingVerification, carry-forward ESP32 1 phong,
+// chan Classroom:DirectSqlEnabled, cong phien ban client 426, key-only FHIR CSI va dien tap rollback 2 nguon grant cu.
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;

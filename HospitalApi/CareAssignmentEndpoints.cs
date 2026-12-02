@@ -1,3 +1,8 @@
+// Tuyen phan cong cham soc, ban giao benh nhan, chuyen giuong va phan cong theo nhom (/api/clinical/*):
+// - Phan cong doc lap tung quyen lam sang (ReadImaging, Write, Read, Update, ReadHistory) qua chuoi sponsor -> approve -> activate;
+// - Ban giao cat dung moc thoi gian hoac cho phep chong lan co gioi han (MaxHandoverOverlapMinutes);
+// - Chuyen giuong (bed-transfer) chi cap nhat phong va khong tu dong cap quyen doc/ghi ho so;
+// - Phan cong theo nhom (care-teams) phan giai thanh tung ban ghi phan cong cu the cho tung benh nhan.
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -6,19 +11,23 @@ using HospitalUsers.Models;
 
 namespace HospitalApi;
 
+/// <summary>Yeu cau ban giao quyen cham soc benh nhan tu bac si cu sang bac si moi co gioi han chong lan.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record CareHandoverRequest(Guid OutgoingAssignmentId, ImagingAssignmentTerms IncomingTerms,
     DateTimeOffset OutgoingEndsAt, string? OverlapReason, bool OverlapApproved,
     [property: JsonRequired] int ExpectedRevision, Guid ActorAppointment, Guid IncomingRecipientAppointment, string? CareNeed);
 
+/// <summary>Ghi nhan chuyen phong/giuong cua benh nhan; khong tu dong mo quyen ho so lam sang.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record BedTransferRequest(string? RoomNumber, string? Reason);
 
+/// <summary>Yeu cau phan cong theo nhom cham soc, duoc phan giai thanh tung phan cong rieng theo benh nhan.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record CareTeamAssignmentRequest(Guid RecipientAppointment, int RecipientAccountId, string RecipientStaffId,
     string Permission, DateTimeOffset StartsAt, DateTimeOffset EndsAt,
     [property: JsonRequired] int ExpectedRevision, Guid ActorAppointment, string? CareNeed);
 
+/// <summary>Dang ky cac tuyen phan cong cham soc, ban giao va chuyen giuong duoi /api/clinical.</summary>
 internal static class CareAssignmentEndpoints
 {
     public static void Map(RouteGroupBuilder clinical)

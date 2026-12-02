@@ -1,3 +1,5 @@
+// Kiem thu Ticket 07 (--nursing-shift-csi): phan cong ca truc dieu duong theo phong (DirectorOfNursing, WardNurseManager,
+// ChargeNurse routine cover delegation, StaffNurse, Officer), ban giao ca va loc cua so CSI / handoff notes.
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;

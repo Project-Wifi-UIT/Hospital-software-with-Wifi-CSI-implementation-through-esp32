@@ -1,3 +1,7 @@
+// Mo hinh phan cap tham quyen toan vien (22 vai tro AuthorityRole, 30 quyen AuthorityPower).
+// Ho tro bo nhiem theo don vi (Appointment), uy quyen (Delegation), tam thoi (Acting),
+// tach biet nhiem vu (SoD), ke nhiem Owner va khoa trang thai cho xac minh chuyen doi (PendingVerification).
+// Xem danh ba 23 tai khoan thu nghiem va bang quyen tai docs/ROLE-ACCOUNTS.md va docs/AUTHORITY-HIERARCHY.md.
 using System.Globalization;
 using System.Text.Json.Serialization;
 using HospitalUsers.Data;
@@ -6,6 +10,14 @@ using HospitalUsers.Services;
 
 namespace HospitalApi;
 
+/// <summary>
+/// 22 vai tro tham quyen toan vien chia thanh 5 nhom:
+/// (1) Quan tri &amp; ke nhiem Owner: Owner, TransferVerifier, RecoveryAuthority, Administrator, Officer;
+/// (2) Lam sang bac si (ApprovedRole=Doctor): ClinicalLeader, ClinicalApprover, AttendingDoctor, ResidentDoctor;
+/// (3) Dieu duong &amp; CSI (ApprovedRole=Nurse): DirectorOfNursing, WardNurseManager, ChargeNurse, StaffNurse;
+/// (4) Giam sat &amp; bao cao: PrivacyOfficer, PrivacyAlternate, AccessAuditor, QualityAnalyst, ExecutiveViewer;
+/// (5) Ky thuat &amp; thiet bi ESP32: ItManager, ServerAdministrator, DatabaseAdministrator, DeviceTechnician.
+/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<AuthorityRole>))]
 internal enum AuthorityRole
 {
@@ -16,9 +28,11 @@ internal enum AuthorityRole
     ItManager, ServerAdministrator, DatabaseAdministrator, DeviceTechnician
 }
 
+/// <summary>Loai bo nhiem: bo nhiem chinh thuc, uy quyen co thoi han hoac bo nhiem tam thoi kem ly do.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<AuthorityKind>))]
 internal enum AuthorityKind { Appointment, Delegation, Acting }
 
+/// <summary>Tap 30 quyen thao tac (bitmask 64-bit) duoc anh xa theo tung AuthorityRole trong RolePowers.</summary>
 [Flags]
 [JsonConverter(typeof(JsonStringEnumConverter<AuthorityPower>))]
 internal enum AuthorityPower : long

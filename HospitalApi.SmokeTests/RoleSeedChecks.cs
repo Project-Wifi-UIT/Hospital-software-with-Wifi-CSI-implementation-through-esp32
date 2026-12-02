@@ -1,3 +1,5 @@
+// Kiem thu goi seed 22 vai tro (--verify-role-seed): chay migrations 002-009 va seed-role-accounts.sql 2 lan (idempotent)
+// tren LocalDB, xac minh 23 tai khoan, PasswordHasher (PBKDF2-SHA256 600k), Validation, 6 root ScopedAuthority va docs/ROLE-ACCOUNTS.md.
 using System.Text.RegularExpressions;
 using HospitalApi;
 using HospitalUsers.Data;

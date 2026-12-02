@@ -1,3 +1,5 @@
+// Kiem thu Ticket 09 & 10 (--oversight-reports): dieu tra theo vu viec (PrivacyOfficer/PrivacyAlternate/AccessAuditor),
+// phe duyet ho so lam sang rieng (ClinicalApprover) va bao cao/xuat che nhom nho + che bu tru (QualityAnalyst/ExecutiveViewer).
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
