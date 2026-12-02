@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <ProjectReference Include="../HospitalUsers/HospitalUsers.csproj" />
-    <ProjectReference Include="../Hospital.Imaging/Hospital.Imaging.csproj" />
+    <ProjectReference Include="..\..\UI\HospitalUsers.csproj" />
+    <ProjectReference Include="..\..\DICOM\Hospital.Imaging\Hospital.Imaging.csproj" />
   </ItemGroup>
 </Project>

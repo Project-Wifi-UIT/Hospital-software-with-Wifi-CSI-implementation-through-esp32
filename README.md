@@ -27,10 +27,16 @@ Nhóm: Nguyễn Đăng Khiêm (25520840),<br>
 
 | Thư mục | Nội dung |
 | --- | --- |
-| `HospitalUsers/` | Ứng dụng Windows Forms hỗ trợ High-DPI `PerMonitorV2` (`.cs`, `.Designer.cs`, `.resx`): đăng ký, đăng nhập, xác thực TOTP (`AuthenticatorForm`), hồ sơ nhân viên có tải lại trạng thái (`MainForm`), gửi quan sát bệnh nhân chuẩn FHIR R4 cho Bác sĩ (`PatientObservationForm`), quên mật khẩu và quản trị phê duyệt (`AdminForm`, mở bằng API từ `MainForm` hoặc `--admin`) <!-- v0.9.0 - client chỉ kết nối qua HospitalApi --> |
-| `HospitalApi/` | ASP.NET Core API: xác thực TOTP, quản lý phiên JWT (`SessionStore`), ranh giới mạng quản trị Tailscale (`AdminNetworkBoundary`), thu thập/đọc CSI theo phòng (`/api/csi/...`), chuyển đổi CSI sang FHIR R4 (`/api/FhirObservation/receive-csi`), quan sát bệnh nhân của Bác sĩ (`/api/fhir/observations`) và hệ thống phân cấp thẩm quyền 22 vai trò (`ScopedAuthority:Enabled`, mặc định `false`) |
-| `HospitalApi.SmokeTests/` | Kiểm thử cô lập trong bộ nhớ & LocalDB: 259 checks HTTP/CP-ABE, 105 checks chuyển trạng thái phân công, 482 checks cho toàn bộ 8 bộ phân cấp thẩm quyền (`--all-hierarchy`), 31 checks SQL LocalDB (`--dicom-release-sql`) và kiểm tra seed 22 vai trò (`--verify-role-seed`) |
-| `database/` | Script cập nhật schema SQL Server (`002`–`009`, gồm `008-scoped-account-audit.sql` và `009-authority-audit.sql`), seed tài khoản thử nghiệm 22 vai trò (`seed-role-accounts.sql`) và công cụ quản trị trên Ubuntu |
+| `API/` | ASP.NET Core API (`HospitalApi.csproj`): xác thực TOTP, quản lý phiên JWT (`SessionStore`), ranh giới mạng quản trị Tailscale (`AdminNetworkBoundary`), thu thập/đọc CSI theo phòng (`/api/csi/...`), tiếp nhận quan sát FHIR R4 (`/api/fhir/observations`) và hệ thống phân cấp thẩm quyền 22 vai trò (`ScopedAuthority:Enabled`, mặc định `false`) |
+| `UI/` | Ứng dụng Windows Forms (`HospitalUsers.csproj`) hỗ trợ High-DPI `PerMonitorV2`: đăng ký, đăng nhập, xác thực TOTP (`AuthenticatorForm`), hồ sơ nhân viên (`MainForm`), gửi quan sát bệnh nhân chuẩn FHIR R4 (`PatientObservationForm`), xem ảnh DICOM mã hóa (`ImagingStudiesForm`), bàn giao phòng (`HandoffForm`) và quản trị phê duyệt (`AdminForm`) |
+| `FHIR_R4/` | Hợp đồng, bộ chuyển đổi và client FHIR R4 dùng chung (`FhirObservationContracts.cs`, `FhirObservationService.cs`, `FhirClient.cs`) cho `Observation` và `ImagingStudy` |
+| `DICOM/` | Thư viện DICOM (`Hospital.Imaging/`), công cụ nhập ảnh (`HospitalImagingImporter/`) và gói Orthanc lưu trữ mã hóa (`Orthanc/`) |
+| `ABAC_CP_ABE/` | Công cụ Go CP-ABE (`HospitalAbe/`) và lớp mã hóa phong bì AES-GCM/CP-ABE dùng chung (`ClinicalCryptography.cs`) |
+| `Database/` | Script cập nhật schema SQL Server (`002`–`009`, gồm `008-scoped-account-audit.sql` và `009-authority-audit.sql`), seed tài khoản thử nghiệm 22 vai trò (`seed-role-accounts.sql`) và công cụ quản trị |
+| `Server/` | Script triển khai, vận hành và cấu hình server Ubuntu (`deploy-authenticator.py`, `start-api.py`, `issue-authenticator.py`, `seed-role-accounts.py`, `scoped-authority.roles.example.json`, `phase2_staging_acceptance.py`) |
+| `Tunnel/` | Cấu hình Cloudflare bootstrap tunnel (`hospital-bootstrap-tunnel.service`, `server-bootstrap/`) |
+| `Launcher/` | Trình khởi chạy & tự cập nhật Windows x64 (`HospitalLauncher/`), script đóng gói và chạy nhanh (`Publish-Client.ps1`, `Publish-Launcher.ps1`, `Start-InternetApp.ps1`) |
+| `SmokeTest/` | Bộ kiểm thử cô lập & LocalDB (`HospitalApi.SmokeTests.csproj` — 259 HTTP/CP-ABE, 105 transition, 482 `--all-hierarchy`, 31 SQL, `--verify-role-seed`), kiểm thử WinForms (`ImagingSmokeTests/`) và script tích hợp SQL/UI |
 | `UI-Preview/` | Project giao diện xem trước độc lập dùng dữ liệu mô phỏng để thiết kế bố cục; chưa kết nối API/database thật |
 | `docs/` | Tài liệu kiến trúc, quy chuẩn admin access, phân cấp thẩm quyền ([AUTHORITY-HIERARCHY.md](docs/AUTHORITY-HIERARCHY.md)), danh bạ 23 tài khoản thử nghiệm 22 vai trò ([ROLE-ACCOUNTS.md](docs/ROLE-ACCOUNTS.md)) và hướng dẫn bổ nhiệm ([SCOPED-APPOINTMENTS.md](docs/SCOPED-APPOINTMENTS.md)) |
 
@@ -64,14 +70,14 @@ Xem [hướng dẫn UI preview](UI-Preview/README.md). Preview là ứng dụng 
 #### Kiểm thử
 
 ```powershell
-dotnet build HospitalApi/HospitalApi.csproj -c Release
-dotnet build HospitalUsers/HospitalUsers.csproj -c Release
-dotnet build HospitalUsers.ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj -c Release
-dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --all-hierarchy
-dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --clinical-assignment
-dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --dicom-release-sql database
-dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --verify-role-seed .
-dotnet run --project HospitalUsers/HospitalUsers.csproj -- --authenticator-ui-test test-output/authenticator-ui
+dotnet build API/HospitalApi.csproj -c Release
+dotnet build UI/HospitalUsers.csproj -c Release
+dotnet build SmokeTest/ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj -c Release
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --all-hierarchy
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --clinical-assignment
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --dicom-release-sql Database
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --verify-role-seed .
+dotnet run --project UI/HospitalUsers.csproj -- --authenticator-ui-test test-output/authenticator-ui
 git diff --check
 ```
 
@@ -101,9 +107,9 @@ Khi bật `ScopedAuthority:Enabled=true` (mặc định `false`, yêu cầu bậ
 
 > **Cảnh báo:** Chỉ dùng cho môi trường dev/staging cục bộ — **tuyệt đối không dùng các mật khẩu hoặc root GUID này trên production**. Chi tiết từng quyền/hạn chế SoD và hướng dẫn ghép TOTP (`issue-authenticator.py`) xem tại [docs/ROLE-ACCOUNTS.md](docs/ROLE-ACCOUNTS.md).
 
-- **SQL Seed (idempotent, PBKDF2-SHA256 600.000 vòng):** [database/seed-role-accounts.sql](database/seed-role-accounts.sql)
-- **Script sinh SQL & JSON cấu hình:** [HospitalApi/deployment/seed-role-accounts.py](HospitalApi/deployment/seed-role-accounts.py)
-- **Mẫu cấu hình `ScopedAuthority` (People + 6 Roots + Rooms):** [HospitalApi/deployment/scoped-authority.roles.example.json](HospitalApi/deployment/scoped-authority.roles.example.json)
+- **SQL Seed (idempotent, PBKDF2-SHA256 600.000 vòng):** [Database/seed-role-accounts.sql](Database/seed-role-accounts.sql)
+- **Script sinh SQL & JSON cấu hình:** [Server/seed-role-accounts.py](Server/seed-role-accounts.py)
+- **Mẫu cấu hình `ScopedAuthority` (People + 6 Roots + Rooms):** [Server/scoped-authority.roles.example.json](Server/scoped-authority.roles.example.json)
 
 | Mã tài khoản (`StaffId`) | Mật khẩu Dev/Staging | `AuthorityRole` | Phạm vi |
 | --- | --- | --- | --- |

@@ -16,6 +16,11 @@
     <PackageReference Include="QRCoder" Version="1.8.1" />
     <PackageReference Include="fo-dicom.Imaging.Desktop" Version="5.2.6" />
     <InternalsVisibleTo Include="HospitalUsers.ImagingSmokeTests" />
+    <Compile Include="..\ABAC_CP_ABE\ClinicalCryptography.cs" Link="Security\ClinicalCryptography.cs" />
+    <Compile Include="..\FHIR_R4\FhirObservationContracts.cs" Link="Models\FhirObservationContracts.cs" />
+    <Compile Include="..\FHIR_R4\FhirObservationResult.cs" Link="Services\FhirObservationResult.cs" />
+    <Compile Include="..\FHIR_R4\IFhirObservationService.cs" Link="Services\IFhirObservationService.cs" />
+    <Compile Include="..\FHIR_R4\FhirObservationService.cs" Link="Services\FhirObservationService.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Policies\ThoaThuanBaoMatBenhVien.txt" LogicalName="HospitalUsers.Policies.ThoaThuanBaoMatBenhVien.txt" />

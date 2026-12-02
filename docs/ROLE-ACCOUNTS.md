@@ -96,21 +96,21 @@ All 23 accounts start `APPROVED`, `IsAdmin = 0`, `TokenVersion = 1`, with PBKDF2
 1. **Apply schema migrations & seed all 23 accounts**:
    ```powershell
    # Ensure migrations 002..009 are applied to QuanLyNguoiDung, then run:
-   sqlcmd -S 127.0.0.1,1433 -d QuanLyNguoiDung -i .\database\seed-role-accounts.sql
+   sqlcmd -S 127.0.0.1,1433 -d QuanLyNguoiDung -i .\Database\seed-role-accounts.sql
    ```
    The seed script prints `(UserId, TenDangNhap, HoTen, Email, ApprovedRole, ApprovalStatus)` at the end.
 
 2. **Match `AccountId`s to `ScopedAuthority` configuration**:
-   - On a clean database (`UserId` `1..23`), use [scoped-authority.roles.example.json](../HospitalApi/deployment/scoped-authority.roles.example.json) directly.
+   - On a clean database (`UserId` `1..23`), use [scoped-authority.roles.example.json](../Server/scoped-authority.roles.example.json) directly.
    - If existing users already occupy lower IDs, regenerate with exact DB IDs:
      ```powershell
-     python .\HospitalApi\deployment\seed-role-accounts.py --write-config .\scoped-authority.local.json --id-map "BV-OWN01=101,BV-TVR01=102"
+     python .\Server\seed-role-accounts.py --write-config .\scoped-authority.local.json --id-map "BV-OWN01=101,BV-TVR01=102"
      ```
 
 3. **Pair TOTP Authenticator per account before login**:
    Mfa secrets are encrypted per `StaffId` with `HOSPITAL_MFA_KEY_FILE` and intentionally never hardcoded in SQL. For any seeded account needed for interactive login:
    ```bash
-   sudo python3 HospitalApi/deployment/issue-authenticator.py BV-OWN01
+   sudo python3 Server/issue-authenticator.py BV-OWN01
    ```
    Sign in using `BV-OWN01` + `Hsp!2026#K01mQ` + the printed 64-hex setup token to pair your TOTP app.
 

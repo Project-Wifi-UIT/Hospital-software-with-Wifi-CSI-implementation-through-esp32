@@ -13,9 +13,9 @@ internal static class RoleSeedChecks
     public static async Task Run(string repoRoot)
     {
         repoRoot = Path.GetFullPath(repoRoot);
-        string dbDir = Path.Combine(repoRoot, "database");
+        string dbDir = Path.Combine(repoRoot, "Database");
         string sqlSeedPath = Path.Combine(dbDir, "seed-role-accounts.sql");
-        string configPath = Path.Combine(repoRoot, "HospitalApi", "deployment", "scoped-authority.roles.example.json");
+        string configPath = Path.Combine(repoRoot, "Server", "scoped-authority.roles.example.json");
         string docPath = Path.Combine(repoRoot, "docs", "ROLE-ACCOUNTS.md");
 
         string docText = await File.ReadAllTextAsync(docPath);
