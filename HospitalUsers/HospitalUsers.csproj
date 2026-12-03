@@ -20,7 +20,7 @@
     <Compile Update="Forms\ConfidentialityForm.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Update="Forms\AppForm.cs;Forms\LoginForm.cs;Forms\RegisterForm.cs;Forms\MainForm.cs;Forms\AdminForm.cs;Forms\OtpDeliveryForm.cs;Forms\OtpForm.cs;Forms\ForgotPasswordForm.cs;Forms\PatientObservationForm.cs;Forms\PatientLoginForm.cs">
+    <Compile Update="Forms\AppForm.cs;Forms\LoginForm.cs;Forms\RegisterForm.cs;Forms\MainForm.cs;Forms\AdminForm.cs;Forms\OtpDeliveryForm.cs;Forms\OtpForm.cs;Forms\ForgotPasswordForm.cs;Forms\PatientObservationForm.cs;Forms\PatientLoginForm.cs;Forms\PatientPortalForm.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Update="Forms\*.Designer.cs">
