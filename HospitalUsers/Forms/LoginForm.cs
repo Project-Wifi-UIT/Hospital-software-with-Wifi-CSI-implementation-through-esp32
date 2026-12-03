@@ -115,7 +115,7 @@ public partial class LoginForm : AppForm
         Hide();
         if (adminOnly)
         {
-            using var admin = new AdminForm(result.User!, (IAdminService)service, standaloneSession: true);
+            using var admin = new AdminDashboardForm(result.User!, (IAdminService)service, standaloneSession: true);
             admin.ShowDialog();
         }
         else

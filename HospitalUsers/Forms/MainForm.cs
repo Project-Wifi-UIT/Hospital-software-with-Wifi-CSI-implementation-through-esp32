@@ -12,10 +12,14 @@ public partial class MainForm : AppForm
     private IAuthService? authService;
     // LoadEventsAsync va AcknowledgeSelectedAsync dung dich vu nay de doc va xac nhan su kien.
     private IMonitoringService monitoringService;
+    private readonly IAdminLogService adminLogService = new SimulatedAdminLogService();
+    private readonly IUserManagementService userManagementService;
     // ToggleBreakGlassAsync thay doi co nay, LoadEventsAsync truyen no vao truy van.
     private bool breakGlassActive;
     // LoadEventsAsync dung font de danh dau su kien nghi ngo te chua duoc xu ly.
     private Font? fallHighlightFont;
+    private readonly bool initialized;
+    private bool applyingLayout;
 
     // Cho phep vung noi dung co gian theo kich thuoc cua so o cac do phan giai khac nhau.
     protected override bool StretchContent => true;
@@ -24,7 +28,9 @@ public partial class MainForm : AppForm
     public MainForm()
     {
         monitoringService = new SimulatedMonitoringService();
+        userManagementService = new SimulatedUserManagementService(adminLogService);
         InitializeComponent();
+        initialized = true;
         fallHighlightFont = new Font("Segoe UI", 9F, FontStyle.Bold);
         btnDangXuat.Click += (_, _) => Close();
         btnQuanTri.Click += (_, _) => OpenAdmin();
@@ -50,15 +56,19 @@ public partial class MainForm : AppForm
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        FitToWorkingArea(this, 1240, 880, 860, 620, enlargeOnHiRes: true);
+        FitToWorkingArea(this, 1240, 880, 680, 560, enlargeOnHiRes: true);
+        ApplyResponsiveLayout();
     }
 
-    // Scale chieu cao dong bang su kien WiFi CSI theo DPI hien tai.
+    // Scale chieu cao dong bang su kien WiFi CSI va bo cuc khi DPI thay doi.
     protected override void ApplyDpiScale()
     {
         base.ApplyDpiScale();
-        ScaleDataGridView(grdSuKienPhong, Math.Max(1f, DeviceDpi / 96f), header96: 34, row96: 32);
+        ScaleDataGridView(grdSuKienPhong, Math.Max(1f, DeviceDpi / 96f), header96: 36, row96: 34);
+        ApplyResponsiveLayout();
     }
+
+    protected override void OnResponsiveLayoutChanged() => ApplyResponsiveLayout();
 
     // Xac dinh tai khoan da co quyen truy cap luong du lieu (Admin hoac da duoc duyet).
     private static bool IsAuthorized(User? user) =>
@@ -130,7 +140,216 @@ public partial class MainForm : AppForm
         btnTruyCapKhanCap.Visible = canBreakGlass;
         btnTruyCapKhanCap.Enabled = btnTruyCapKhanCap.TabStop = canBreakGlass;
         if (!canBreakGlass) ResetBreakGlassButton();
+        ApplyResponsiveLayout();
         pnlBody.AutoScrollPosition = Point.Empty;
+    }
+
+    // Tinh toan lai chieu cao va vi tri cac khoi tren MainForm theo muc Windows Display Scaling hien tai.
+    private void ApplyResponsiveLayout()
+    {
+        if (!initialized || applyingLayout) return;
+        applyingLayout = true;
+
+        bool narrow = IsNarrowWindow;
+        int padX = ScalePx(narrow ? 14 : 40);
+        int availW = Math.Max(ScalePx(260), Content.ClientSize.Width - padX * 2);
+
+        pnlHeader.SuspendLayout();
+        pnlBody.SuspendLayout();
+        pnlProfileCard.SuspendLayout();
+        tblProfile.SuspendLayout();
+        pnlMonitoring.SuspendLayout();
+        pnlMonitoringHeader.SuspendLayout();
+        pnlMonitoringActions.SuspendLayout();
+        pnlBottom.SuspendLayout();
+        pnlAccessBanner.SuspendLayout();
+        try
+        {
+            SizeButtonToText(btnTaiLai, 184, 36);
+            lblPageTitle.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            lblGreeting.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            lblReloadStatus.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            lblPageSubtitle.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            pnlHeaderDivider.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+
+            if (narrow)
+            {
+                lblPageTitle.Location = new Point(padX, ScalePx(12));
+                lblPageTitle.Size = new Size(availW, MeasureTextHeight(lblPageTitle, availW, ScalePx(20)));
+
+                lblGreeting.Location = new Point(padX, lblPageTitle.Bottom + ScalePx(4));
+                lblGreeting.Size = new Size(availW, MeasureTextHeight(lblGreeting, availW, ScalePx(36), multiLine: true));
+
+                btnTaiLai.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                btnTaiLai.Location = new Point(padX, lblGreeting.Bottom + ScalePx(6));
+
+                lblReloadStatus.TextAlign = ContentAlignment.TopLeft;
+                lblReloadStatus.Location = new Point(padX, btnTaiLai.Bottom + ScalePx(4));
+                lblReloadStatus.Size = new Size(availW, MeasureTextHeight(lblReloadStatus, availW, ScalePx(22), multiLine: true));
+
+                lblPageSubtitle.Location = new Point(padX, lblReloadStatus.Bottom + ScalePx(4));
+                lblPageSubtitle.Size = new Size(availW, MeasureTextHeight(lblPageSubtitle, availW, ScalePx(22), multiLine: true));
+            }
+            else
+            {
+                btnTaiLai.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                btnTaiLai.Location = new Point(Content.ClientSize.Width - padX - btnTaiLai.Width, ScalePx(14));
+
+                int leftHeaderW = Math.Max(ScalePx(220), btnTaiLai.Left - padX - ScalePx(14));
+                lblPageTitle.Location = new Point(padX, ScalePx(14));
+                lblPageTitle.Size = new Size(leftHeaderW, MeasureTextHeight(lblPageTitle, leftHeaderW, ScalePx(20)));
+
+                lblGreeting.Location = new Point(padX, lblPageTitle.Bottom + ScalePx(4));
+                lblGreeting.Size = new Size(leftHeaderW, MeasureTextHeight(lblGreeting, leftHeaderW, ScalePx(36)));
+
+                int statusW = Math.Max(ScalePx(240), Math.Min(ScalePx(360), availW - leftHeaderW - ScalePx(12)));
+                lblReloadStatus.TextAlign = ContentAlignment.TopRight;
+                lblReloadStatus.Location = new Point(Content.ClientSize.Width - padX - statusW, btnTaiLai.Bottom + ScalePx(4));
+                lblReloadStatus.Size = new Size(statusW, MeasureTextHeight(lblReloadStatus, statusW, ScalePx(22), multiLine: true));
+
+                int subtitleY = Math.Max(lblGreeting.Bottom, lblReloadStatus.Bottom) + ScalePx(4);
+                lblPageSubtitle.Location = new Point(padX, subtitleY);
+                lblPageSubtitle.Size = new Size(availW, MeasureTextHeight(lblPageSubtitle, availW, ScalePx(22), multiLine: true));
+            }
+
+            pnlHeaderDivider.Location = new Point(padX, lblPageSubtitle.Bottom + ScalePx(8));
+            pnlHeaderDivider.Size = new Size(availW, Math.Max(1, ScalePx(1)));
+            pnlHeader.Height = pnlHeaderDivider.Bottom + ScalePx(6);
+
+            // Khoi ho so nhan vien 8 dong: tinh chieu cao moi dong theo font va DPI thuc te.
+            pnlBody.Padding = ScalePadding(narrow ? 14 : 40, 8, narrow ? 14 : 40, 8);
+            pnlProfileCard.Padding = ScalePadding(narrow ? 12 : 20, 8, narrow ? 12 : 20, 8);
+            float fieldPct = narrow ? 42F : 36F;
+            tblProfile.ColumnStyles[0].Width = fieldPct;
+            tblProfile.ColumnStyles[1].Width = 100F - fieldPct;
+
+            int cardInnerW = Math.Max(ScalePx(200), availW - pnlProfileCard.Padding.Horizontal);
+            int col0W = (int)(cardInnerW * fieldPct / 100F) - ScalePx(4);
+            int col1W = Math.Max(ScalePx(120), cardInnerW - col0W - ScalePx(10));
+            Label[] fieldLabels = [lblField0, lblField1, lblField2, lblField3, lblField4, lblField5, lblField6, lblField7];
+            Label[] valueLabels = [lblValue0, lblValue1, lblValue2, lblValue3, lblValue4, lblValue5, lblValue6, lblValue7];
+            int rowH = ScalePx(30);
+            for (int i = 0; i < 8; i++)
+            {
+                int h0 = MeasureTextHeight(fieldLabels[i], col0W, ScalePx(22));
+                int h1 = MeasureTextHeight(valueLabels[i], col1W, ScalePx(22));
+                rowH = Math.Max(rowH, Math.Max(h0, h1) + ScalePx(8));
+            }
+            tblProfile.RowStyles.Clear();
+            for (int i = 0; i < 8; i++)
+                tblProfile.RowStyles.Add(new RowStyle(SizeType.Absolute, rowH));
+            pnlProfileCard.Height = rowH * 8 + pnlProfileCard.Padding.Vertical + ScalePx(6);
+
+            // Khoi giam sat cam bien WiFi CSI.
+            pnlMonitoringSpacer.Height = ScalePx(10);
+            pnlMonitoring.Padding = ScalePadding(14, 10, 14, 10);
+            int monInnerW = Math.Max(ScalePx(200), availW - pnlMonitoring.Padding.Horizontal);
+
+            lblMonitoringTitle.Height = MeasureTextHeight(lblMonitoringTitle, monInnerW, ScalePx(24));
+            lblMonitoringSummary.Height = MeasureTextHeight(lblMonitoringSummary, monInnerW, ScalePx(22), multiLine: true);
+            pnlMonitoringHeader.Height = lblMonitoringTitle.Height + lblMonitoringSummary.Height + ScalePx(6);
+
+            SizeButtonToText(btnLamMoiSuKien, 128, 34);
+            SizeButtonToText(btnXacNhanCanhBao, 188, 34);
+            SizeButtonToText(btnTruyCapKhanCap, 184, 34);
+
+            int monBtnY = ScalePx(8);
+            int monBtnGap = ScalePx(10);
+            btnLamMoiSuKien.Location = new Point(0, monBtnY);
+            if (btnLamMoiSuKien.Right + monBtnGap + btnXacNhanCanhBao.Width <= monInnerW)
+            {
+                btnXacNhanCanhBao.Location = new Point(btnLamMoiSuKien.Right + monBtnGap, monBtnY);
+            }
+            else
+            {
+                monBtnY = btnLamMoiSuKien.Bottom + ScalePx(8);
+                btnXacNhanCanhBao.Location = new Point(0, monBtnY);
+            }
+
+            int maxMonBottom = Math.Max(btnLamMoiSuKien.Bottom, btnXacNhanCanhBao.Bottom);
+            if (btnTruyCapKhanCap.Visible)
+            {
+                btnTruyCapKhanCap.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                if (monBtnY == ScalePx(8) && btnXacNhanCanhBao.Right + monBtnGap + btnTruyCapKhanCap.Width <= monInnerW)
+                    btnTruyCapKhanCap.Location = new Point(monInnerW - btnTruyCapKhanCap.Width, monBtnY);
+                else
+                    btnTruyCapKhanCap.Location = new Point(0, maxMonBottom + ScalePx(8));
+                maxMonBottom = Math.Max(maxMonBottom, btnTruyCapKhanCap.Bottom);
+            }
+            pnlMonitoringActions.Height = maxMonBottom + ScalePx(6);
+
+            int minGridBodyH = grdSuKienPhong.ColumnHeadersHeight + grdSuKienPhong.RowTemplate.Height * 4 + ScalePx(8);
+            pnlMonitoring.Height = Math.Max(
+                ScalePx(270),
+                pnlMonitoringHeader.Height + pnlMonitoringActions.Height + minGridBodyH + pnlMonitoring.Padding.Vertical + ScalePx(8));
+
+            // Vung thong bao quyen va cac nut chuc nang chan trang.
+            pnlAccessBanner.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            pnlAccessBanner.Padding = ScalePadding(14, 8, 14, 8);
+            int bannerInnerW = Math.Max(ScalePx(200), availW - pnlAccessBanner.Padding.Horizontal);
+            int noticeH = MeasureTextHeight(lblAccessNotice, bannerInnerW, ScalePx(24), multiLine: true);
+            pnlAccessBanner.Location = new Point(padX, ScalePx(6));
+            pnlAccessBanner.Size = new Size(availW, Math.Max(ScalePx(48), noticeH + pnlAccessBanner.Padding.Vertical + ScalePx(4)));
+
+            SizeButtonToText(btnDangXuat, 144, 42);
+            SizeButtonToText(btnQuanTri, 192, 42);
+            SizeButtonToText(btnGuiQuanSat, 260, 42);
+
+            btnDangXuat.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            btnQuanTri.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            btnGuiQuanSat.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+
+            int btnY = pnlAccessBanner.Bottom + ScalePx(10);
+            int btnGap = ScalePx(12);
+            btnDangXuat.Location = new Point(padX, btnY);
+            int cursorX = btnDangXuat.Right + btnGap;
+            int maxBottom = btnDangXuat.Bottom;
+
+            if (btnQuanTri.Visible)
+            {
+                if (cursorX + btnQuanTri.Width <= padX + availW)
+                {
+                    btnQuanTri.Location = new Point(cursorX, btnY);
+                    cursorX = btnQuanTri.Right + btnGap;
+                }
+                else
+                {
+                    btnY = maxBottom + ScalePx(8);
+                    btnQuanTri.Location = new Point(padX, btnY);
+                    cursorX = btnQuanTri.Right + btnGap;
+                }
+                maxBottom = Math.Max(maxBottom, btnQuanTri.Bottom);
+            }
+
+            if (btnGuiQuanSat.Visible)
+            {
+                if (cursorX + btnGuiQuanSat.Width <= padX + availW)
+                {
+                    btnGuiQuanSat.Location = new Point(padX + availW - btnGuiQuanSat.Width, btnY);
+                }
+                else
+                {
+                    btnY = maxBottom + ScalePx(8);
+                    btnGuiQuanSat.Location = new Point(padX, btnY);
+                }
+                maxBottom = Math.Max(maxBottom, btnGuiQuanSat.Bottom);
+            }
+
+            pnlBottom.Height = maxBottom + ScalePx(14);
+        }
+        finally
+        {
+            pnlAccessBanner.ResumeLayout(true);
+            pnlBottom.ResumeLayout(true);
+            pnlMonitoringActions.ResumeLayout(true);
+            pnlMonitoringHeader.ResumeLayout(true);
+            pnlMonitoring.ResumeLayout(true);
+            tblProfile.ResumeLayout(true);
+            pnlProfileCard.ResumeLayout(true);
+            pnlBody.ResumeLayout(true);
+            pnlHeader.ResumeLayout(true);
+            applyingLayout = false;
+        }
     }
 
     // Tai danh sach su kien WiFi CSI moi nhat theo khoa cua nguoi dung (hoac toan vien khi bat Break-glass).
@@ -285,14 +504,15 @@ public partial class MainForm : AppForm
         }
     }
 
-    // Mo cua so quan tri neu nguoi dung hien tai la admin.
+    // Mo cua so quan tri (AdminDashboardForm) neu nguoi dung hien tai la admin.
     // v0.9.0 - Admin path API-only: khong tao AdminService voi UserRepository truc tiep, chi su dung adminService da inject
     private void OpenAdmin()
     {
         if (currentUser is not { IsAdmin: true }) return;
-        if (adminService is null) return;
-        using var form = new AdminForm(currentUser, adminService);
+        using var form = new AdminDashboardForm(currentUser, adminService, adminLogService, userManagementService, standaloneSession: false);
         form.ShowDialog(this);
+        if (form.LogoutRequested)
+            Close();
     }
 
     // Mo cua so gui thong tin va quan sat benh nhan danh cho Bac si da duoc duyet.
