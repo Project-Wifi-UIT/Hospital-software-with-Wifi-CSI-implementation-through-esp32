@@ -26,26 +26,6 @@ public interface IAdminLogService
         string executionResult);
 }
 
-// Hop dong doc danh sach tai khoan toan he thong va thuc thi chan/bo chan/xoa tai khoan.
-public interface IUserManagementService
-{
-    Task<IReadOnlyList<ManagedAccountSummary>> GetAllAccountsAsync(
-        User admin,
-        string? keyword = null,
-        string? status = null);
-
-    Task<AdminActionResult> SetBlockedAsync(
-        User admin,
-        string targetStaffId,
-        bool block,
-        string? reason = null);
-
-    Task<AdminActionResult> DeleteAccountAsync(
-        User admin,
-        string targetStaffId,
-        string? reason = null);
-}
-
 // Dich vu nhat ky he thong mo phong day du dau tieng Viet chuan, san sang thay bang HTTP API that.
 public sealed class SimulatedAdminLogService : IAdminLogService
 {

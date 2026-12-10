@@ -63,6 +63,12 @@ public partial class AccountManagementForm : AppForm
             allAccounts = await userManagementService.GetAllAccountsAsync(admin);
             ApplyFilter(selectStaffId);
         }
+        catch (InvalidOperationException ex)
+        {
+            allAccounts = [];
+            ApplyFilter();
+            ShowStatus(ex.Message, isError: true);
+        }
         finally
         {
             SetBusy(false);
@@ -195,8 +201,8 @@ public partial class AccountManagementForm : AppForm
             btnChanBoChan.FlatAppearance.BorderSize = 0;
         }
 
-        btnChanBoChan.Enabled = !busy && !isSelf;
-        btnXoaTaiKhoan.Enabled = !busy && !isSelf;
+        btnChanBoChan.Enabled = !busy && !isSelf && !selected.IsAdmin && selected.Status is "ACTIVE" or "BLOCKED";
+        btnXoaTaiKhoan.Enabled = !busy && !isSelf && !selected.IsAdmin;
         ApplyResponsiveLayout();
     }
 

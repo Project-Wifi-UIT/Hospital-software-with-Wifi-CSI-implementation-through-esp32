@@ -16,7 +16,7 @@ IF COL_LENGTH('dbo.Users','TokenVersion') IS NULL
 -- Mo rong trang thai duyet de ho tro khoa tam thoi tai khoan (SUSPENDED).
 IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_Users_ApprovalStatus' AND parent_object_id=OBJECT_ID('dbo.Users'))
     ALTER TABLE dbo.Users DROP CONSTRAINT CK_Users_ApprovalStatus;
-ALTER TABLE dbo.Users ADD CONSTRAINT CK_Users_ApprovalStatus CHECK(ApprovalStatus IN ('PENDING','APPROVED','REJECTED','SUSPENDED'));
+ALTER TABLE dbo.Users ADD CONSTRAINT CK_Users_ApprovalStatus CHECK(ApprovalStatus IN ('PENDING','APPROVED','REJECTED','SUSPENDED','DELETED'));
 -- Bang ghi nhat ky thao tac quan tri tai khoan, gui CSI va doc CSI.
 IF OBJECT_ID('dbo.SecurityAuditLogs','U') IS NULL
 CREATE TABLE dbo.SecurityAuditLogs (

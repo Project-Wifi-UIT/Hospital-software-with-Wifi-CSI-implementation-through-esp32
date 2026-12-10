@@ -41,6 +41,7 @@ public sealed class SqlOperationsRepository(Func<string> connectionString) : IOp
             if (Convert.ToInt32(await check.ExecuteScalarAsync()) != 1) return false;
         string? change = action switch
         {
+            "delete" => "ApprovalStatus='DELETED',TokenVersion=TokenVersion+1",
             "revoke-sessions" => "TokenVersion=TokenVersion+1",
             "suspend" => "ApprovalStatus='SUSPENDED',TokenVersion=TokenVersion+1",
             "unsuspend" => "ApprovalStatus='APPROVED',TokenVersion=TokenVersion+1",
@@ -50,11 +51,12 @@ public sealed class SqlOperationsRepository(Func<string> connectionString) : IOp
         // Khong cho tu khoa minh hay khoa quan tri vien khac qua luong nay.
         string condition = action switch
         {
+            "delete" => " AND IsAdmin=0 AND TenDangNhap<>@actor",
             "suspend" => " AND IsAdmin=0 AND ApprovalStatus='APPROVED' AND TenDangNhap<>@actor",
             "unsuspend" => " AND IsAdmin=0 AND ApprovalStatus='SUSPENDED'",
             "assign-room" => " AND IsAdmin=0 AND ApprovalStatus='APPROVED' AND ApprovedRole='Nurse'", _ => ""
         };
-        using var update = Cmd(c, tx, "UPDATE dbo.Users SET " + change + " WHERE TenDangNhap=@target AND TokenVersion<2147483647" + condition,
+        using var update = Cmd(c, tx, "UPDATE dbo.Users SET " + change + " WHERE TenDangNhap=@target AND ApprovalStatus<>'DELETED' AND TokenVersion<2147483647" + condition,
             ("@actor", actor), ("@target", target), ("@room", (object?)room ?? DBNull.Value));
         if (await update.ExecuteNonQueryAsync() != 1) return false;
         await Audit(c, tx, actor, target, action); await tx.CommitAsync(); return true;

@@ -51,6 +51,11 @@ internal static class OperationsSqlChecks
         Check(await repo.ChangeAccount("BV-O999", "BV-O001", "suspend", null), "SQL suspension succeeds with audit");
         Check(await repo.ReadRoom("BV-O001", "R1", 20) is null, "SQL denies suspended reader");
         Check(await repo.ChangeAccount("BV-O999", "BV-O001", "unsuspend", null), "SQL restore succeeds");
+        Check(await repo.ChangeAccount("BV-O999", "BV-O001", "delete", null), "SQL deletion succeeds");
+        var accounts = new HospitalUsers.Data.UserRepository(() => appConnection);
+        Check(await accounts.FindAsync("BV-O001") is null && (await accounts.GetAccountsAsync()).All(u => u.StaffId != "BV-O001"),
+            "Fresh repository excludes deleted accounts from login and management");
+        Check(!await repo.ChangeAccount("BV-O999", "BV-O001", "delete", null), "SQL rejects repeated deletion");
         Console.WriteLine($"{count} SQL account/CSI checks passed.");
     }
 }

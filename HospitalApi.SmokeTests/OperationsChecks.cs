@@ -98,6 +98,15 @@ internal static class OperationsChecks
             if (privatePath) request.Headers.Add(PrivateSocketTestFilter.Header, "private");
             using var response = await http.SendAsync(request); return response.StatusCode;
         }
+        const string accounts = "/api/admin/users";
+        users.Users[4] = users.Users[1] with { UserId = 4, StaffId = "BV-T004" };
+        Check(await Send(HttpMethod.Get, accounts, token: admin) == HttpStatusCode.OK, "Admin can list server accounts");
+        Check(await Send(HttpMethod.Delete, accounts + "/BV-T004", token: doctor) == HttpStatusCode.Forbidden
+            && users.Users.ContainsKey(4), "Staff cannot delete a server account");
+        Check(await Send(HttpMethod.Delete, accounts + "/BV-T004", token: admin) == HttpStatusCode.OK
+            && await users.FindAsync("BV-T004") is null, "Successful deletion removes the account from server lookup");
+        Check(await Send(HttpMethod.Delete, accounts + "/BV-T004", token: admin) == HttpStatusCode.Conflict,
+            "Deleting a missing account cannot report success");
         // Kiem tra xac thuc thiet bi, gioi han byte UTF-8, idempotency va doc du lieu CSI theo phong
         var upload = new CsiUpload(1, "esp1", "capture1", 1, "R1", clock.Now, "1,2,3");
         const string ingest = "/api/csi/records";
@@ -230,6 +239,7 @@ internal sealed class MemoryOperations(MemoryRepository users) : IOperationsRepo
         var admin = users.Users.Values.SingleOrDefault(x => x.StaffId == actor);
         var user = users.Users.Values.SingleOrDefault(x => x.StaffId == target);
         if (admin is not { IsAdmin: true } || user is null || user.TokenVersion == int.MaxValue) return Task.FromResult(false);
+        if (action == "delete") return Task.FromResult(!user.IsAdmin && users.Users.Remove(user.UserId));
         if (action == "suspend" && (user.IsAdmin || user.ApprovalStatus != "APPROVED") || action == "unsuspend" && (user.IsAdmin || user.ApprovalStatus != "SUSPENDED") || action == "assign-room" && (user.IsAdmin || user.ApprovedRole != "Nurse" || user.ApprovalStatus != "APPROVED")) return Task.FromResult(false);
         users.Users[user.UserId] = user with { TokenVersion = user.TokenVersion + 1, ManagedRoom = action == "assign-room" ? room! : user.ManagedRoom, ApprovalStatus = action == "suspend" ? "SUSPENDED" : action == "unsuspend" ? "APPROVED" : user.ApprovalStatus };
         return Task.FromResult(true);

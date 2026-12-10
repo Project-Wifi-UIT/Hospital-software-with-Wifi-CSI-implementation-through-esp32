@@ -184,6 +184,19 @@ public static class ApiHost
         var admin = authenticated.MapGroup("/admin");
         admin.AddEndpointFilter(async (context, next) => Current(context.HttpContext).IsAdmin
             ? await next(context) : Results.Json(new ApiResult(false, "Tài khoản này không có quyền quản trị."), statusCode: 403));
+        admin.MapGet("/users", async (IUserRepository users) =>
+            Results.Ok((await users.GetAccountsAsync()).Select(u => new ManagedAccountSummary(
+                u.UserId, u.StaffId, u.FullName, u.Email, u.Phone ?? "", u.Department ?? "",
+                u.IsAdmin ? "Admin" : u.ApprovedRole ?? u.RequestedRole ?? "",
+                u.ApprovalStatus switch { "APPROVED" => "ACTIVE", "SUSPENDED" => "BLOCKED", _ => u.ApprovalStatus },
+                u.IsAdmin, u.CreatedAt, u.LastLogin))));
+        admin.MapDelete("/users/{staffId}", async (string staffId, HttpContext ctx, IOperationsRepository repo) =>
+        {
+            if (!Validation.IsStaffId(staffId)) return Results.BadRequest(new ApiResult(false, "Mã nhân viên không hợp lệ."));
+            bool deleted = await repo.ChangeAccount(Current(ctx).StaffId, staffId, "delete", null);
+            return Results.Json(new ApiResult(deleted, deleted ? "Đã xóa tài khoản." : "Không thể xóa tài khoản này."),
+                statusCode: deleted ? 200 : 409);
+        });
         admin.MapGet("/pending", async (HttpContext ctx, AdminService service) =>
         {
             var r = await service.LoadPendingAsync(Current(ctx));

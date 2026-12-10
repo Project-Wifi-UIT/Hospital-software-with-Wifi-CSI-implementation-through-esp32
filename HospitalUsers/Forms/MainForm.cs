@@ -13,7 +13,6 @@ public partial class MainForm : AppForm
     // LoadEventsAsync va AcknowledgeSelectedAsync dung dich vu nay de doc va xac nhan su kien.
     private IMonitoringService monitoringService;
     private readonly IAdminLogService adminLogService = new SimulatedAdminLogService();
-    private readonly IUserManagementService userManagementService;
     // ToggleBreakGlassAsync thay doi co nay, LoadEventsAsync truyen no vao truy van.
     private bool breakGlassActive;
     // LoadEventsAsync dung font de danh dau su kien nghi ngo te chua duoc xu ly.
@@ -28,7 +27,6 @@ public partial class MainForm : AppForm
     public MainForm()
     {
         monitoringService = new SimulatedMonitoringService();
-        userManagementService = new SimulatedUserManagementService(adminLogService);
         InitializeComponent();
         initialized = true;
         fallHighlightFont = new Font("Segoe UI", 9F, FontStyle.Bold);
@@ -509,7 +507,7 @@ public partial class MainForm : AppForm
     private void OpenAdmin()
     {
         if (currentUser is not { IsAdmin: true }) return;
-        using var form = new AdminDashboardForm(currentUser, adminService, adminLogService, userManagementService, standaloneSession: false);
+        using var form = new AdminDashboardForm(currentUser, adminService, adminLogService, standaloneSession: false);
         form.ShowDialog(this);
         if (form.LogoutRequested)
             Close();

@@ -8,7 +8,7 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
-public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IDoctorObservationService, IDisposable
+public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IUserManagementService, IDoctorObservationService, IDisposable
 {
     public const string Unavailable = "Không thể kết nối máy chủ bệnh viện. Hãy kiểm tra Internet và thử lại.";
     private readonly HttpClient http;
@@ -153,6 +153,42 @@ public sealed class HospitalApiClient : IAuthenticatorAuthService, IAdminService
             return (result?.Success == true, result?.Message ?? Unavailable);
         }
         catch (Exception ex) when (IsNetworkFailure(ex)) { return (false, Unavailable); }
+    }
+
+    public async Task<IReadOnlyList<ManagedAccountSummary>> GetAllAccountsAsync(
+        User admin, string? keyword = null, string? status = null)
+    {
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Get, "api/admin/users");
+            if (!response.IsSuccessStatusCode) throw new InvalidOperationException(ErrorFor(response.StatusCode));
+            var accounts = await response.Content.ReadFromJsonAsync<ManagedAccountSummary[]>()
+                ?? throw new InvalidOperationException(Unavailable);
+            var search = keyword?.Trim();
+            return accounts.Where(a => (string.IsNullOrWhiteSpace(status) || string.Equals(a.Status, status, StringComparison.OrdinalIgnoreCase))
+                && (string.IsNullOrEmpty(search) || new[] { a.StaffId, a.FullName, a.Email, a.Department, a.Role }
+                    .Any(field => field.Contains(search, StringComparison.OrdinalIgnoreCase)))).ToArray();
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { throw new InvalidOperationException(Unavailable, ex); }
+    }
+
+    public async Task<AdminActionResult> SetBlockedAsync(User admin, string targetStaffId, bool block, string? reason = null)
+    {
+        var result = await ChangeAccountAsync(targetStaffId, block ? "suspend" : "unsuspend");
+        return new(result.Success, result.Message);
+    }
+
+    public async Task<AdminActionResult> DeleteAccountAsync(User admin, string targetStaffId, string? reason = null)
+    {
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Delete, $"api/admin/users/{Uri.EscapeDataString(targetStaffId)}");
+            if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Conflict)
+                return new(false, ErrorFor(response.StatusCode));
+            var result = await response.Content.ReadFromJsonAsync<ApiResult>();
+            return new(response.IsSuccessStatusCode && result?.Success == true, result?.Message ?? Unavailable);
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
     }
 
     // Doc cac ban ghi CSI gan nhat cua mot phong theo quyen cua tai khoan dang dang nhap.

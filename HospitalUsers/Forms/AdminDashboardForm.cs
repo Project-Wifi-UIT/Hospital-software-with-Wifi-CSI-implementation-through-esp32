@@ -10,7 +10,7 @@ public partial class AdminDashboardForm : AppForm
     private readonly User admin;
     private readonly IAdminService? adminService;
     private readonly IAdminLogService logService;
-    private readonly IUserManagementService userManagementService;
+    private readonly IUserManagementService? userManagementService;
     private readonly bool standaloneSession;
     private readonly Font boldRowFont;
     private readonly bool initialized;
@@ -33,13 +33,14 @@ public partial class AdminDashboardForm : AppForm
         this.admin = admin ?? throw new ArgumentNullException(nameof(admin));
         this.adminService = adminService;
         this.logService = logService ?? new SimulatedAdminLogService();
-        this.userManagementService = userManagementService ?? new SimulatedUserManagementService(this.logService);
+        this.userManagementService = userManagementService ?? adminService as IUserManagementService;
         this.standaloneSession = standaloneSession;
         boldRowFont = new Font("Segoe UI", 9.25F, FontStyle.Bold);
 
         InitializeComponent();
         initialized = true;
 
+        btnQuanLyTaiKhoan.Enabled = this.userManagementService is not null;
         BindAdminProfile();
 
         btnLamMoiLog.Click += async (_, _) => await LoadLogsAsync();
@@ -258,6 +259,7 @@ public partial class AdminDashboardForm : AppForm
     // Mo trang UI rieng Quan ly, Chan & Xoa tai khoan (AccountManagementForm).
     private async Task OpenAccountManagementAsync()
     {
+        if (userManagementService is null) return;
         using var accountForm = new AccountManagementForm(admin, userManagementService);
         accountForm.ShowDialog(this);
         await LoadLogsAsync();

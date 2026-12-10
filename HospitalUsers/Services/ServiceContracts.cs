@@ -50,3 +50,23 @@ public interface IAuthenticatorAuthService : IOtpAuthService
 {
     Task<OperationResult> BeginAuthenticatorSetupAsync(string challengeId, string enrollmentToken);
 }
+
+// Hop dong doc danh sach tai khoan toan he thong va thuc thi chan/bo chan/xoa tai khoan.
+public interface IUserManagementService
+{
+    Task<IReadOnlyList<ManagedAccountSummary>> GetAllAccountsAsync(
+        User admin,
+        string? keyword = null,
+        string? status = null);
+
+    Task<AdminActionResult> SetBlockedAsync(
+        User admin,
+        string targetStaffId,
+        bool block,
+        string? reason = null);
+
+    Task<AdminActionResult> DeleteAccountAsync(
+        User admin,
+        string targetStaffId,
+        string? reason = null);
+}
