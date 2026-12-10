@@ -1,0 +1,203 @@
+{
+  "ScopedAuthority": {
+    "Enabled": true,
+    "MaxHandoverOverlapMinutes": 60,
+    "Rooms": {
+      "WardA-101": "WardA",
+      "WardA-102": "WardA",
+      "WardB-201": "WardB"
+    },
+    "People": {
+      "BV-OWN01": {
+        "AccountId": 1,
+        "Scopes": [
+          "*"
+        ]
+      },
+      "BV-TVR01": {
+        "AccountId": 2,
+        "Scopes": [
+          "*"
+        ]
+      },
+      "BV-REC01": {
+        "AccountId": 3,
+        "Scopes": [
+          "*"
+        ]
+      },
+      "BV-REC02": {
+        "AccountId": 4,
+        "Scopes": [
+          "*"
+        ]
+      },
+      "BV-ADM01": {
+        "AccountId": 5,
+        "Scopes": [
+          "Imaging",
+          "WardA"
+        ]
+      },
+      "BV-OFC01": {
+        "AccountId": 6,
+        "Scopes": [
+          "Imaging",
+          "WardA"
+        ]
+      },
+      "BV-CLD01": {
+        "AccountId": 7,
+        "Scopes": [
+          "Imaging"
+        ]
+      },
+      "BV-CAP01": {
+        "AccountId": 8,
+        "Scopes": [
+          "Imaging"
+        ]
+      },
+      "BV-DOC01": {
+        "AccountId": 9,
+        "Scopes": [
+          "Imaging"
+        ]
+      },
+      "BV-RES01": {
+        "AccountId": 10,
+        "Scopes": [
+          "Imaging"
+        ]
+      },
+      "BV-DON01": {
+        "AccountId": 11,
+        "Scopes": [
+          "WardA"
+        ]
+      },
+      "BV-WNM01": {
+        "AccountId": 12,
+        "Scopes": [
+          "WardA"
+        ]
+      },
+      "BV-CNU01": {
+        "AccountId": 13,
+        "Scopes": [
+          "WardA"
+        ]
+      },
+      "BV-SNU01": {
+        "AccountId": 14,
+        "Scopes": [
+          "WardA"
+        ]
+      },
+      "BV-PRV01": {
+        "AccountId": 15,
+        "Scopes": [
+          "*"
+        ]
+      },
+      "BV-PAL01": {
+        "AccountId": 16,
+        "Scopes": [
+          "*"
+        ]
+      },
+      "BV-AUD01": {
+        "AccountId": 17,
+        "Scopes": [
+          "*"
+        ]
+      },
+      "BV-QAN01": {
+        "AccountId": 18,
+        "Scopes": [
+          "*"
+        ]
+      },
+      "BV-EXV01": {
+        "AccountId": 19,
+        "Scopes": [
+          "*"
+        ]
+      },
+      "BV-ITM01": {
+        "AccountId": 20,
+        "Scopes": [
+          "*"
+        ]
+      },
+      "BV-SRV01": {
+        "AccountId": 21,
+        "Scopes": [
+          "*"
+        ]
+      },
+      "BV-DBA01": {
+        "AccountId": 22,
+        "Scopes": [
+          "*"
+        ]
+      },
+      "BV-DEV01": {
+        "AccountId": 23,
+        "Scopes": [
+          "WardA"
+        ]
+      }
+    },
+    "Roots": {
+      "11111111111111111111111111111101": {
+        "AccountId": 1,
+        "StaffId": "BV-OWN01",
+        "Role": "Owner",
+        "Scope": "*",
+        "ValidFrom": "2026-01-01T00:00:00Z",
+        "ValidUntil": "2028-01-01T00:00:00Z"
+      },
+      "11111111111111111111111111111102": {
+        "AccountId": 2,
+        "StaffId": "BV-TVR01",
+        "Role": "TransferVerifier",
+        "Scope": "*",
+        "ValidFrom": "2026-01-01T00:00:00Z",
+        "ValidUntil": "2028-01-01T00:00:00Z"
+      },
+      "11111111111111111111111111111103": {
+        "AccountId": 3,
+        "StaffId": "BV-REC01",
+        "Role": "RecoveryAuthority",
+        "Scope": "*",
+        "ValidFrom": "2026-01-01T00:00:00Z",
+        "ValidUntil": "2028-01-01T00:00:00Z"
+      },
+      "11111111111111111111111111111104": {
+        "AccountId": 4,
+        "StaffId": "BV-REC02",
+        "Role": "RecoveryAuthority",
+        "Scope": "*",
+        "ValidFrom": "2026-01-01T00:00:00Z",
+        "ValidUntil": "2028-01-01T00:00:00Z"
+      },
+      "11111111111111111111111111111107": {
+        "AccountId": 7,
+        "StaffId": "BV-CLD01",
+        "Role": "ClinicalLeader",
+        "Scope": "Imaging",
+        "ValidFrom": "2026-01-01T00:00:00Z",
+        "ValidUntil": "2028-01-01T00:00:00Z"
+      },
+      "11111111111111111111111111111111": {
+        "AccountId": 11,
+        "StaffId": "BV-DON01",
+        "Role": "DirectorOfNursing",
+        "Scope": "WardA",
+        "ValidFrom": "2026-01-01T00:00:00Z",
+        "ValidUntil": "2028-01-01T00:00:00Z"
+      }
+    }
+  }
+}

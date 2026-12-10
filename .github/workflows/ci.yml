@@ -17,11 +17,13 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Build Windows client
-        run: dotnet build HospitalUsers/HospitalUsers.csproj -c Release
+        run: dotnet build UI/HospitalUsers.csproj -c Release
       - name: Build launcher
-        run: dotnet build HospitalLauncher/HospitalLauncher.csproj -c Release
+        run: dotnet build Launcher/HospitalLauncher/HospitalLauncher.csproj -c Release
       - name: Run isolated API smoke tests
-        run: dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release
+        run: dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release
+      - name: Run authority hierarchy smoke suites
+        run: dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build -- --all-hierarchy
       - name: Build UI preview
         run: dotnet build UI-Preview/HospitalManagement.csproj -c Release
       - name: Check UI preview interactions
