@@ -1,0 +1,24 @@
+{
+  "Clinical": {
+    "Patients": [
+      {
+        "PatientId": "P001",
+        "HospitalPatientId": "DEMO-P001",
+        "DicomPatientId": "DEMO-P001",
+        "DisplayName": "Bệnh nhân giả lập 01",
+        "Scope": "275d6b97e4994d0ca2fe457009d256aa",
+        "TreatmentConsent": true,
+        "Grants": [
+          {
+            "StaffId": "BV-D001",
+            "ExpiresAt": "2030-01-01T00:00:00Z",
+            "Write": true,
+            "Read": true,
+            "LinkImaging": true,
+            "ReadImaging": true
+          }
+        ]
+      }
+    ]
+  }
+}

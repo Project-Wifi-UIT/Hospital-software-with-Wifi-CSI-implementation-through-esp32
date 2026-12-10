@@ -1,3 +1,4 @@
 *.pdf binary
 *.png binary
 *.docx binary
+HospitalApi/deployment/install-orthanc-private-proxy.sh text eol=lf

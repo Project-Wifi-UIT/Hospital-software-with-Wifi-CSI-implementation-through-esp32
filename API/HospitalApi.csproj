@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Version>0.8.3</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DICOM\Hospital.Imaging\Hospital.Imaging.csproj" />
+    <InternalsVisibleTo Include="HospitalApi.SmokeTests" />
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
+    <PackageReference Include="Otp.NET" Version="1.4.1" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+    <Compile Include="..\UI\Data\UserRepository.cs" Link="Shared\UserRepository.cs" />
+    <Compile Include="..\UI\Models\*.cs" Link="Shared\%(Filename).cs" />
+    <Compile Include="..\UI\Security\PasswordHasher.cs" Link="Shared\PasswordHasher.cs" />
+    <Compile Include="..\UI\Security\CompactJwe.cs" Link="Shared\CompactJwe.cs" />
+    <Compile Include="..\ABAC_CP_ABE\ClinicalCryptography.cs" Link="Shared\ClinicalCryptography.cs" />
+    <Compile Include="..\UI\Services\AuthService.cs" Link="Shared\AuthService.cs" />
+    <Compile Include="..\UI\Services\PasswordAttempts.cs" Link="Shared\PasswordAttempts.cs" />
+    <Compile Include="..\UI\Services\AdminService.cs" Link="Shared\AdminService.cs" />
+    <Compile Include="..\UI\Services\ServiceContracts.cs" Link="Shared\ServiceContracts.cs" />
+    <Compile Include="..\UI\Services\Validation.cs" Link="Shared\Validation.cs" />
+    <Compile Include="..\FHIR_R4\FhirObservationContracts.cs" Link="Shared\FhirObservationContracts.cs" />
+    <Compile Include="..\FHIR_R4\FhirObservationResult.cs" Link="Shared\FhirObservationResult.cs" />
+    <Compile Include="..\FHIR_R4\IFhirObservationService.cs" Link="Shared\IFhirObservationService.cs" />
+    <Compile Include="..\FHIR_R4\FhirObservationService.cs" Link="Shared\FhirObservationService.cs" />
+  </ItemGroup>
+</Project>
