@@ -12,7 +12,6 @@ public partial class MainForm : AppForm
     private IAuthService? authService;
     // LoadEventsAsync va AcknowledgeSelectedAsync dung dich vu nay de doc va xac nhan su kien.
     private IMonitoringService monitoringService;
-    private readonly IAdminLogService adminLogService = new SimulatedAdminLogService();
     // ToggleBreakGlassAsync thay doi co nay, LoadEventsAsync truyen no vao truy van.
     private bool breakGlassActive;
     // LoadEventsAsync dung font de danh dau su kien nghi ngo te chua duoc xu ly.
@@ -524,7 +523,7 @@ public partial class MainForm : AppForm
     {
         if (currentUser is not { IsAdmin: true }) return;
         if (adminService is HospitalApiClient api && !await AdminDashboardForm.SelectAppointmentAsync(this, api)) return;
-        using var form = new AdminDashboardForm(currentUser, adminService, adminLogService, standaloneSession: false);
+        using var form = new AdminDashboardForm(currentUser, adminService, standaloneSession: false);
         form.ShowDialog(this);
         if (form.LogoutRequested)
             Close();

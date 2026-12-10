@@ -65,6 +65,7 @@ internal static class NursingShiftCsiChecks
         {
             string prefix = $"--ScopedAuthority:People:{user.StaffId}:";
             settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=" + (id == 9 ? "WardB" : "WardA")]);
+            if (id == 1) settings.Add(prefix + "Scopes:1=*");
         }
 
         var repository = new MemoryOperations(users);

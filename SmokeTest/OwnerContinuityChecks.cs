@@ -46,7 +46,7 @@ internal static class OwnerContinuityChecks
         foreach (var (id, user) in users.Users)
         {
             string prefix = $"--ScopedAuthority:People:{user.StaffId}:";
-            settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=*"]);
+            if (id != 8) settings.AddRange([prefix + "AccountId=" + id, prefix + (id == 2 ? "Scopes:0=Imaging" : "Scopes:0=*")]);
         }
 
         var repository = new MemoryOperations(users);
@@ -85,6 +85,10 @@ internal static class OwnerContinuityChecks
         // 1. Bootstrap requires valid secret and runs exactly once.
         await Send(HttpMethod.Post, "api/admin/authority/owner/bootstrap", 1, 403,
             new { targetStaffId = "BV-D001", validUntil = dayEnd, evidence = "Initial setup" }, secret: "wrong-secret-123456");
+        await Send(HttpMethod.Post, "api/admin/authority/owner/bootstrap", 1, 403,
+            new { targetStaffId = "BV-D008", validUntil = dayEnd, evidence = "Missing directory identity" }, secret: bootstrapSecret);
+        await Send(HttpMethod.Post, "api/admin/authority/owner/bootstrap", 1, 403,
+            new { targetStaffId = "BV-D002", validUntil = dayEnd, evidence = "Unit scope only" }, secret: bootstrapSecret);
         var bootResult = await Send(HttpMethod.Post, "api/admin/authority/owner/bootstrap", 1, 201,
             new { targetStaffId = "BV-D001", validUntil = dayEnd, evidence = "Initial hospital bootstrap" }, secret: bootstrapSecret);
         var owner1Grant = bootResult.GetProperty("id").GetGuid();
@@ -97,6 +101,11 @@ internal static class OwnerContinuityChecks
             targetStaffId = "BV-D002", role = "Administrator", capabilities = "AppointOfficer, ManageAccounts",
             delegable = "None", scope = "Imaging", validUntil = dayEnd.AddMinutes(-1), kind = "Appointment"
         }, owner1Grant)).GetProperty("id").GetGuid();
+        await Send(HttpMethod.Post, "api/admin/authority/appointments", 1, 403, new
+        {
+            targetStaffId = "BV-D002", role = "TransferVerifier", capabilities = "VerifyOwnerTransfer",
+            delegable = "None", scope = "*", validUntil = dayEnd.AddMinutes(-1), kind = "Appointment"
+        }, owner1Grant);
         var verifierGrant = (await Send(HttpMethod.Post, "api/admin/authority/appointments", 1, 201, new
         {
             targetStaffId = "BV-D003", role = "TransferVerifier", capabilities = "VerifyOwnerTransfer",
@@ -225,18 +234,27 @@ internal static class OwnerContinuityChecks
         await Send(HttpMethod.Post, "api/admin/authority/owner/recoveries", 4, 403,
             new { targetStaffId = "BV-D004", validUntil = dayEnd, reason = "Self target" }, rec1Root);
 
+        users.Users[1] = users.Users[1] with { ApprovalStatus = "SUSPENDED" };
+        var status = await Send(HttpMethod.Get, "api/admin/authority/owner", 4, 200, appointment: rec1Root);
+        if (status.GetProperty("activeOwner").ValueKind != JsonValueKind.Null)
+            throw new Exception("Suspended root Owner reported active.");
+
         // Authority #1 proposes recovery -> single authority cannot complete alone!
+        var staleRecoveryId = (await Send(HttpMethod.Post, "api/admin/authority/owner/recoveries", 4, 201,
+            new { targetStaffId = "BV-D007", validUntil = dayEnd.AddMinutes(-5), reason = "Alternative successor" }, rec1Root))
+            .GetProperty("id").GetGuid();
         var recoveryId = (await Send(HttpMethod.Post, "api/admin/authority/owner/recoveries", 4, 201,
             new { targetStaffId = "BV-D008", validUntil = dayEnd.AddMinutes(-5), reason = "Owner lost authenticator device" }, rec1Root))
             .GetProperty("id").GetGuid();
         await Send(HttpMethod.Post, $"api/admin/authority/owner/recoveries/{recoveryId}/approve", 4, 403, appointment: rec1Root);
-        await Send(HttpMethod.Get, "api/me", 1, 200);
 
         // Authority #2 completes 2-person recovery.
         var recovered = await Send(HttpMethod.Post, $"api/admin/authority/owner/recoveries/{recoveryId}/approve", 5, 200, appointment: rec2Root);
         var owner8Grant = recovered.GetProperty("appointmentId").GetGuid();
+        await Send(HttpMethod.Post, $"api/admin/authority/owner/recoveries/{staleRecoveryId}/approve", 5, 409, appointment: rec2Root);
 
-        // Former Owner session is immediately revoked and root appointment permanently invalid.
+        // Restoring account approval cannot revive the former root or its sessions.
+        users.Users[1] = users.Users[1] with { ApprovalStatus = "APPROVED" };
         await Send(HttpMethod.Get, "api/me", 1, 401);
         tokens[1] = Token(1);
         await Send(HttpMethod.Get, "api/admin/authority/appointments", 1, 403, appointment: ownerRoot);
@@ -247,6 +265,14 @@ internal static class OwnerContinuityChecks
             targetStaffId = "BV-D003", role = "Administrator", capabilities = "ManageAccounts",
             delegable = "None", scope = "Imaging", validUntil = dayEnd.AddMinutes(-10), kind = "Appointment"
         }, owner8Grant);
+
+        var store = app.Services.GetRequiredService<IWorkflowStore>();
+        var transition = TransitionLedger.Empty();
+        transition.PendingAccounts["BV-D008"] = new("BV-D008", 8, ["Identity verification"], true, clock.Now, "BV-D004");
+        await store.ChangeAsync<TransitionLedger, bool>(TransitionEndpoints.StateKey, _ => (transition, true), default);
+        var pendingStatus = await Send(HttpMethod.Get, "api/admin/authority/owner", 4, 200, appointment: rec1Root);
+        if (pendingStatus.GetProperty("activeOwner").ValueKind != JsonValueKind.Null)
+            throw new Exception("Pending-verification ledger Owner reported active.");
 
         var audit = await app.Services.GetRequiredService<IWorkflowStore>().ReadAuthorityAuditAsync(default);
         if (!audit.Any(e => e.Action == "owner-recovery-propose") || !audit.Any(e => e.Action == "owner-recovery-complete") ||

@@ -298,16 +298,15 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
         ledger?.Grants.Values.Any(grant => grant.Role == AuthorityRole.Owner && grant.Revocation is null &&
             clock.GetUtcNow() < grant.ValidUntil && grant.SamePerson(target.UserId, target.StaffId)) == true;
 
-    public AuthorityGrant? ActiveOwner(AuthorityLedger? ledger)
-    {
-        var now = clock.GetUtcNow();
-        var ledgerOwner = ledger?.Grants.Values.FirstOrDefault(grant =>
-            grant.Role == AuthorityRole.Owner && grant.Current(now) &&
-            ledger is not null && VerifyOwnerContinuity(grant, ledger));
-        if (ledgerOwner is not null) return ledgerOwner;
-        return roots.Values.FirstOrDefault(root =>
-            root.Role == AuthorityRole.Owner && ledger?.RevokedRoots.Contains(root.Id) != true && root.Current(now));
-    }
+    // Recovery must retire the recorded predecessor even while its holder is ineligible.
+    public AuthorityGrant? RecordedOwner(AuthorityLedger? ledger) =>
+        ledger?.Grants.Values.FirstOrDefault(grant => grant.Role == AuthorityRole.Owner &&
+            grant.Revocation is null && VerifyOwnerContinuity(grant, ledger)) ??
+        roots.Values.FirstOrDefault(root => root.Role == AuthorityRole.Owner &&
+            ledger?.RevokedRoots.Contains(root.Id) != true);
+
+    public async Task<AuthorityGrant?> ActiveOwnerAsync(AuthorityLedger? ledger) =>
+        RecordedOwner(ledger) is { } owner ? await ResolveAsync(owner.Id, ledger) : null;
 
     public static bool VerifyOwnerContinuity(AuthorityGrant row, AuthorityLedger ledger)
     {
@@ -403,9 +402,7 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
     {
         if (person.ApprovalStatus != "APPROVED") return false;
         var personScopes = Scopes(person);
-        bool scopeMatch = row.Scope == "*" && row.IsHospitalWideRole
-            ? personScopes.Length > 0 || row.Role == AuthorityRole.Owner
-            : personScopes.Contains("*", StringComparer.Ordinal) || personScopes.Contains(row.Scope, StringComparer.Ordinal);
+        bool scopeMatch = personScopes.Contains("*", StringComparer.Ordinal) || personScopes.Contains(row.Scope, StringComparer.Ordinal);
         if (!scopeMatch) return false;
         if (row.IsClinical) return !person.IsAdmin && person.ApprovedRole == "Doctor";
         if (row.IsNursing) return !person.IsAdmin && person.ApprovedRole == "Nurse";

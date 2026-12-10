@@ -37,6 +37,11 @@ internal static class Program
             Diagnostics.AuthenticatorUiTest.Run(args[1]);
             return;
         }
+        if (args is ["--admin-dashboard-test"])
+        {
+            Diagnostics.UiWorkflowTest.CheckDashboardLogs();
+            return;
+        }
         if (args.Length == 2 && args[0] == "--ui-test")
         {
             Diagnostics.UiWorkflowTest.Run(args[1]);

@@ -24,6 +24,24 @@ internal static class UiWorkflowTest
         };
         Application.Run(host);
     }
+    internal static void CheckDashboardLogs()
+    {
+        var admin = new Models.User(1, "TEST", "Test administrator", "", null, null, null,
+            true, DateTime.UtcNow, null, "", "", IsAdmin: true);
+        using var live = new AdminDashboardForm(admin) { ShowInTaskbar = false, Opacity = 0 };
+        live.Show();
+        Application.DoEvents();
+        if (C<DataGridView>(live, "grdLogs").Rows.Count != 0 || C<Button>(live, "btnLamMoiLog").Enabled)
+            throw new InvalidOperationException("A dashboard without a server log source must show logs as unavailable.");
+
+        using var preview = new AdminDashboardForm(admin, logService: new SimulatedAdminLogService())
+            { ShowInTaskbar = false, Opacity = 0 };
+        preview.Show();
+        Application.DoEvents();
+        if (C<DataGridView>(preview, "grdLogs").Rows.Count == 0)
+            throw new InvalidOperationException("Explicit preview mode should display its sample activity.");
+    }
+
     // Helpers tim control theo ten, mo phong phim tat dialog, cho trang thai va chup anh
     private static T C<T>(Control form, string name) where T : Control => form.Controls.Find(name, true).SingleOrDefault() as T ?? throw new InvalidOperationException("Missing control " + name + "; disposed=" + form.IsDisposed);
     private static void Key(Form form, Keys key) => typeof(Form).GetMethod("ProcessDialogKey", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(form, [key]);

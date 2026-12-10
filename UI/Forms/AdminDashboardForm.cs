@@ -9,7 +9,7 @@ public partial class AdminDashboardForm : AppForm
 {
     private readonly User admin;
     private readonly IAdminService? adminService;
-    private readonly IAdminLogService logService;
+    private readonly IAdminLogService? logService;
     private readonly IUserManagementService? userManagementService;
     private readonly bool standaloneSession;
     private readonly Font boldRowFont;
@@ -63,7 +63,7 @@ public partial class AdminDashboardForm : AppForm
     {
         this.admin = admin ?? throw new ArgumentNullException(nameof(admin));
         this.adminService = adminService;
-        this.logService = logService ?? new SimulatedAdminLogService();
+        this.logService = logService;
         this.userManagementService = userManagementService ?? adminService as IUserManagementService;
         this.standaloneSession = standaloneSession;
         boldRowFont = new Font("Segoe UI", 9.25F, FontStyle.Bold);
@@ -71,6 +71,7 @@ public partial class AdminDashboardForm : AppForm
         InitializeComponent();
         initialized = true;
 
+        txtTimKiemLog.Enabled = cboLocMucDo.Enabled = cboLocTrangThai.Enabled = btnLamMoiLog.Enabled = logService is not null;
         btnQuanLyTaiKhoan.Enabled = this.userManagementService is not null;
         BindAdminProfile();
 
@@ -118,6 +119,12 @@ public partial class AdminDashboardForm : AppForm
     // Tai danh sach log he thong tu dich vu (hien dang dung SimulatedAdminLogService, san sang thay bang HTTP API).
     private async Task LoadLogsAsync()
     {
+        if (logService is null)
+        {
+            lblLogSummary.ForeColor = Navy;
+            lblLogSummary.Text = "Nhật ký máy chủ chưa khả dụng trong bảng quản trị này.";
+            return;
+        }
         btnLamMoiLog.Enabled = false;
         UseWaitCursor = true;
         try
@@ -234,7 +241,7 @@ public partial class AdminDashboardForm : AppForm
     // Mo cua so LogDetailForm de kiem tra toan bo thong tin chi tiet cua dong log dang chon.
     private async Task InspectSelectedLogAsync()
     {
-        if (grdLogs.CurrentRow?.Tag is not AdminSystemLogEntry selected)
+        if (logService is null || grdLogs.CurrentRow?.Tag is not AdminSystemLogEntry selected)
         {
             ShowStatus("Vui lòng chọn một dòng nhật ký trong bảng trước khi bấm Kiểm tra.", isError: true);
             return;
@@ -260,7 +267,7 @@ public partial class AdminDashboardForm : AppForm
                 ? "Phê duyệt tài khoản nhân sự"
                 : "Từ chối hồ sơ đăng ký";
             string roleText = string.IsNullOrWhiteSpace(decisionLog.ApprovedRole) ? "N/A" : decisionLog.ApprovedRole;
-            _ = logService.RecordActionAsync(
+            _ = logService?.RecordActionAsync(
                 admin,
                 actionLabel,
                 "INFO",
@@ -284,7 +291,7 @@ public partial class AdminDashboardForm : AppForm
         approvalForm.DecisionRecorded -= OnDecisionRecorded;
 
         await LoadLogsAsync();
-        ShowStatus("Đã đồng bộ lại danh sách nhật ký sau khi kiểm tra hàng chờ duyệt.", isError: false);
+
     }
 
     // Mo trang UI rieng Quan ly, Chan & Xoa tai khoan (AccountManagementForm).
@@ -294,7 +301,7 @@ public partial class AdminDashboardForm : AppForm
         using var accountForm = new AccountManagementForm(admin, userManagementService);
         accountForm.ShowDialog(this);
         await LoadLogsAsync();
-        ShowStatus("Đã cập nhật danh sách nhật ký từ trang Quản lý tài khoản.", isError: false);
+
     }
 
     // Xac nhan va thuc hien dang xuat an toan ve man hinh dang nhap.

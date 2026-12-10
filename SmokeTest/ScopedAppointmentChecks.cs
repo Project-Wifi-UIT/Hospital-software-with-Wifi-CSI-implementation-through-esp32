@@ -77,6 +77,7 @@ internal static class ScopedAppointmentChecks
         {
             string prefix = $"--ScopedAuthority:People:{user.StaffId}:";
             settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=" + (id == 8 ? "Surgery" : "Imaging")]);
+            if (id == 1) settings.Add(prefix + "Scopes:1=*");
             if (id is 9 or 10) settings.Add(prefix + "Scopes:1=Surgery");
         }
         foreach (var (id, account, role, power) in configured)
@@ -393,6 +394,7 @@ internal static class ScopedAppointmentChecks
         {
             string prefix = $"--ScopedAuthority:People:{user.StaffId}:";
             settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=Imaging"]);
+            if (id == 1) settings.Add(prefix + "Scopes:1=*");
         }
         var repository = new MemoryOperations(users);
         await using var app = ApiHost.Build([.. settings], users, clock, credentials, new MfaSecretProtector(RandomNumberGenerator.GetBytes(32)), services =>

@@ -18,6 +18,8 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Build Windows client
         run: dotnet build UI/HospitalUsers.csproj -c Release
+      - name: Check dashboard log source
+        run: dotnet run --project UI/HospitalUsers.csproj -c Release --no-build -- --admin-dashboard-test
       - name: Build launcher
         run: dotnet build Launcher/HospitalLauncher/HospitalLauncher.csproj -c Release
       - name: Run isolated API smoke tests

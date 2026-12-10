@@ -53,6 +53,8 @@ internal static class DicomReleaseSqlChecks
         await VerifyEvents(owner.ConnectionString, app.ConnectionString, true, timeout.Token);
     }
 
+    private sealed record GrantStatus(string Value);
+
     /// <summary>Kiểm tra bảng kiểm toán thẩm quyền chỉ cho phép thêm mới và đọc lại qua chỉ mục workflow.</summary>
     private static async Task VerifyAuthorityAudit(string ownerConnection, string appConnection, bool restricted, CancellationToken token)
     {
@@ -100,6 +102,34 @@ internal static class DicomReleaseSqlChecks
                 """, CancellationToken.None);
         }
         Check(blocked, "SQL denies AuthorityAudit insert when INSERT permission is revoked");
+
+        var key = "test/emergency/" + Guid.NewGuid().ToString("N");
+        Task<bool> Change(string value, string action) =>
+            store.ChangeAndAuditAsync<GrantStatus, bool>(key,
+                previous => Task.FromResult<(GrantStatus?, bool, AuthorityAuditEvent?)>((new(value), true, entry with { Action = action })), token);
+        await Change("active", "emergency-transaction-test");
+        await Execute(ownerConnection, """
+            ALTER TABLE dbo.AuthorityAudit ADD CONSTRAINT CK_Test_RejectAudit CHECK (Action <> 'reject-transaction-test')
+            """, token);
+        try
+        {
+            try
+            {
+                await Change("revoked", "reject-transaction-test");
+                throw new Exception("Expected simulated SQL audit failure.");
+            }
+            catch (SqlException exception) when (exception.Number == 547) { }
+        }
+        finally
+        {
+            await Execute(ownerConnection, "ALTER TABLE dbo.AuthorityAudit DROP CONSTRAINT CK_Test_RejectAudit", CancellationToken.None);
+        }
+        var reopened = new SqlWorkflowStore(() => appConnection);
+        var savedEvents = await reopened.ReadAuthorityAuditAsync(token);
+        Check((await reopened.ReadAsync<GrantStatus>(key, token))?.Value == "active" &&
+              savedEvents.Count(e => e.AppointmentId == appointment && e.Action == "emergency-transaction-test") == 1 &&
+              savedEvents.All(e => e.Action != "reject-transaction-test"),
+            "SQL commits the workflow change and audit together and rolls both back on audit failure");
     }
 
     /// <summary>Kiểm tra giao dịch tài khoản và nhật ký bổ nhiệm trên schema triển khai đầy đủ.</summary>
