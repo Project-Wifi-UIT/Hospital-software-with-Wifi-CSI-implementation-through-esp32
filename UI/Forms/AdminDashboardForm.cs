@@ -15,6 +15,7 @@ public partial class AdminDashboardForm : AppForm
     private readonly Font boldRowFont;
     private readonly bool initialized;
     private bool applyingLayout;
+    private bool loadingLogs;
     private IReadOnlyList<AdminSystemLogEntry> allLogs = [];
     private IReadOnlyList<AdminSystemLogEntry> displayedLogs = [];
 
@@ -119,23 +120,42 @@ public partial class AdminDashboardForm : AppForm
     // Tai danh sach log he thong tu dich vu (hien dang dung SimulatedAdminLogService, san sang thay bang HTTP API).
     private async Task LoadLogsAsync()
     {
+        const string refreshFailure = "Không thể tải nhật ký. Vui lòng thử lại.";
+        if (loadingLogs || IsDisposed) return;
         if (logService is null)
         {
             lblLogSummary.ForeColor = Navy;
             lblLogSummary.Text = "Nhật ký máy chủ chưa khả dụng trong bảng quản trị này.";
             return;
         }
+        loadingLogs = true;
         btnLamMoiLog.Enabled = false;
         UseWaitCursor = true;
         try
         {
-            allLogs = await logService.GetLogsAsync(admin);
-            ApplyFilter();
+            var logs = await logService.GetLogsAsync(admin);
+            if (!IsDisposed)
+            {
+                allLogs = logs;
+                ApplyFilter();
+                if (lblThongBao.Text == refreshFailure)
+                    ShowStatus("", isError: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("Admin log refresh failed: {0}", ex);
+            if (!IsDisposed)
+                ShowStatus(refreshFailure, isError: true);
         }
         finally
         {
-            btnLamMoiLog.Enabled = true;
-            UseWaitCursor = false;
+            loadingLogs = false;
+            if (!IsDisposed)
+            {
+                btnLamMoiLog.Enabled = true;
+                UseWaitCursor = false;
+            }
         }
     }
 
@@ -166,7 +186,7 @@ public partial class AdminDashboardForm : AppForm
                              || log.ActorStaffId.Contains(keyword, StringComparison.OrdinalIgnoreCase)
                              || log.ActorName.Contains(keyword, StringComparison.OrdinalIgnoreCase)
                              || log.Action.Contains(keyword, StringComparison.OrdinalIgnoreCase)
-                             || log.IpAddress.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                             || log.IpAddress?.Contains(keyword, StringComparison.OrdinalIgnoreCase) == true
                              || log.Endpoint.Contains(keyword, StringComparison.OrdinalIgnoreCase)
                              || log.Summary.Contains(keyword, StringComparison.OrdinalIgnoreCase);
                 if (!match) return false;
@@ -213,7 +233,8 @@ public partial class AdminDashboardForm : AppForm
                 row.Cells["colSeverity"].Style.ForeColor = Color.FromArgb(14, 98, 214);
             }
 
-            if (log.Status is "DENIED" or "FAILED")
+            if (string.Equals(log.Status, "DENIED", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(log.Status, "FAILED", StringComparison.OrdinalIgnoreCase))
             {
                 row.Cells["colStatus"].Style.ForeColor = Red;
                 row.Cells["colStatus"].Style.Font = boldRowFont;
@@ -247,7 +268,19 @@ public partial class AdminDashboardForm : AppForm
             return;
         }
 
-        var latest = await logService.GetLogByIdAsync(admin, selected.LogId) ?? selected;
+        AdminSystemLogEntry latest;
+        try
+        {
+            latest = await logService.GetLogByIdAsync(admin, selected.LogId) ?? selected;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("Admin log lookup failed: {0}", ex);
+            if (!IsDisposed)
+                ShowStatus("Không thể tải chi tiết nhật ký. Vui lòng thử lại.", isError: true);
+            return;
+        }
+        if (IsDisposed) return;
         using var detailForm = new LogDetailForm(latest);
         detailForm.ShowDialog(this);
     }
@@ -261,34 +294,44 @@ public partial class AdminDashboardForm : AppForm
             return;
         }
 
-        void OnDecisionRecorded(ApprovalSessionLog decisionLog)
-        {
-            string actionLabel = decisionLog.Decision == "APPROVED"
-                ? "Phê duyệt tài khoản nhân sự"
-                : "Từ chối hồ sơ đăng ký";
-            string roleText = string.IsNullOrWhiteSpace(decisionLog.ApprovedRole) ? "N/A" : decisionLog.ApprovedRole;
-            _ = logService?.RecordActionAsync(
-                admin,
-                actionLabel,
-                "INFO",
-                "SUCCESS",
-                "POST /api/admin/users/{id}/decision",
-                $"Quản trị viên {decisionLog.AdminStaffId} xử lý {decisionLog.Decision} cho {decisionLog.TargetStaffId} ({decisionLog.TargetName}).",
-                $$"""
-                {
-                  "targetStaffId": "{{decisionLog.TargetStaffId}}",
-                  "targetName": "{{decisionLog.TargetName}}",
-                  "decision": "{{decisionLog.Decision}}",
-                  "approvedRole": "{{roleText}}"
-                }
-                """,
-                "Đã cập nhật trạng thái phê duyệt qua AdminForm.");
-        }
-
+        var decisions = new List<ApprovalSessionLog>();
         using var approvalForm = new AdminForm(admin, adminService, standaloneSession: false);
-        approvalForm.DecisionRecorded += OnDecisionRecorded;
+        if (logService is not null)
+            approvalForm.DecisionRecorded += decisions.Add;
         approvalForm.ShowDialog(this);
-        approvalForm.DecisionRecorded -= OnDecisionRecorded;
+
+        if (logService is not null)
+        {
+            bool logWriteFailed = false;
+            foreach (var decisionLog in decisions)
+            {
+                try
+                {
+                    await logService.RecordActionAsync(
+                        admin,
+                        decisionLog.Decision == "APPROVED" ? "Phê duyệt tài khoản nhân sự" : "Từ chối hồ sơ đăng ký",
+                        "INFO",
+                        "SUCCESS",
+                        "POST /api/admin/users/{id}/decision",
+                        $"Quản trị viên {decisionLog.AdminStaffId} xử lý {decisionLog.Decision} cho {decisionLog.TargetStaffId} ({decisionLog.TargetName}).",
+                        System.Text.Json.JsonSerializer.Serialize(new
+                        {
+                            targetStaffId = decisionLog.TargetStaffId,
+                            targetName = decisionLog.TargetName,
+                            decision = decisionLog.Decision,
+                            approvedRole = string.IsNullOrWhiteSpace(decisionLog.ApprovedRole) ? "N/A" : decisionLog.ApprovedRole
+                        }),
+                        "Đã cập nhật trạng thái phê duyệt qua AdminForm.");
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceError("Admin approval log write failed: {0}", ex);
+                    logWriteFailed = true;
+                }
+            }
+            if (logWriteFailed && !IsDisposed)
+                ShowStatus("Không thể ghi nhật ký phê duyệt.", isError: true);
+        }
 
         await LoadLogsAsync();
 
@@ -353,10 +396,14 @@ public partial class AdminDashboardForm : AppForm
             // Khoi thong tin co ban Admin: do chieu cao chu thuc te theo DPI de khong bao gio bi cat dong tieu de hoac gia tri.
             pnlAdminInfoCard.Padding = ScalePadding(14, 10, 14, 10);
             int infoInnerW = Math.Max(ScalePx(180), availW - pnlAdminInfoCard.Padding.Horizontal);
-            int colInnerW = narrow ? infoInnerW : Math.Max(ScalePx(120), infoInnerW / 3 - ScalePx(12));
+            int colInnerW = Math.Max(1, narrow ? infoInnerW : infoInnerW * 30 / 100 - ScalePx(12));
 
-            int capH = MeasureTextHeight(lblAdminNameCaption, colInnerW, ScalePx(18));
-            int valH = MeasureTextHeight(lblAdminNameValue, colInnerW, ScalePx(24));
+            int capH = Math.Max(MeasureTextHeight(lblAdminNameCaption, colInnerW, ScalePx(18), multiLine: true),
+                Math.Max(MeasureTextHeight(lblAdminStaffIdCaption, colInnerW, ScalePx(18), multiLine: true),
+                    MeasureTextHeight(lblAdminPhoneCaption, colInnerW, ScalePx(18), multiLine: true)));
+            int valH = Math.Max(MeasureTextHeight(lblAdminNameValue, colInnerW, ScalePx(24), multiLine: true),
+                Math.Max(MeasureTextHeight(lblAdminStaffIdValue, colInnerW, ScalePx(24), multiLine: true),
+                    MeasureTextHeight(lblAdminPhoneValue, colInnerW, ScalePx(24), multiLine: true)));
             lblAdminNameCaption.Height = lblAdminStaffIdCaption.Height = lblAdminPhoneCaption.Height = capH;
 
             Padding infoCellPad = narrow ? ScalePadding(0, 2, 0, 2) : ScalePadding(0, 0, 12, 0);

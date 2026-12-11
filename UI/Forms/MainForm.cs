@@ -521,9 +521,14 @@ public partial class MainForm : AppForm
     // v0.9.0 - Admin path API-only: khong tao AdminService voi UserRepository truc tiep, chi su dung adminService da inject
     private async Task OpenAdminAsync()
     {
-        if (currentUser is not { IsAdmin: true }) return;
-        if (adminService is HospitalApiClient api && !await AdminDashboardForm.SelectAppointmentAsync(this, api)) return;
-        using var form = new AdminDashboardForm(currentUser, adminService, standaloneSession: false);
+        if (currentUser is not { IsAdmin: true } admin) return;
+        if (adminService is not { } service)
+        {
+            MessageBox.Show(this, "Dịch vụ quản trị chưa sẵn sàng.", "Quản trị", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (service is HospitalApiClient api && !await AdminDashboardForm.SelectAppointmentAsync(this, api)) return;
+        using var form = new AdminDashboardForm(admin, service, standaloneSession: false);
         form.ShowDialog(this);
         if (form.LogoutRequested)
             Close();

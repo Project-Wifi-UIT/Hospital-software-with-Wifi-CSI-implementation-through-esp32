@@ -28,18 +28,41 @@ internal static class UiWorkflowTest
     {
         var admin = new Models.User(1, "TEST", "Test administrator", "", null, null, null,
             true, DateTime.UtcNow, null, "", "", IsAdmin: true);
+        Task.Run(() => PreviewLogChecks.Run(admin)).GetAwaiter().GetResult();
         using var live = new AdminDashboardForm(admin) { ShowInTaskbar = false, Opacity = 0 };
         live.Show();
         Application.DoEvents();
         if (C<DataGridView>(live, "grdLogs").Rows.Count != 0 || C<Button>(live, "btnLamMoiLog").Enabled)
             throw new InvalidOperationException("A dashboard without a server log source must show logs as unavailable.");
 
-        using var preview = new AdminDashboardForm(admin, logService: new SimulatedAdminLogService())
+        var logs = new SimulatedAdminLogService();
+        logs.RecordActionAsync(admin, "Test failure", "INFO", "failed", "/preview", "", "{}", "")
+            .GetAwaiter().GetResult();
+        using var preview = new AdminDashboardForm(admin, logService: logs)
             { ShowInTaskbar = false, Opacity = 0 };
         preview.Show();
         Application.DoEvents();
-        if (C<DataGridView>(preview, "grdLogs").Rows.Count == 0)
+        var logRows = C<DataGridView>(preview, "grdLogs").Rows;
+        if (logRows.Count == 0)
             throw new InvalidOperationException("Explicit preview mode should display its sample activity.");
+        var failedRow = logRows.Cast<DataGridViewRow>().Single(row => row.Tag is Models.AdminSystemLogEntry { Status: "failed" });
+        if (failedRow.Cells["colStatus"].Style.Font?.Bold != true)
+            throw new InvalidOperationException("Log status highlighting must be case-insensitive.");
+
+        using var accounts = new AccountManagementForm(admin, new SimulatedUserManagementService())
+            { ShowInTaskbar = false, Opacity = 0 };
+        accounts.Show();
+        Application.DoEvents();
+        var grid = C<DataGridView>(accounts, "grdAccounts");
+        var blockedRow = grid.Rows.Cast<DataGridViewRow>().First(row => row.Tag is Models.ManagedAccountSummary { Status: "BLOCKED" });
+        grid.CurrentCell = blockedRow.Cells[0];
+        blockedRow.Selected = true;
+        var toggle = C<Button>(accounts, "btnChanBoChan");
+        if (!toggle.Enabled || toggle.BackColor != Color.FromArgb(24, 114, 76))
+            throw new InvalidOperationException("A blocked selection should show the unblock action.");
+        grid.ClearSelection();
+        if (toggle.Enabled || toggle.BackColor != Color.FromArgb(0, 108, 239))
+            throw new InvalidOperationException("Clearing account selection must reset and disable the block action.");
     }
 
     // Helpers tim control theo ten, mo phong phim tat dialog, cho trang thai va chup anh

@@ -12,7 +12,7 @@ public sealed record AdminSystemLogEntry(
     string Action,
     string Severity,
     string Status,
-    string IpAddress,
+    string? IpAddress,
     string Endpoint,
     string Summary,
     string DetailPayload,

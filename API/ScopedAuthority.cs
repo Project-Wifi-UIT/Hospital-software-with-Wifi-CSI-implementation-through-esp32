@@ -402,6 +402,11 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
     {
         if (person.ApprovalStatus != "APPROVED") return false;
         var personScopes = Scopes(person);
+        // Preserve configured root Owners from 0.9.1 whose verified units are named.
+        if (row.Role == AuthorityRole.Owner && personScopes.Length > 0 &&
+            roots.TryGetValue(row.Id, out var configured) && configured == row &&
+            row.AccountId == person.UserId && row.StaffId == person.StaffId)
+            return true;
         bool scopeMatch = personScopes.Contains("*", StringComparer.Ordinal) || personScopes.Contains(row.Scope, StringComparer.Ordinal);
         if (!scopeMatch) return false;
         if (row.IsClinical) return !person.IsAdmin && person.ApprovedRole == "Doctor";

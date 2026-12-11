@@ -161,7 +161,9 @@ public partial class AccountManagementForm : AppForm
     }
 
     private ManagedAccountSummary? GetSelectedAccount() =>
-        grdAccounts.CurrentRow?.Tag as ManagedAccountSummary;
+        grdAccounts.SelectedRows.Count == 1
+            ? grdAccounts.SelectedRows[0].Tag as ManagedAccountSummary
+            : null;
 
     private bool IsSelfAccount(ManagedAccountSummary acc) =>
         string.Equals(acc.StaffId, admin.StaffId, StringComparison.OrdinalIgnoreCase);
@@ -170,17 +172,19 @@ public partial class AccountManagementForm : AppForm
     private void SyncSelectionState()
     {
         var selected = GetSelectedAccount();
+        bool isBlocked = selected?.Status == "BLOCKED";
+        btnChanBoChan.BackColor = isBlocked ? Color.FromArgb(24, 114, 76) : Color.FromArgb(0, 108, 239);
         if (selected is null)
         {
             lblSelectedInfo.Text = "Chọn một tài khoản trong danh sách để xem thông tin và thực hiện Chặn / Bỏ chặn hoặc Xóa.";
             btnChanBoChan.Text = "Chặn tài khoản";
             btnChanBoChan.Enabled = false;
             btnXoaTaiKhoan.Enabled = false;
+            ApplyResponsiveLayout();
             return;
         }
 
         bool isSelf = IsSelfAccount(selected);
-        bool isBlocked = selected.Status == "BLOCKED";
         string lastLoginText = selected.LastLogin?.ToString("dd/MM/yyyy HH:mm") ?? "Chưa đăng nhập";
         string deleteNotice = userManagementService is HospitalApiClient { ScopedAccounts: false }
             ? "  [Xóa tài khoản yêu cầu bật quản trị theo phạm vi.]" : "";
@@ -190,18 +194,6 @@ public partial class AccountManagementForm : AppForm
             $"Đang chọn: {selected.FullName} ({selected.StaffId})  |  Khoa: {selected.Department}  |  Vai trò: {FormatRole(selected.Role)}  |  SĐT: {selected.Phone}  |  Đăng nhập gần nhất: {lastLoginText}{selfNotice}{deleteNotice}";
 
         btnChanBoChan.Text = isBlocked ? "Bỏ chặn tài khoản" : "Chặn tài khoản";
-        if (isBlocked)
-        {
-            btnChanBoChan.BackColor = Color.FromArgb(24, 114, 76);
-            btnChanBoChan.ForeColor = Color.White;
-            btnChanBoChan.FlatAppearance.BorderSize = 0;
-        }
-        else
-        {
-            btnChanBoChan.BackColor = Color.FromArgb(0, 108, 239);
-            btnChanBoChan.ForeColor = Color.White;
-            btnChanBoChan.FlatAppearance.BorderSize = 0;
-        }
 
         btnChanBoChan.Enabled = !busy && !isSelf && selected.CanSuspend && selected.Status is "ACTIVE" or "BLOCKED";
         btnXoaTaiKhoan.Enabled = !busy && !isSelf && selected.CanDelete;
@@ -242,18 +234,8 @@ public partial class AccountManagementForm : AppForm
             MessageBoxDefaultButton.Button2);
         if (confirm != DialogResult.Yes) return;
 
-        SetBusy(true);
-        try
-        {
-            var result = await userManagementService.SetBlockedAsync(admin, selected.StaffId, block);
-            ShowStatus(result.Message, isError: !result.Success);
-            if (result.Success)
-                await ReloadAccountsAsync(selected.StaffId);
-        }
-        finally
-        {
-            SetBusy(false);
-        }
+        await RunAccountActionAsync(
+            () => userManagementService.SetBlockedAsync(admin, selected.StaffId, block), selected.StaffId);
     }
 
     // Xoa vinh vien tai khoan dang chon khoi danh sach sau khi xac nhan qua MessageBox.
@@ -284,13 +266,23 @@ public partial class AccountManagementForm : AppForm
             MessageBoxDefaultButton.Button2);
         if (confirm != DialogResult.Yes) return;
 
+        await RunAccountActionAsync(() => userManagementService.DeleteAccountAsync(admin, selected.StaffId));
+    }
+
+    private async Task RunAccountActionAsync(Func<Task<AdminActionResult>> action, string? selectStaffId = null)
+    {
         SetBusy(true);
         try
         {
-            var result = await userManagementService.DeleteAccountAsync(admin, selected.StaffId);
+            var result = await action();
             ShowStatus(result.Message, isError: !result.Success);
             if (result.Success)
-                await ReloadAccountsAsync();
+                await ReloadAccountsAsync(selectStaffId);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("Admin account action failed: {0}", ex);
+            ShowStatus("Không thể xác nhận kết quả thao tác. Vui lòng tải lại danh sách trước khi thử lại.", isError: true);
         }
         finally
         {

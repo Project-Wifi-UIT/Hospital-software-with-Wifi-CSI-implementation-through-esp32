@@ -1,5 +1,6 @@
 // Dinh nghia interface va du lieu mo phong san sang thay the bang HTTP API cho Nhat ky va Quan ly tai khoan Admin.
 // Thuan .NET (khong phu thuoc WinForms/Drawing) de tuong thich khi lien ket cung HospitalApi.
+using System.Net;
 using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
@@ -23,7 +24,8 @@ public interface IAdminLogService
         string endpoint,
         string summary,
         string detailPayload,
-        string executionResult);
+        string executionResult,
+        IPAddress? clientAddress = null);
 }
 
 // Dich vu nhat ky he thong mo phong day du dau tieng Viet chuan, san sang thay bang HTTP API that.
@@ -277,7 +279,9 @@ public sealed class SimulatedAdminLogService : IAdminLogService
             return Task.FromResult<IReadOnlyList<AdminSystemLogEntry>>([]);
 
         string search = (keyword ?? "").Trim();
-        IEnumerable<AdminSystemLogEntry> query = logs;
+        IEnumerable<AdminSystemLogEntry> query;
+        lock (logs)
+            query = logs.ToArray();
 
         if (!string.IsNullOrEmpty(search))
         {
@@ -286,7 +290,7 @@ public sealed class SimulatedAdminLogService : IAdminLogService
                 || log.ActorStaffId.Contains(search, StringComparison.OrdinalIgnoreCase)
                 || log.ActorName.Contains(search, StringComparison.OrdinalIgnoreCase)
                 || log.Action.Contains(search, StringComparison.OrdinalIgnoreCase)
-                || log.IpAddress.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || log.IpAddress?.Contains(search, StringComparison.OrdinalIgnoreCase) == true
                 || log.Endpoint.Contains(search, StringComparison.OrdinalIgnoreCase)
                 || log.Summary.Contains(search, StringComparison.OrdinalIgnoreCase));
         }
@@ -310,8 +314,8 @@ public sealed class SimulatedAdminLogService : IAdminLogService
         if (admin is not { IsAdmin: true } || string.IsNullOrWhiteSpace(logId))
             return Task.FromResult<AdminSystemLogEntry?>(null);
 
-        var entry = logs.FirstOrDefault(l => string.Equals(l.LogId, logId.Trim(), StringComparison.OrdinalIgnoreCase));
-        return Task.FromResult(entry);
+        lock (logs)
+            return Task.FromResult(logs.FirstOrDefault(l => string.Equals(l.LogId, logId.Trim(), StringComparison.OrdinalIgnoreCase)));
     }
 
     public Task RecordActionAsync(
@@ -322,28 +326,20 @@ public sealed class SimulatedAdminLogService : IAdminLogService
         string endpoint,
         string summary,
         string detailPayload,
-        string executionResult)
+        string executionResult,
+        IPAddress? clientAddress = null)
     {
         if (admin is not { IsAdmin: true })
             return Task.CompletedTask;
 
-        string id = $"LOG-2026-{nextSequence++:D4}";
-        var entry = new AdminSystemLogEntry(
-            id,
-            DateTimeOffset.Now,
-            admin.StaffId,
-            admin.FullName,
-            "Admin",
-            action,
-            severity,
-            status,
-            "100.125.141.10",
-            endpoint,
-            summary,
-            detailPayload,
-            executionResult);
-
-        logs.Insert(0, entry);
+        lock (logs)
+        {
+            var now = DateTimeOffset.Now;
+            string id = $"LOG-{now.Year}-{nextSequence++:D4}";
+            logs.Insert(0, new AdminSystemLogEntry(
+                id, now, admin.StaffId, admin.FullName, "Admin", action, severity, status,
+                clientAddress?.ToString(), endpoint, summary, detailPayload, executionResult));
+        }
         return Task.CompletedTask;
     }
 }
@@ -446,15 +442,14 @@ public sealed class SimulatedUserManagementService : IUserManagementService
                     "SUCCESS",
                     $"PUT /api/admin/users/{current.StaffId}/suspend",
                     $"Quản trị viên {admin.StaffId} đã chặn tài khoản {current.StaffId} ({current.FullName}).",
-                    $$"""
+                    System.Text.Json.JsonSerializer.Serialize(new
                     {
-                      "targetStaffId": "{{current.StaffId}}",
-                      "targetName": "{{current.FullName}}",
-                      "previousStatus": "{{current.Status}}",
-                      "newStatus": "BLOCKED",
-                      "tokenVersionIncremented": true
-                    }
-                    """,
+                        targetStaffId = current.StaffId,
+                        targetName = current.FullName,
+                        previousStatus = current.Status,
+                        newStatus = "BLOCKED",
+                        tokenVersionIncremented = true
+                    }),
                     $"Đã chặn tài khoản {current.StaffId} và thu hồi phiên đăng nhập hiện hành.");
             }
 
@@ -479,14 +474,13 @@ public sealed class SimulatedUserManagementService : IUserManagementService
                 "SUCCESS",
                 $"PUT /api/admin/users/{current.StaffId}/unsuspend",
                 $"Quản trị viên {admin.StaffId} đã bỏ chặn tài khoản {current.StaffId} ({current.FullName}).",
-                $$"""
+                System.Text.Json.JsonSerializer.Serialize(new
                 {
-                  "targetStaffId": "{{current.StaffId}}",
-                  "targetName": "{{current.FullName}}",
-                  "previousStatus": "BLOCKED",
-                  "restoredStatus": "{{restoredStatus}}"
-                }
-                """,
+                    targetStaffId = current.StaffId,
+                    targetName = current.FullName,
+                    previousStatus = "BLOCKED",
+                    restoredStatus
+                }),
                 $"Đã khôi phục trạng thái {(restoredStatus == "PENDING" ? "Chờ duyệt" : "Hoạt động")} cho tài khoản {current.StaffId}.");
         }
 
@@ -526,16 +520,15 @@ public sealed class SimulatedUserManagementService : IUserManagementService
                 "SUCCESS",
                 $"DELETE /api/admin/users/{removed.StaffId}",
                 $"Quản trị viên {admin.StaffId} đã xóa vĩnh viễn tài khoản {removed.StaffId} ({removed.FullName}).",
-                $$"""
+                System.Text.Json.JsonSerializer.Serialize(new
                 {
-                  "targetUserId": {{removed.UserId}},
-                  "targetStaffId": "{{removed.StaffId}}",
-                  "targetName": "{{removed.FullName}}",
-                  "department": "{{removed.Department}}",
-                  "role": "{{removed.Role}}",
-                  "reason": "{{note.Replace("\"", "'")}}"
-                }
-                """,
+                    targetUserId = removed.UserId,
+                    targetStaffId = removed.StaffId,
+                    targetName = removed.FullName,
+                    department = removed.Department,
+                    role = removed.Role,
+                    reason = note
+                }),
                 $"Đã xóa tài khoản {removed.StaffId} và ghi nhận vào nhật ký kiểm toán.");
         }
 

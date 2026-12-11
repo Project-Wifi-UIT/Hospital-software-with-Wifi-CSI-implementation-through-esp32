@@ -77,7 +77,7 @@ internal static class ScopedAppointmentChecks
         {
             string prefix = $"--ScopedAuthority:People:{user.StaffId}:";
             settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=" + (id == 8 ? "Surgery" : "Imaging")]);
-            if (id == 1) settings.Add(prefix + "Scopes:1=*");
+            // A 0.9.1 configured root Owner can have only a named unit in People.
             if (id is 9 or 10) settings.Add(prefix + "Scopes:1=Surgery");
         }
         foreach (var (id, account, role, power) in configured)
