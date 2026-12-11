@@ -105,7 +105,7 @@ public partial class LoginForm : AppForm
         txtMatKhau.Clear();
         chkHienMatKhau.Checked = false;
         // Kiem tra quyen quan tri neu dang mo che do chi danh cho admin
-        if (adminOnly && (result.User is not { IsAdmin: true } || service is not IAdminService))
+        if (adminOnly && (service is not HospitalApiClient api || !await AdminDashboardForm.SelectAppointmentAsync(this, api)))
         {
             await service.LogoutAsync();
             lblThongBao.Text = "An administrator account is required.";
@@ -115,7 +115,7 @@ public partial class LoginForm : AppForm
         Hide();
         if (adminOnly)
         {
-            using var admin = new AdminForm(result.User!, (IAdminService)service, standaloneSession: true);
+            using var admin = new AdminDashboardForm(result.User!, (IAdminService)service, standaloneSession: true);
             admin.ShowDialog();
         }
         else

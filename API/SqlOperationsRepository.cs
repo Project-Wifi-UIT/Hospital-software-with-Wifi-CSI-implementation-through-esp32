@@ -19,6 +19,9 @@ public interface IOperationsRepository
 
 internal interface IScopedAccountRepository
 {
+    Task<IReadOnlyList<AdminSystemLogEntry>> ReadOwnAccountActivity(User actor, Guid? appointmentId, long? id,
+        CancellationToken cancellationToken);
+
     /// <summary>Áp dụng thao tác đã được bổ nhiệm hợp lệ cho phép và ghi nhật ký trong cùng giao dịch.</summary>
     /// <param name="actor">Tài khoản thực hiện, đã được xác thực lại dưới khóa thẩm quyền.</param>
     /// <param name="target">Tài khoản đích đã đối chiếu toàn bộ đơn vị làm việc.</param>
@@ -41,6 +44,30 @@ internal interface IScopedAccountRepository
 // Moi thay doi va nhat ky duoc luu chung: loi giua chung thi huy ca hai.
 public sealed class SqlOperationsRepository(Func<string> connectionString) : IOperationsRepository, IScopedAccountRepository
 {
+    async Task<IReadOnlyList<AdminSystemLogEntry>> IScopedAccountRepository.ReadOwnAccountActivity(User actor,
+        Guid? appointmentId, long? id, CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString());
+        await connection.OpenAsync(cancellationToken);
+        using var command = new SqlCommand("dbo.ReadOwnAccountActivity", connection)
+            { CommandType = CommandType.StoredProcedure, CommandTimeout = 15 };
+        command.Parameters.Add("@Actor", SqlDbType.NVarChar, 60).Value = actor.StaffId;
+        command.Parameters.Add("@AppointmentId", SqlDbType.UniqueIdentifier).Value = (object?)appointmentId ?? DBNull.Value;
+        command.Parameters.Add("@Id", SqlDbType.BigInt).Value = (object?)id ?? DBNull.Value;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var logs = new List<AdminSystemLogEntry>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            string target = reader.GetString(1);
+            string action = reader.GetString(2);
+            var timestamp = new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(3), DateTimeKind.Utc));
+            logs.Add(new(reader.GetInt64(0).ToString(System.Globalization.CultureInfo.InvariantCulture), timestamp,
+                actor.StaffId, actor.FullName, "Admin", action, action == "delete" ? "WARNING" : "INFO",
+                "SUCCESS", null, "", $"Tài khoản: {target}", "", "Máy chủ đã ghi nhận thao tác."));
+        }
+        return logs;
+    }
+
     private static SqlCommand Cmd(SqlConnection c, SqlTransaction tx, string sql, params (string, object)[] values)
     {
         var cmd = new SqlCommand(sql, c, tx) { CommandTimeout = 15 };
@@ -58,7 +85,7 @@ public sealed class SqlOperationsRepository(Func<string> connectionString) : IOp
     {
         await using var c = new SqlConnection(connectionString()); await c.OpenAsync();
         await using var tx = (SqlTransaction)await c.BeginTransactionAsync(IsolationLevel.Serializable);
-        using (var check = Cmd(c, tx, "SELECT COUNT(*) FROM dbo.Users WITH(UPDLOCK,HOLDLOCK) WHERE TenDangNhap=@actor AND IsAdmin=1 AND ApprovalStatus NOT IN ('SUSPENDED','REJECTED')", ("@actor", actor)))
+        using (var check = Cmd(c, tx, "SELECT COUNT(*) FROM dbo.Users WITH(UPDLOCK,HOLDLOCK) WHERE TenDangNhap=@actor AND IsAdmin=1 AND ApprovalStatus NOT IN ('SUSPENDED','REJECTED','DELETED')", ("@actor", actor)))
             if (Convert.ToInt32(await check.ExecuteScalarAsync()) != 1) return false;
         string? change = action switch
         {
@@ -77,7 +104,7 @@ public sealed class SqlOperationsRepository(Func<string> connectionString) : IOp
             "assign-room" => " AND IsAdmin=0 AND ApprovalStatus='APPROVED' AND ApprovedRole='Nurse'",
             "unassign-room" => " AND IsAdmin=0 AND ApprovalStatus='APPROVED' AND ApprovedRole='Nurse' AND ManagedRoom<>''", _ => ""
         };
-        using var update = Cmd(c, tx, "UPDATE dbo.Users SET " + change + " WHERE TenDangNhap=@target AND TokenVersion<2147483647" + condition,
+        using var update = Cmd(c, tx, "UPDATE dbo.Users SET " + change + " WHERE TenDangNhap=@target AND ApprovalStatus<>'DELETED' AND TokenVersion<2147483647" + condition,
             ("@actor", actor), ("@target", target), ("@room", (object?)room ?? DBNull.Value));
         if (await update.ExecuteNonQueryAsync() != 1) return false;
         await Audit(c, tx, actor, target, action); await tx.CommitAsync(); return true;
@@ -92,6 +119,7 @@ public sealed class SqlOperationsRepository(Func<string> connectionString) : IOp
             "suspend" => ("ApprovalStatus='SUSPENDED',", " AND ApprovalStatus='APPROVED'"),
             "unsuspend" => ("ApprovalStatus='APPROVED',", " AND ApprovalStatus='SUSPENDED'"),
             "revoke-sessions" => ("", ""),
+            "delete" => ("ApprovalStatus='DELETED',", ""),
             _ => (null, null)
         };
         if (change.Item1 is null) return false;
@@ -103,7 +131,7 @@ public sealed class SqlOperationsRepository(Func<string> connectionString) : IOp
             UPDATE dbo.Users SET
             """ + " " + change.Item1 + """
              TokenVersion=TokenVersion+1
-            WHERE UserId=@targetId AND TenDangNhap=@target AND TokenVersion=@targetVersion AND TokenVersion<2147483647
+            WHERE UserId=@targetId AND TenDangNhap=@target AND ApprovalStatus<>'DELETED' AND TokenVersion=@targetVersion AND TokenVersion<2147483647
               AND EXISTS (SELECT 1 FROM dbo.Users WITH(UPDLOCK,HOLDLOCK)
                 WHERE UserId=@actorId AND TenDangNhap=@actor AND TokenVersion=@actorVersion AND ApprovalStatus='APPROVED')
             """ + change.Item2, ("@targetId", target.UserId), ("@target", target.StaffId), ("@targetVersion", target.TokenVersion),

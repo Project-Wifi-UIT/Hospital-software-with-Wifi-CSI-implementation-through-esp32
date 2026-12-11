@@ -28,7 +28,7 @@ internal static class EmergencyReadChecks
         var clock = new MutableClock();
         var users = new MemoryRepository();
         // 1:Owner, 2:Admin, 3:Officer, 4:ClinicalLeader, 5:PrivacyOfficer, 6:PrivacyAlternate, 7:AttendingDoctor, 8:StaffNurse, 9:ClinicalApprover, 10:DirectorOfNursing, 11:WardNurseManager
-        for (int i = 1; i <= 11; i++)
+        for (int i = 1; i <= 12; i++)
             users.Users[i] = users.Users[99] with { UserId = i, StaffId = $"BV-D{i:000}", IsAdmin = false };
         foreach (int nid in new[] { 8, 10, 11 })
             users.Users[nid] = users.Users[nid] with { StaffId = $"BV-N{nid:000}", ApprovedRole = "Nurse" };
@@ -38,6 +38,7 @@ internal static class EmergencyReadChecks
         var owner = Guid.NewGuid();
         var leader = Guid.NewGuid();
         var don = Guid.NewGuid();
+        var surgeryLeader = Guid.NewGuid();
         var p1 = Guid.NewGuid();
         const string studyUid = "1.2.826.0.1.3680043.10.911.77";
         const string instanceUid = studyUid + ".1";
@@ -62,7 +63,8 @@ internal static class EmergencyReadChecks
         };
         foreach (var (id, account, role, scope) in new[]
         {
-            (owner, 1, "Owner", "*"), (leader, 4, "ClinicalLeader", "Imaging"), (don, 10, "DirectorOfNursing", "Imaging")
+            (owner, 1, "Owner", "*"), (leader, 4, "ClinicalLeader", "Imaging"), (don, 10, "DirectorOfNursing", "Imaging"),
+            (surgeryLeader, 12, "ClinicalLeader", "Surgery")
         })
         {
             var prefix = $"--ScopedAuthority:Roots:{id:N}:";
@@ -73,7 +75,8 @@ internal static class EmergencyReadChecks
         foreach (var (id, user) in users.Users)
         {
             string prefix = $"--ScopedAuthority:People:{user.StaffId}:";
-            settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=Imaging"]);
+            settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=" + (id == 12 ? "Surgery" : "Imaging")]);
+            if (id is 1 or 5 or 6) settings.Add(prefix + "Scopes:1=*");
         }
 
         var repository = new MemoryOperations(users);
@@ -123,7 +126,7 @@ internal static class EmergencyReadChecks
             using var response = await http.SendAsync(request);
             if ((int)response.StatusCode != expected)
                 throw new Exception($"{method} {path} as {id}: expected {expected}, got {(int)response.StatusCode}");
-            count++;
+            Interlocked.Increment(ref count);
             return response.IsSuccessStatusCode && response.Content.Headers.ContentType?.MediaType == "application/json"
                 ? await response.Content.ReadFromJsonAsync<JsonElement>() : default;
         }
@@ -171,7 +174,10 @@ internal static class EmergencyReadChecks
             throw new Exception("Emergency nurse grant must read room CSI.");
         workflow.FailAuthorityAudit = true;
         await Send(HttpMethod.Get, "api/csi/rooms/WardA-101", 8, 503);
+        await Send(HttpMethod.Post, $"api/clinical/emergency-access/{nurseEmergId}/revoke", 5, 503, appointment: privacy);
         workflow.FailAuthorityAudit = false;
+        await Send(HttpMethod.Post, $"api/clinical/emergency-access/{nurseEmergId}/revoke", 12, 403, appointment: surgeryLeader);
+        await Send(HttpMethod.Get, "api/csi/rooms/WardA-101", 8, 200);
         await Send(HttpMethod.Post, $"api/clinical/emergency-access/{nurseEmergId}/revoke", 5, 200, appointment: privacy);
         await Send(HttpMethod.Get, "api/csi/rooms/WardA-101", 8, 403);
 
@@ -181,6 +187,10 @@ internal static class EmergencyReadChecks
             .GetProperty("id").GetGuid();
         await Send(HttpMethod.Post, $"api/admin/oversight/emergency-alerts/{selfAlert}/review", 4, 403,
             new { outcome = "SelfApprove", notes = "Invalid" }, leader);
+        workflow.FailAuthorityAudit = true;
+        await Send(HttpMethod.Post, $"api/admin/oversight/emergency-alerts/{selfAlert}/review", 5, 503,
+            new { outcome = "Verified" }, privacy);
+        workflow.FailAuthorityAudit = false;
         await Send(HttpMethod.Post, $"api/admin/oversight/emergency-alerts/{selfAlert}/review", 5, 200,
             new { outcome = "Verified", notes = "Independent review" }, privacy);
 
@@ -244,6 +254,42 @@ internal static class EmergencyReadChecks
         await Send(HttpMethod.Get, viewer, 7, 200);
         await Send(HttpMethod.Post, $"api/clinical/emergency-access/{thirdId}/revoke", 5, 200, appointment: privacy);
         await Send(HttpMethod.Get, viewer, 7, 404);
+
+        var parallel = await Task.WhenAll(Enumerable.Range(0, 2).Select(i =>
+            Send(HttpMethod.Post, "api/clinical/emergency-access", 7, 201,
+                new { appointmentId = doctor, targetType = "Patient", targetId = "P1", reason = $"Concurrent {i}", durationMinutes = 5 })));
+        foreach (var index in new[] { "repeatIndex", "targetRepeatIndex" })
+            if (!parallel.Select(reply => reply.GetProperty(index).GetInt32()).Order().SequenceEqual([4, 5]))
+                throw new Exception($"Concurrent activations must have distinct {index} values.");
+
+        using var reopened = new FileWorkflowStore(Path.Combine(directory, "emergency.json"));
+        var events = await reopened.ReadAuthorityAuditAsync(default);
+        var ledger = await reopened.ReadAsync<EmergencyLedger>(EmergencyAccessEndpoints.StateKey, default);
+        foreach (var (action, ids) in new[] {
+            ("emergency-activate", ledger!.Grants.Keys.ToArray()),
+            ("emergency-revoke", ledger.Grants.Values.Where(g => g.Revocation is not null).Select(g => g.Id).ToArray()),
+            ("emergency-review", ledger.Grants.Values.Where(g => g.Review is not null).Select(g => g.Id).ToArray()) })
+        {
+            var audited = events.Where(e => e.Action == action)
+                .Select(e => JsonSerializer.Deserialize<JsonElement>(e.DetailsJson).GetProperty("grantId").GetGuid());
+            if (!audited.Order().SequenceEqual(ids.Order()))
+                throw new Exception($"Every committed {action} must match exactly one durable audit entry.");
+        }
+
+        // A directory at the ledger path prevents the final rename after the mutation is prepared.
+        string blockedPath = Path.Combine(directory, "unwritable-ledger");
+        Directory.CreateDirectory(blockedPath);
+        using var blockedStore = new FileWorkflowStore(blockedPath);
+        try
+        {
+            var audit = events.First(e => e.Action == "emergency-activate");
+            await blockedStore.ChangeAndAuditAsync<EmergencyLedger, bool>(EmergencyAccessEndpoints.StateKey,
+                _ => Task.FromResult<(EmergencyLedger?, bool, AuthorityAuditEvent?)>((new([]), true, audit)), default);
+            throw new Exception("Expected the ledger commit to fail.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if ((await blockedStore.ReadAuthorityAuditAsync(default)).Count != 0)
+            throw new Exception("A failed ledger commit must not publish an activation audit.");
 
         Console.WriteLine($"Emergency read & independent review checks: {count} HTTP checks passed.");
     }

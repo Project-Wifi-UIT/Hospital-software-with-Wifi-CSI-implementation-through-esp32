@@ -8,11 +8,57 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
-public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IDoctorObservationService, IDisposable
+public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IUserManagementService, IAdminLogReader, IDoctorObservationService, IDisposable
 {
     public const string Unavailable = "Không thể kết nối máy chủ bệnh viện. Hãy kiểm tra Internet và thử lại.";
     private readonly HttpClient http;
     private string? token;
+    internal Guid? AccountAppointmentId { get; set; }
+    internal bool ScopedAccounts { get; private set; }
+
+    async Task<IReadOnlyList<AdminSystemLogEntry>> IAdminLogReader.GetLogsAsync(User admin, string? keyword,
+        string? severity, string? status)
+    {
+        var logs = await ReadAccountActivityAsync("");
+        return logs.Where(log =>
+            (string.IsNullOrWhiteSpace(keyword) || log.Summary.Contains(keyword.Trim(), StringComparison.OrdinalIgnoreCase)
+                || log.Action.Contains(keyword.Trim(), StringComparison.OrdinalIgnoreCase)
+                || log.LogId.Equals(keyword.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrWhiteSpace(severity) || string.Equals(log.Severity, severity, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrWhiteSpace(status) || string.Equals(log.Status, status, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+    }
+
+    async Task<AdminSystemLogEntry?> IAdminLogReader.GetLogByIdAsync(User admin, string logId)
+    {
+        if (!long.TryParse(logId, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0)
+            return null;
+        return (await ReadAccountActivityAsync(FormattableString.Invariant($"?id={id}"))).SingleOrDefault();
+    }
+
+    private async Task<AdminSystemLogEntry[]> ReadAccountActivityAsync(string query)
+    {
+        using var response = await SendAsync(HttpMethod.Get, "api/admin/users/activity" + query);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException(ErrorFor(response.StatusCode));
+        return await response.Content.ReadFromJsonAsync<AdminSystemLogEntry[]>() ?? throw new InvalidOperationException(Unavailable);
+    }
+
+    internal async Task<AccountAccess> GetAccountAccessAsync()
+    {
+        AccountAppointmentId = null;
+        ScopedAccounts = false;
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Get, "api/admin/account-access");
+            if (!response.IsSuccessStatusCode) throw new InvalidOperationException(ErrorFor(response.StatusCode));
+            var access = await response.Content.ReadFromJsonAsync<AccountAccess>() ?? throw new InvalidOperationException(Unavailable);
+            ScopedAccounts = access.Scoped;
+            return access;
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { throw new InvalidOperationException(Unavailable, ex); }
+    }
+
 
     // Kiem tra URL may chu: bat buoc HTTPS (hoac HTTP rieng tren Tailscale/loopback khi thu) va tat tu chuyen huong.
     public HospitalApiClient(string baseUrl, bool privateAdmin = false)
@@ -135,7 +181,7 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
     {
         try { using var response = await SendAsync(HttpMethod.Post, "api/auth/logout"); }
         catch (Exception ex) when (IsNetworkFailure(ex)) { }
-        finally { token = null; }
+        finally { token = null; AccountAppointmentId = null; ScopedAccounts = false; }
     }
 
     // Ung dung gui JWT de may chu giai ma va kiem tra.
@@ -153,6 +199,42 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
             return (result?.Success == true, result?.Message ?? Unavailable);
         }
         catch (Exception ex) when (IsNetworkFailure(ex)) { return (false, Unavailable); }
+    }
+
+    public async Task<IReadOnlyList<ManagedAccountSummary>> GetAllAccountsAsync(
+        User admin, string? keyword = null, string? status = null)
+    {
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Get, "api/admin/users");
+            if (!response.IsSuccessStatusCode) throw new InvalidOperationException(ErrorFor(response.StatusCode));
+            var accounts = await response.Content.ReadFromJsonAsync<ManagedAccountSummary[]>()
+                ?? throw new InvalidOperationException(Unavailable);
+            var search = keyword?.Trim();
+            return accounts.Where(a => (string.IsNullOrWhiteSpace(status) || string.Equals(a.Status, status, StringComparison.OrdinalIgnoreCase))
+                && (string.IsNullOrEmpty(search) || new[] { a.StaffId, a.FullName, a.Email, a.Department, a.Role }
+                    .Any(field => field.Contains(search, StringComparison.OrdinalIgnoreCase)))).ToArray();
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { throw new InvalidOperationException(Unavailable, ex); }
+    }
+
+    public async Task<AdminActionResult> SetBlockedAsync(User admin, string targetStaffId, bool block, string? reason = null)
+    {
+        var result = await ChangeAccountAsync(targetStaffId, block ? "suspend" : "unsuspend");
+        return new(result.Success, result.Message);
+    }
+
+    public async Task<AdminActionResult> DeleteAccountAsync(User admin, string targetStaffId, string? reason = null)
+    {
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Delete, $"api/admin/users/{Uri.EscapeDataString(targetStaffId)}");
+            if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Conflict)
+                return new(false, ErrorFor(response.StatusCode));
+            var result = await response.Content.ReadFromJsonAsync<ApiResult>();
+            return new(response.IsSuccessStatusCode && result?.Success == true, result?.Message ?? Unavailable);
+        }
+        catch (Exception ex) when (IsNetworkFailure(ex)) { return new(false, Unavailable); }
     }
 
     // Doc cac ban ghi CSI gan nhat cua mot phong theo quyen cua tai khoan dang dang nhap.
@@ -352,6 +434,12 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
     {
         using var request = new HttpRequestMessage(method, path);
         if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (path.StartsWith("api/admin/", StringComparison.Ordinal))
+        {
+            request.Headers.Add("X-Hospital-Client-Version", typeof(HospitalApiClient).Assembly.GetName().Version!.ToString(3));
+            if (AccountAppointmentId is Guid id && path.StartsWith("api/admin/users", StringComparison.Ordinal))
+                request.Headers.Add("X-Authority-Appointment", id.ToString("N"));
+        }
         if (body is not null) request.Content = JsonContent.Create(body);
         return await http.SendAsync(request, completionOption, cancellationToken).ConfigureAwait(false);
     }

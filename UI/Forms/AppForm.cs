@@ -149,13 +149,56 @@ public partial class AppForm : Form
         }
 
         pnlStage.Invalidate();
+        OnResponsiveLayoutChanged();
     }
 
-    // Scale chieu cao tieu de va dong cua DataGridView theo DPI hien tai.
+    // Hook cho form con cap nhat bo cuc noi bo moi khi kich thuoc vung Content hoac DPI thay doi.
+    protected virtual void OnResponsiveLayoutChanged() { }
+
+    // Quy doi pixel thiet ke (96 DPI) sang pixel thuc te theo muc Windows Display Scaling hien tai.
+    protected int ScalePx(int logicalPx) =>
+        logicalPx == 0 ? 0 : LogicalToDeviceUnits(logicalPx);
+
+    // Quy doi Padding thiet ke (96 DPI) sang Padding thuc te theo DPI hien tai.
+    protected Padding ScalePadding(int left, int top, int right, int bottom) =>
+        new(ScalePx(left), ScalePx(top), ScalePx(right), ScalePx(bottom));
+
+    // Kiem tra cua so co dang thu hep duoi nguong 800px logic (96 DPI) hay khong.
+    protected bool IsNarrowWindow => ClientSize.Width < ScalePx(800);
+
+    // Do chieu cao chu thuc te bang TextRenderer theo font va DPI hien tai de tranh cat dau tieng Viet.
+    protected static int MeasureTextHeight(Control control, int maxWidth, int minHeight, bool multiLine = false)
+    {
+        string sample = string.IsNullOrEmpty(control.Text) ? "Ág" : control.Text;
+        var flags = TextFormatFlags.NoPrefix | (multiLine ? TextFormatFlags.WordBreak : TextFormatFlags.SingleLine);
+        int width = Math.Max(40, maxWidth);
+        int measured = TextRenderer.MeasureText(sample, control.Font, new Size(width, int.MaxValue), flags).Height;
+        return Math.Max(minHeight, measured + 4);
+    }
+
+    // Tu dong tinh kich thuoc nut bam theo do dai chu thuc te + le scale theo DPI.
+    protected void SizeButtonToText(Button button, int minWidth96, int minHeight96, int horizontalPad96 = 28, int verticalPad96 = 14)
+    {
+        var textSize = TextRenderer.MeasureText(
+            button.Text,
+            button.Font,
+            new Size(int.MaxValue, int.MaxValue),
+            TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+        int width = Math.Max(ScalePx(minWidth96), textSize.Width + ScalePx(horizontalPad96));
+        int height = Math.Max(ScalePx(minHeight96), textSize.Height + ScalePx(verticalPad96));
+        button.Size = new Size(width, height);
+    }
+
+    // Scale chieu cao tieu de va dong cua DataGridView theo DPI hien tai va chieu cao chu thuc te.
     protected static void ScaleDataGridView(DataGridView grid, float scale, int header96 = 46, int row96 = 42)
     {
-        grid.ColumnHeadersHeight = (int)Math.Round(header96 * scale);
-        grid.RowTemplate.Height = (int)Math.Round(row96 * scale);
+        var headerFont = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
+        var rowFont = grid.DefaultCellStyle.Font ?? grid.Font;
+        int headerTextH = TextRenderer.MeasureText("Ág", headerFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine).Height;
+        int rowTextH = TextRenderer.MeasureText("Ág", rowFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine).Height;
+
+        grid.ColumnHeadersHeight = Math.Max((int)Math.Round(header96 * scale), headerTextH + (int)Math.Round(16 * scale));
+        grid.RowTemplate.Height = Math.Max((int)Math.Round(row96 * scale), rowTextH + (int)Math.Round(14 * scale));
         foreach (DataGridViewRow row in grid.Rows)
             row.Height = grid.RowTemplate.Height;
     }

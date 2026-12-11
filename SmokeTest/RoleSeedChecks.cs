@@ -63,10 +63,27 @@ internal static class RoleSeedChecks
                 "008-scoped-account-audit.sql", "009-authority-audit.sql"
             })
             {
-                await RunSqlFile(testConnection, Path.Combine(dbDir, migration), token);
+                await RunSqlFile(testConnection, Path.Combine(dbDir, migration), token, migration: true);
             }
 
+            async Task ExpectSeedRefused()
+            {
+                try
+                {
+                    await RunSqlFile(testConnection, sqlSeedPath, token);
+                    throw new InvalidOperationException("Seed accepted a database without a development or staging marker.");
+                }
+                catch (SqlException ex) when (ex.Number == 51001) { }
+                if (Convert.ToInt32(await Execute(testConnection, "SELECT COUNT(*) FROM dbo.Users", token)) != 0)
+                    throw new InvalidOperationException("Seed wrote accounts before verifying the database environment.");
+            }
+
+            await ExpectSeedRefused();
+            await Execute(testConnection, "EXEC sys.sp_addextendedproperty N'HospitalEnvironment', N'Production'", token);
+            await ExpectSeedRefused();
+            await Execute(testConnection, "EXEC sys.sp_updateextendedproperty N'HospitalEnvironment', N'Development'", token);
             await RunSqlFile(testConnection, sqlSeedPath, token);
+            await Execute(testConnection, "EXEC sys.sp_updateextendedproperty N'HospitalEnvironment', N'Staging'", token);
             await RunSqlFile(testConnection, sqlSeedPath, token);
 
             int totalRows = Convert.ToInt32(await Execute(testConnection, "SELECT COUNT(*) FROM dbo.Users WHERE TenDangNhap LIKE N'BV-%'", token));
@@ -127,10 +144,13 @@ internal static class RoleSeedChecks
         }
     }
 
-    private static async Task RunSqlFile(string connection, string path, CancellationToken token)
+    private static async Task RunSqlFile(string connection, string path, CancellationToken token, bool migration = false)
     {
         string sql = (await File.ReadAllTextAsync(path, token)).Replace("\r\n", "\n").Replace("\r", "\n");
-        sql = Regex.Replace(sql, @"(?im)^\s*USE\s+\[QuanLyNguoiDung\];\s*$", "");
+        if (migration)
+            sql = Regex.Replace(sql, @"(?im)^\s*USE\s+\[QuanLyNguoiDung\];\s*$", "");
+        else if (Regex.IsMatch(sql, @"(?im)^\s*USE\s"))
+            throw new InvalidOperationException("Role seed must operate only on the explicitly selected database.");
         await using var db = new SqlConnection(connection);
         await db.OpenAsync(token);
         foreach (string batch in Regex.Split(sql, @"(?im)^\s*GO\s*$"))

@@ -106,44 +106,30 @@ internal static class EmergencyAccessEndpoints
             targetScope = roomScope;
         }
 
-        var existing = await workflow.ReadAsync<EmergencyLedger>(StateKey, cancellationToken);
-        int repeatIndex = (existing?.Grants.Values.Count(g => g.StaffId == user.StaffId) ?? 0) + 1;
-        int targetRepeatIndex = (existing?.Grants.Values.Count(g => g.StaffId == user.StaffId &&
-            g.TargetType == input.TargetType && g.TargetId == canonicalTarget) ?? 0) + 1;
-
-        var now = clock.GetUtcNow();
-        var grantId = Guid.NewGuid();
-        var endsAt = now.AddMinutes(input.DurationMinutes);
-        var reviewDueAt = now.AddHours(24);
-        var grant = new EmergencyGrant(grantId, user.UserId, user.StaffId, actor.Id,
-            input.TargetType, canonicalTarget, targetScope, input.Reason.Trim(),
-            now, endsAt, reviewDueAt, repeatIndex, targetRepeatIndex, "PrivacyAlternate / ClinicalOversightLead");
-
-        try
+        return await ChangeGrantAsync(workflow, previous =>
         {
-            await workflow.RecordAuthorityAuditAsync(new AuthorityAuditEvent(
+            var store = previous ?? new([]);
+            int repeatIndex = store.Grants.Values.Count(g => g.StaffId == user.StaffId) + 1;
+            int targetRepeatIndex = store.Grants.Values.Count(g => g.StaffId == user.StaffId &&
+                g.TargetType == input.TargetType && g.TargetId == canonicalTarget) + 1;
+            var now = clock.GetUtcNow();
+            var grant = new EmergencyGrant(Guid.NewGuid(), user.UserId, user.StaffId, actor.Id,
+                input.TargetType, canonicalTarget, targetScope, input.Reason.Trim(), now, now.AddMinutes(input.DurationMinutes),
+                now.AddHours(24), repeatIndex, targetRepeatIndex, "PrivacyAlternate / ClinicalOversightLead");
+            store.Grants.Add(grant.Id, grant);
+            var audit = new AuthorityAuditEvent(
                 "EmergencyAccess", "emergency-activate", user.UserId, user.StaffId, actor.Id,
                 $"{input.TargetType}:{canonicalTarget}", targetScope, "Allowed",
                 JsonSerializer.Serialize(new
                 {
-                    grantId,
+                    grantId = grant.Id,
                     reason = grant.Reason,
                     durationMinutes = input.DurationMinutes,
                     repeatIndex,
                     targetRepeatIndex,
-                    reviewDueAt
-                }, JsonSerializerOptions.Web), now), cancellationToken);
-        }
-        catch
-        {
-            return DowntimeDenied();
-        }
-
-        return await workflow.ChangeLockedAsync<EmergencyLedger, IResult>(StateKey, previous =>
-        {
-            var store = previous ?? new([]);
-            store.Grants[grant.Id] = grant;
-            return Task.FromResult<(EmergencyLedger?, IResult)>((store, Results.Created($"/api/clinical/emergency-access/{grant.Id}", new
+                    reviewDueAt = grant.ReviewDueAt
+                }, JsonSerializerOptions.Web), now);
+            return (store, Results.Created($"/api/clinical/emergency-access/{grant.Id}", new
             {
                 grant.Id,
                 grant.TargetType,
@@ -154,8 +140,24 @@ internal static class EmergencyAccessEndpoints
                 grant.RepeatIndex,
                 grant.TargetRepeatIndex,
                 alertIssued = true
-            })));
+            }), audit);
         }, cancellationToken);
+    }
+
+    private static async Task<IResult> ChangeGrantAsync(IWorkflowStore workflow,
+        Func<EmergencyLedger?, (EmergencyLedger? State, IResult Reply, AuthorityAuditEvent? Audit)> change,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await workflow.ChangeAndAuditAsync<EmergencyLedger, IResult>(StateKey,
+                previous => Task.FromResult(change(previous)), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            System.Diagnostics.Trace.TraceError("Emergency grant change failed: {0}", ex);
+            return DowntimeDenied();
+        }
     }
 
     private static async Task<IResult> RevokeAsync(Guid id, HttpContext context, ScopedAuthority authority,
@@ -167,31 +169,27 @@ internal static class EmergencyAccessEndpoints
         if (actor is null) return Results.StatusCode(403);
 
         var now = clock.GetUtcNow();
-        var result = await workflow.ChangeLockedAsync<EmergencyLedger, (IResult Reply, EmergencyGrant? Grant)>(StateKey, previous =>
+        return await ChangeGrantAsync(workflow, previous =>
         {
             if (previous is null || !previous.Grants.TryGetValue(id, out var grant))
-                return Task.FromResult<(EmergencyLedger?, (IResult, EmergencyGrant?))>((null, (Results.NotFound(), null)));
+                return (null, Results.NotFound(), null);
+            // Grant holders can relinquish their own access after a change of assigned unit.
+            // A reviewer acting on someone else's grant must still cover the grant's unit.
             bool allowed = actor.SamePerson(grant.AccountId, grant.StaffId) ||
-                actor.Has(AuthorityPower.ReviewEmergency) ||
-                (actor.Role is AuthorityRole.ClinicalLeader or AuthorityRole.DirectorOfNursing && actor.Covers(grant.Scope));
+                actor.Covers(grant.Scope) && (actor.Has(AuthorityPower.ReviewEmergency) ||
+                    actor.Role is AuthorityRole.ClinicalLeader or AuthorityRole.DirectorOfNursing);
             if (!allowed)
-                return Task.FromResult<(EmergencyLedger?, (IResult, EmergencyGrant?))>((null, (Results.StatusCode(403), null)));
+                return (null, Results.StatusCode(403), null);
             if (grant.Revocation is not null)
-                return Task.FromResult<(EmergencyLedger?, (IResult, EmergencyGrant?))>((null, (Results.Conflict(), null)));
+                return (null, Results.Conflict(), null);
             var updated = grant with { Revocation = AuthorityDecision.From(actor, now) };
             previous.Grants[id] = updated;
-            return Task.FromResult<(EmergencyLedger?, (IResult, EmergencyGrant?))>((previous,
-                (Results.Ok(new { id, revokedAt = now }), updated)));
-        }, cancellationToken);
-
-        if (result.Grant is { } revoked)
-        {
-            await workflow.RecordAuthorityAuditAsync(new AuthorityAuditEvent(
+            var audit = new AuthorityAuditEvent(
                 "EmergencyAccess", "emergency-revoke", actor.AccountId, actor.StaffId, actor.Id,
-                $"{revoked.TargetType}:{revoked.TargetId}", revoked.Scope, "Recorded",
-                JsonSerializer.Serialize(new { grantId = id }, JsonSerializerOptions.Web), now), cancellationToken);
-        }
-        return result.Reply;
+                $"{grant.TargetType}:{grant.TargetId}", grant.Scope, "Recorded",
+                JsonSerializer.Serialize(new { grantId = id }, JsonSerializerOptions.Web), now);
+            return (previous, Results.Ok(new { id, revokedAt = now }), audit);
+        }, cancellationToken);
     }
 
     private static async Task<IResult> ListAlertsAsync(HttpContext context, ScopedAuthority authority,
@@ -244,28 +242,22 @@ internal static class EmergencyAccessEndpoints
 
         var now = clock.GetUtcNow();
         var review = new EmergencyReview(actor.Id, actor.AccountId, actor.StaffId, now, input.Outcome.Trim(), input.Notes?.Trim());
-        var result = await workflow.ChangeLockedAsync<EmergencyLedger, (IResult Reply, EmergencyGrant? Grant)>(StateKey, previous =>
+        return await ChangeGrantAsync(workflow, previous =>
         {
             if (previous is null || !previous.Grants.TryGetValue(id, out var grant))
-                return Task.FromResult<(EmergencyLedger?, (IResult, EmergencyGrant?))>((null, (Results.NotFound(), null)));
+                return (null, Results.NotFound(), null);
             if (!actor.Covers(grant.Scope) || actor.SamePerson(grant.AccountId, grant.StaffId))
-                return Task.FromResult<(EmergencyLedger?, (IResult, EmergencyGrant?))>((null, (Results.StatusCode(403), null)));
+                return (null, Results.StatusCode(403), null);
             if (grant.Review is not null)
-                return Task.FromResult<(EmergencyLedger?, (IResult, EmergencyGrant?))>((null, (Results.Conflict(), null)));
+                return (null, Results.Conflict(), null);
             var updated = grant with { Review = review };
             previous.Grants[id] = updated;
-            return Task.FromResult<(EmergencyLedger?, (IResult, EmergencyGrant?))>((previous,
-                (Results.Ok(new { id, review }), updated)));
-        }, cancellationToken);
-
-        if (result.Grant is { } reviewed)
-        {
-            await workflow.RecordAuthorityAuditAsync(new AuthorityAuditEvent(
+            var audit = new AuthorityAuditEvent(
                 "EmergencyAccess", "emergency-review", actor.AccountId, actor.StaffId, actor.Id,
-                $"{reviewed.TargetType}:{reviewed.TargetId}", reviewed.Scope, "Recorded",
-                JsonSerializer.Serialize(new { grantId = id, outcome = review.Outcome }, JsonSerializerOptions.Web), now), cancellationToken);
-        }
-        return result.Reply;
+                $"{grant.TargetType}:{grant.TargetId}", grant.Scope, "Recorded",
+                JsonSerializer.Serialize(new { grantId = id, outcome = review.Outcome }, JsonSerializerOptions.Web), now);
+            return (previous, Results.Ok(new { id, review }), audit);
+        }, cancellationToken);
     }
 
     /// <summary>Tìm quyền đọc khẩn cấp đang hiệu lực cho một bệnh nhân sau khi xác minh lại danh tính và bổ nhiệm.</summary>

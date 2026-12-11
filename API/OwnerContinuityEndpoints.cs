@@ -49,7 +49,7 @@ internal static class OwnerContinuityEndpoints
             or AuthorityRole.RecoveryAuthority or AuthorityRole.Administrator or AuthorityRole.PrivacyOfficer
             or AuthorityRole.PrivacyAlternate or AuthorityRole.AccessAuditor))
             return Forbidden();
-        var active = authority.ActiveOwner(ledger);
+        var active = await authority.ActiveOwnerAsync(ledger);
         return Results.Ok(new
         {
             activeOwner = active is null ? null : new { active.Id, active.StaffId, active.ValidFrom, active.ValidUntil, active.ContinuityId },
@@ -83,7 +83,7 @@ internal static class OwnerContinuityEndpoints
             return Forbidden();
 
         var existingLedger = await authority.ReadAsync(cancellationToken);
-        if (authority.HasConfiguredRootOwner() || existingLedger?.OwnerBootstrap is not null || authority.ActiveOwner(existingLedger) is not null)
+        if (authority.HasConfiguredRootOwner() || existingLedger?.OwnerBootstrap is not null || authority.RecordedOwner(existingLedger) is not null)
             return Results.Conflict();
 
         var now = clock.GetUtcNow();
@@ -114,7 +114,7 @@ internal static class OwnerContinuityEndpoints
 
         return await authority.ChangeAsync(ledger =>
         {
-            if (authority.HasConfiguredRootOwner() || ledger.OwnerBootstrap is not null || authority.ActiveOwner(ledger) is not null)
+            if (authority.HasConfiguredRootOwner() || ledger.OwnerBootstrap is not null || authority.RecordedOwner(ledger) is not null)
                 return Task.FromResult<(AuthorityLedger?, IResult)>((null, Results.Conflict()));
             ledger.Grants[grant.Id] = grant;
             var next = ledger with { OwnerBootstrap = bootRecord };
@@ -154,7 +154,7 @@ internal static class OwnerContinuityEndpoints
             var probe = new AuthorityGrant(Guid.NewGuid(), target.UserId, target.StaffId, AuthorityRole.Owner, "*",
                 ScopedAuthority.RolePowers(AuthorityRole.Owner), AuthorityPower.None, AuthorityKind.Appointment,
                 now, input.ValidUntil, ContinuityId: Guid.NewGuid());
-            if (!ScopedAuthority.ValidTerms(probe) || !authority.Eligible(probe, target))
+            if (!ScopedAuthority.ValidTerms(probe) || !authority.Eligible(probe, target, ownerContinuity: true))
                 return (null, Forbidden());
 
             proposalId = Guid.NewGuid();
@@ -210,7 +210,7 @@ internal static class OwnerContinuityEndpoints
         var replacement = new AuthorityGrant(nextGrantId, target.UserId, target.StaffId, AuthorityRole.Owner, "*",
             ScopedAuthority.RolePowers(AuthorityRole.Owner), AuthorityPower.None, AuthorityKind.Appointment,
             now, proposal.ValidUntil, Issued: proposal.Proposed, Approval: AuthorityDecision.From(actor, now), ContinuityId: proposal.Id);
-        if (!ScopedAuthority.ValidTerms(replacement) || !authority.Eligible(replacement, target))
+        if (!ScopedAuthority.ValidTerms(replacement) || !authority.Eligible(replacement, target, ownerContinuity: true))
             return Forbidden();
 
         if (!await accounts.RevokePrivilegedSessions(verifierUser, outgoing, "owner-transfer-revoke-sessions", actor.Id))
@@ -222,7 +222,7 @@ internal static class OwnerContinuityEndpoints
             if (currentProposal is null) return Task.FromResult<(AuthorityLedger?, IResult)>((null, Results.NotFound()));
             if (currentProposal.Verified is not null) return Task.FromResult<(AuthorityLedger?, IResult)>((null, Results.Conflict()));
 
-            RevokeActiveOwners(authority, ledger, AuthorityDecision.From(actor, now));
+            RevokeRecordedOwners(authority, ledger, AuthorityDecision.From(actor, now));
             ledger.Grants[replacement.Id] = replacement;
             int idx = ledger.OwnerTransfers.FindIndex(item => item.Id == id);
             ledger.OwnerTransfers[idx] = currentProposal with
@@ -268,11 +268,11 @@ internal static class OwnerContinuityEndpoints
             var actor = await authority.ActorAsync(context, ledger);
             if (actor is null || actor.Role != AuthorityRole.RecoveryAuthority || !actor.Has(AuthorityPower.RecoverOwner))
                 return (null, Forbidden());
-            var activeOwner = authority.ActiveOwner(ledger);
+            var formerOwner = authority.RecordedOwner(ledger);
             var target = await users.FindAsync(targetStaffId);
             if (target is not { ApprovalStatus: "APPROVED" } || target.StaffId != targetStaffId ||
                 actor.SamePerson(target.UserId, target.StaffId) ||
-                (activeOwner is not null && actor.SamePerson(activeOwner.AccountId, activeOwner.StaffId)))
+                (formerOwner is not null && actor.SamePerson(formerOwner.AccountId, formerOwner.StaffId)))
                 return (null, Forbidden());
 
             now = clock.GetUtcNow();
@@ -280,11 +280,11 @@ internal static class OwnerContinuityEndpoints
             var probe = new AuthorityGrant(Guid.NewGuid(), target.UserId, target.StaffId, AuthorityRole.Owner, "*",
                 ScopedAuthority.RolePowers(AuthorityRole.Owner), AuthorityPower.None, AuthorityKind.Appointment,
                 now, input.ValidUntil, ContinuityId: Guid.NewGuid());
-            if (!ScopedAuthority.ValidTerms(probe) || !authority.Eligible(probe, target))
+            if (!ScopedAuthority.ValidTerms(probe) || !authority.Eligible(probe, target, ownerContinuity: true))
                 return (null, Forbidden());
 
             recoveryId = Guid.NewGuid();
-            var proposal = new OwnerRecoveryProposal(recoveryId, activeOwner?.Id, activeOwner?.AccountId, activeOwner?.StaffId,
+            var proposal = new OwnerRecoveryProposal(recoveryId, formerOwner?.Id, formerOwner?.AccountId, formerOwner?.StaffId,
                 target.UserId, target.StaffId, input.ValidUntil, input.Reason.Trim(), AuthorityDecision.From(actor, now));
             ledger.OwnerRecoveries.Add(proposal);
             auditTarget = target.StaffId;
@@ -318,10 +318,11 @@ internal static class OwnerContinuityEndpoints
         if (proposal is null) return Results.NotFound();
         if (proposal.SecondApproval is not null) return Results.Conflict();
 
-        var activeOwner = authority.ActiveOwner(ledgerSnapshot);
+        var formerOwner = authority.RecordedOwner(ledgerSnapshot);
+        if (proposal.FormerAppointmentId != formerOwner?.Id) return Results.Conflict();
         if (actor.SamePerson(proposal.FirstApproval.AccountId, proposal.FirstApproval.StaffId) ||
             actor.SamePerson(proposal.TargetAccountId, proposal.TargetStaffId) ||
-            (activeOwner is not null && actor.SamePerson(activeOwner.AccountId, activeOwner.StaffId)))
+            (formerOwner is not null && actor.SamePerson(formerOwner.AccountId, formerOwner.StaffId)))
             return Forbidden();
 
         var now = clock.GetUtcNow();
@@ -335,17 +336,17 @@ internal static class OwnerContinuityEndpoints
             operations is not IScopedAccountRepository accounts)
             return Results.StatusCode(503);
 
-        string? formerStaff = activeOwner?.StaffId ?? proposal.FormerStaffId;
+        string? formerStaff = formerOwner?.StaffId;
         var formerUser = formerStaff is null ? null : await users.FindAsync(formerStaff);
 
         var nextGrantId = Guid.NewGuid();
         var replacement = new AuthorityGrant(nextGrantId, target.UserId, target.StaffId, AuthorityRole.Owner, "*",
             ScopedAuthority.RolePowers(AuthorityRole.Owner), AuthorityPower.None, AuthorityKind.Appointment,
             now, proposal.ValidUntil, Issued: proposal.FirstApproval, Approval: AuthorityDecision.From(actor, now), ContinuityId: proposal.Id);
-        if (!ScopedAuthority.ValidTerms(replacement) || !authority.Eligible(replacement, target))
+        if (!ScopedAuthority.ValidTerms(replacement) || !authority.Eligible(replacement, target, ownerContinuity: true))
             return Forbidden();
 
-        if (formerUser is not null && formerUser.UserId != verifierUser.UserId &&
+        if (formerUser is not null && formerUser.UserId == proposal.FormerAccountId && formerUser.UserId != verifierUser.UserId &&
             !await accounts.RevokePrivilegedSessions(verifierUser, formerUser, "owner-recovery-revoke-sessions", actor.Id))
             return Results.StatusCode(503);
 
@@ -355,7 +356,7 @@ internal static class OwnerContinuityEndpoints
             if (currentProposal is null) return Task.FromResult<(AuthorityLedger?, IResult)>((null, Results.NotFound()));
             if (currentProposal.SecondApproval is not null) return Task.FromResult<(AuthorityLedger?, IResult)>((null, Results.Conflict()));
 
-            RevokeActiveOwners(authority, ledger, AuthorityDecision.From(actor, now));
+            RevokeRecordedOwners(authority, ledger, AuthorityDecision.From(actor, now));
             ledger.Grants[replacement.Id] = replacement;
             int idx = ledger.OwnerRecoveries.FindIndex(item => item.Id == id);
             ledger.OwnerRecoveries[idx] = currentProposal with
@@ -380,15 +381,10 @@ internal static class OwnerContinuityEndpoints
         return commitResult;
     }
 
-    private static void RevokeActiveOwners(ScopedAuthority authority, AuthorityLedger ledger, AuthorityDecision decision)
+    private static void RevokeRecordedOwners(ScopedAuthority authority, AuthorityLedger ledger, AuthorityDecision decision)
     {
-        if (authority.ActiveOwner(ledger) is { } currentOwner)
-        {
-            if (authority.IsRootKey(currentOwner.Id))
-                ledger.RevokedRoots.Add(currentOwner.Id);
-            else if (ledger.Grants.TryGetValue(currentOwner.Id, out var existing))
-                ledger.Grants[currentOwner.Id] = existing with { Revocation = decision };
-        }
+        foreach (var owner in authority.RecordedOwners(ledger).Where(owner => authority.IsRootKey(owner.Id)))
+            ledger.RevokedRoots.Add(owner.Id);
         foreach (var (grantId, grant) in ledger.Grants.Where(pair => pair.Value.Role == AuthorityRole.Owner && pair.Value.Revocation is null).ToArray())
             ledger.Grants[grantId] = grant with { Revocation = decision };
     }

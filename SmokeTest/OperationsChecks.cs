@@ -98,6 +98,13 @@ internal static class OperationsChecks
             if (privatePath) request.Headers.Add(PrivateSocketTestFilter.Header, "private");
             using var response = await http.SendAsync(request); return response.StatusCode;
         }
+        const string accounts = "/api/admin/users";
+        users.Users[4] = users.Users[1] with { UserId = 4, StaffId = "BV-T004" };
+        Check(await Send(HttpMethod.Get, accounts, token: admin) == HttpStatusCode.OK, "Admin can list server accounts");
+        Check(await Send(HttpMethod.Delete, accounts + "/BV-T004", token: doctor) == HttpStatusCode.Forbidden
+            && users.Users.ContainsKey(4), "Staff cannot delete a server account");
+        Check(await Send(HttpMethod.Delete, accounts + "/BV-T004", token: admin) == HttpStatusCode.Forbidden
+            && users.Users.ContainsKey(4), "Legacy admin cannot delete without scoped authority");
         // Kiem tra xac thuc thiet bi, gioi han byte UTF-8, idempotency va doc du lieu CSI theo phong
         var upload = new CsiUpload(1, "esp1", "capture1", 1, "R1", clock.Now, "1,2,3");
         const string ingest = "/api/csi/records";
@@ -225,6 +232,14 @@ internal sealed class MemoryOperations(MemoryRepository users) : IOperationsRepo
     public readonly List<CsiUpload> Rows = [];
     public bool FailWrite;
     public List<Guid> ScopedAccountAppointments { get; } = [];
+    private readonly List<(AdminSystemLogEntry Entry, Guid AppointmentId)> accountActivity = [];
+
+    public Task<IReadOnlyList<AdminSystemLogEntry>> ReadOwnAccountActivity(User actor, Guid? appointmentId, long? id,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AdminSystemLogEntry>>(accountActivity
+            .Where(item => item.AppointmentId == appointmentId && item.Entry.ActorStaffId == actor.StaffId &&
+                (id is null || item.Entry.LogId == id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            .Select(item => item.Entry).ToArray());
 
     public Task<bool> ChangeScopedAccount(User actor, User target, string action, Guid appointmentId)
     {
@@ -232,11 +247,14 @@ internal sealed class MemoryOperations(MemoryRepository users) : IOperationsRepo
             target.TokenVersion == int.MaxValue || appointmentId == Guid.Empty ||
             action == "suspend" && target.ApprovalStatus != "APPROVED" ||
             action == "unsuspend" && target.ApprovalStatus != "SUSPENDED" ||
-            action is not ("suspend" or "unsuspend" or "revoke-sessions")) return Task.FromResult(false);
+            action is not ("suspend" or "unsuspend" or "revoke-sessions" or "delete")) return Task.FromResult(false);
         users.Users[target.UserId] = target with { TokenVersion = target.TokenVersion + 1,
-            ApprovalStatus = action == "suspend" ? "SUSPENDED" : action == "unsuspend" ? "APPROVED" : target.ApprovalStatus };
+            ApprovalStatus = action == "delete" ? "DELETED" : action == "suspend" ? "SUSPENDED" : action == "unsuspend" ? "APPROVED" : target.ApprovalStatus };
         users.SecurityAudits.Add(new(users.SecurityAudits.Count + 1, actor.StaffId, target.StaffId, null, action, "SUCCESS", DateTime.UtcNow));
         ScopedAccountAppointments.Add(appointmentId);
+        accountActivity.Add((new(users.SecurityAudits.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            DateTimeOffset.UtcNow, actor.StaffId, actor.FullName, "Admin", action, "INFO", "SUCCESS",
+            null, "", target.StaffId, "", ""), appointmentId));
         return Task.FromResult(true);
     }
 

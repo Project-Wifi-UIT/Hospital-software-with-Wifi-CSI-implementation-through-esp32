@@ -14,6 +14,7 @@ public partial class AdminForm : AppForm
     private IReadOnlyList<User> allPendingUsers = [];
     // DecideAsync ghi cac quyet dinh cua phien de hien thi trong form.
     private readonly List<ApprovalSessionLog> sessionLogs = [];
+    // Thong bao cho AdminDashboardForm khi Admin vua duyet/tu choi mot yeu cau de ghi nhan log phien.
 
     // Cho phep vung quan tri gian rong theo kich thuoc cua so.
     protected override bool StretchContent => true;
@@ -175,16 +176,24 @@ public partial class AdminForm : AppForm
         }
 
         SetBusy(true);
-        var result = await service.DecideAsync(admin, id, decision, role);
-        lblThongBao.ForeColor = result.Success ? Color.FromArgb(24, 114, 76) : Red;
-        lblThongBao.Text = result.Message;
-
-        if (result.Success)
+        try
         {
-            sessionLogs.Insert(0, new ApprovalSessionLog(DateTime.Now, admin.StaffId, staff, fullName, decision, role));
-            await ReloadAsync();
+            var result = await service.DecideAsync(admin, id, decision, role);
+            if (result.Success)
+            {
+                sessionLogs.Insert(0, new ApprovalSessionLog(DateTime.Now, admin.StaffId, staff, fullName, decision, role));
+                await ReloadAsync();
+            }
+            lblThongBao.ForeColor = result.Success ? Color.FromArgb(24, 114, 76) : Red;
+            lblThongBao.Text = result.Message;
         }
-        else
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("Admin approval action failed: {0}", ex);
+            lblThongBao.ForeColor = Red;
+            lblThongBao.Text = "Không thể xác nhận quyết định. Vui lòng tải lại danh sách trước khi thử lại.";
+        }
+        finally
         {
             SetBusy(false);
         }

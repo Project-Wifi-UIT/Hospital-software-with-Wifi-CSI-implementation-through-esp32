@@ -81,6 +81,7 @@ internal static class CareHandoverObservationChecks
         {
             string prefix = $"--ScopedAuthority:People:{user.StaffId}:";
             settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=Imaging"]);
+            if (id == 1) settings.Add(prefix + "Scopes:1=*");
         }
 
         await using var app = ApiHost.Build([.. settings], users, clock, credentials,
@@ -293,6 +294,7 @@ internal static class CareHandoverObservationChecks
         {
             string prefix = $"--ScopedAuthority:People:{user.StaffId}:";
             settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=Imaging"]);
+            if (id == 1) settings.Add(prefix + "Scopes:1=*");
         }
 
         await using var app = ApiHost.Build([.. settings], users, clock, credentials,

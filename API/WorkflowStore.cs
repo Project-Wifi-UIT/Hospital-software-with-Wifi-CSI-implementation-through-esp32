@@ -67,6 +67,16 @@ internal interface IWorkflowStore
         CancellationToken cancellationToken) where T : class =>
         ChangeLockedAsync<T, TResult>(key, state => Task.FromResult(change(state)), cancellationToken);
     Task<TResult> ChangeLockedAsync<T, TResult>(string key, Func<T?, Task<(T? State, TResult Result)>> change,
+        CancellationToken cancellationToken) where T : class =>
+        ChangeAndAuditAsync<T, TResult>(key, async previous =>
+        {
+            var (state, result) = await change(previous);
+            return (state, result, null);
+        }, cancellationToken);
+
+    // A null state is a read-only decision. Otherwise, the state and optional audit event commit together.
+    Task<TResult> ChangeAndAuditAsync<T, TResult>(string key,
+        Func<T?, Task<(T? State, TResult Result, AuthorityAuditEvent? Audit)>> change,
         CancellationToken cancellationToken) where T : class;
 }
 
@@ -95,10 +105,17 @@ internal sealed class SqlWorkflowStore(Func<string> connectionString) : IWorkflo
     /// <inheritdoc />
     public async Task RecordAuthorityAuditAsync(AuthorityAuditEvent entry, CancellationToken cancellationToken)
     {
-        var utc = entry.AtUtc.ToUniversalTime();
         await using var connection = new SqlConnection(connectionString());
         await connection.OpenAsync(cancellationToken);
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await AppendAuditAsync(connection, transaction, entry, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task AppendAuditAsync(SqlConnection connection, SqlTransaction transaction,
+        AuthorityAuditEvent entry, CancellationToken cancellationToken)
+    {
+        var utc = entry.AtUtc.ToUniversalTime();
         using var insert = new SqlCommand("""
             INSERT dbo.AuthorityAudit(Category,Action,ActorAccountId,ActorStaffId,AppointmentId,TargetRef,Scope,Outcome,DetailsJson,AtUtc)
             VALUES(@category,@action,@actorId,@actorStaff,@appointment,@target,@scope,@outcome,@details,@atUtc)
@@ -128,7 +145,6 @@ internal sealed class SqlWorkflowStore(Func<string> connectionString) : IWorkflo
             update.Parameters.Add("@json", SqlDbType.NVarChar, -1).Value = JsonSerializer.Serialize(index, JsonSerializerOptions.Web);
             await update.ExecuteNonQueryAsync(cancellationToken);
         }
-        await transaction.CommitAsync(cancellationToken);
     }
 
     /// <inheritdoc />
@@ -191,14 +207,15 @@ internal sealed class SqlWorkflowStore(Func<string> connectionString) : IWorkflo
         return keys;
     }
 
-    public async Task<TResult> ChangeLockedAsync<T, TResult>(string key, Func<T?, Task<(T? State, TResult Result)>> change,
+    public async Task<TResult> ChangeAndAuditAsync<T, TResult>(string key,
+        Func<T?, Task<(T? State, TResult Result, AuthorityAuditEvent? Audit)>> change,
         CancellationToken cancellationToken) where T : class
     {
         await using var connection = new SqlConnection(connectionString());
         await connection.OpenAsync(cancellationToken);
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var previous = await ReadAsync<T>(connection, transaction, key, cancellationToken);
-        var (state, result) = await change(previous);
+        var (state, result, audit) = await change(previous);
         if (state is not null)
         {
             var sql = previous is null
@@ -208,6 +225,8 @@ internal sealed class SqlWorkflowStore(Func<string> connectionString) : IWorkflo
             update.Parameters.Add("@key", SqlDbType.NVarChar, 160).Value = key;
             update.Parameters.Add("@json", SqlDbType.NVarChar, -1).Value = JsonSerializer.Serialize(state, JsonSerializerOptions.Web);
             await update.ExecuteNonQueryAsync(cancellationToken);
+            if (audit is not null)
+                await AppendAuditAsync(connection, transaction, audit, cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
         return result;
@@ -226,6 +245,7 @@ internal sealed class SqlWorkflowStore(Func<string> connectionString) : IWorkflo
 
 internal sealed class FileWorkflowStore(string path) : IWorkflowStore, IDisposable
 {
+    private const string TransactionalAuditKey = "authority/audit-index/v1";
     private readonly SemaphoreSlim gate = new(1);
     private readonly SemaphoreSlim auditGate = new(1);
     private long auditSequence;
@@ -265,19 +285,22 @@ internal sealed class FileWorkflowStore(string path) : IWorkflowStore, IDisposab
     /// <inheritdoc />
     public async Task<IReadOnlyList<AuthorityAuditEvent>> ReadAuthorityAuditAsync(CancellationToken cancellationToken)
     {
+        var index = await ReadAsync<AuthorityAuditIndex>(TransactionalAuditKey, cancellationToken);
+        var result = index?.Events ?? [];
         await auditGate.WaitAsync(cancellationToken);
         try
         {
             string directory = path + ".authority-audit";
-            if (!Directory.Exists(directory)) return [];
-            var result = new List<AuthorityAuditEvent>();
-            foreach (var file in Directory.EnumerateFiles(directory, "*.json").OrderBy(f => f, StringComparer.Ordinal))
+            if (Directory.Exists(directory))
             {
-                await using var stream = File.OpenRead(file);
-                var item = await JsonSerializer.DeserializeAsync<AuthorityAuditEvent>(stream, JsonSerializerOptions.Web, cancellationToken);
-                if (item is not null) result.Add(item);
+                foreach (var file in Directory.EnumerateFiles(directory, "*.json").OrderBy(f => f, StringComparer.Ordinal))
+                {
+                    await using var stream = File.OpenRead(file);
+                    var item = await JsonSerializer.DeserializeAsync<AuthorityAuditEvent>(stream, JsonSerializerOptions.Web, cancellationToken);
+                    if (item is not null) result.Add(item);
+                }
             }
-            return result;
+            return result.OrderBy(entry => entry.AtUtc).ToArray();
         }
         finally { auditGate.Release(); }
     }
@@ -338,7 +361,8 @@ internal sealed class FileWorkflowStore(string path) : IWorkflowStore, IDisposab
         finally { gate.Release(); }
     }
 
-    public async Task<TResult> ChangeLockedAsync<T, TResult>(string key, Func<T?, Task<(T? State, TResult Result)>> change,
+    public async Task<TResult> ChangeAndAuditAsync<T, TResult>(string key,
+        Func<T?, Task<(T? State, TResult Result, AuthorityAuditEvent? Audit)>> change,
         CancellationToken cancellationToken) where T : class
     {
         await gate.WaitAsync(cancellationToken);
@@ -346,15 +370,26 @@ internal sealed class FileWorkflowStore(string path) : IWorkflowStore, IDisposab
         {
             var all = await LoadAsync(cancellationToken);
             var previous = all.TryGetValue(key, out var value) ? value.Deserialize<T>(JsonSerializerOptions.Web) : null;
-            var (state, result) = await change(previous);
+            var (state, result, audit) = await change(previous);
             if (state is null) return result;
+            if (audit is not null)
+            {
+                if (FailAuthorityAudit) throw new IOException("Simulated authority audit write failure.");
+                var index = all.TryGetValue(TransactionalAuditKey, out var data)
+                    ? data.Deserialize<AuthorityAuditIndex>(JsonSerializerOptions.Web)! : new([]);
+                index.Events.Add(audit with { AtUtc = audit.AtUtc.ToUniversalTime() });
+                all[TransactionalAuditKey] = JsonSerializer.SerializeToElement(index, JsonSerializerOptions.Web);
+            }
             all[key] = JsonSerializer.SerializeToElement(state, JsonSerializerOptions.Web);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             string temporary = $"{path}.{Guid.NewGuid():N}.tmp";
             try
             {
                 await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true))
+                {
                     await JsonSerializer.SerializeAsync(file, all, JsonSerializerOptions.Web, cancellationToken);
+                    file.Flush(flushToDisk: true);
+                }
                 File.Move(temporary, path, overwrite: true);
             }
             finally { File.Delete(temporary); }
