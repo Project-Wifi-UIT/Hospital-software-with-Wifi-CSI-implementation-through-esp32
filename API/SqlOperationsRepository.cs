@@ -19,6 +19,9 @@ public interface IOperationsRepository
 
 internal interface IScopedAccountRepository
 {
+    Task<IReadOnlyList<AdminSystemLogEntry>> ReadOwnAccountActivity(User actor, Guid? appointmentId, long? id,
+        CancellationToken cancellationToken);
+
     /// <summary>Áp dụng thao tác đã được bổ nhiệm hợp lệ cho phép và ghi nhật ký trong cùng giao dịch.</summary>
     /// <param name="actor">Tài khoản thực hiện, đã được xác thực lại dưới khóa thẩm quyền.</param>
     /// <param name="target">Tài khoản đích đã đối chiếu toàn bộ đơn vị làm việc.</param>
@@ -41,6 +44,30 @@ internal interface IScopedAccountRepository
 // Moi thay doi va nhat ky duoc luu chung: loi giua chung thi huy ca hai.
 public sealed class SqlOperationsRepository(Func<string> connectionString) : IOperationsRepository, IScopedAccountRepository
 {
+    async Task<IReadOnlyList<AdminSystemLogEntry>> IScopedAccountRepository.ReadOwnAccountActivity(User actor,
+        Guid? appointmentId, long? id, CancellationToken cancellationToken)
+    {
+        await using var connection = new SqlConnection(connectionString());
+        await connection.OpenAsync(cancellationToken);
+        using var command = new SqlCommand("dbo.ReadOwnAccountActivity", connection)
+            { CommandType = CommandType.StoredProcedure, CommandTimeout = 15 };
+        command.Parameters.Add("@Actor", SqlDbType.NVarChar, 60).Value = actor.StaffId;
+        command.Parameters.Add("@AppointmentId", SqlDbType.UniqueIdentifier).Value = (object?)appointmentId ?? DBNull.Value;
+        command.Parameters.Add("@Id", SqlDbType.BigInt).Value = (object?)id ?? DBNull.Value;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var logs = new List<AdminSystemLogEntry>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            string target = reader.GetString(1);
+            string action = reader.GetString(2);
+            var timestamp = new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(3), DateTimeKind.Utc));
+            logs.Add(new(reader.GetInt64(0).ToString(System.Globalization.CultureInfo.InvariantCulture), timestamp,
+                actor.StaffId, actor.FullName, "Admin", action, action == "delete" ? "WARNING" : "INFO",
+                "SUCCESS", null, "", $"Tài khoản: {target}", "", "Máy chủ đã ghi nhận thao tác."));
+        }
+        return logs;
+    }
+
     private static SqlCommand Cmd(SqlConnection c, SqlTransaction tx, string sql, params (string, object)[] values)
     {
         var cmd = new SqlCommand(sql, c, tx) { CommandTimeout = 15 };

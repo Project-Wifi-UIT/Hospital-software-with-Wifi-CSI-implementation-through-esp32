@@ -52,6 +52,24 @@ internal static class ScopedAuthorityEndpoints
         return Results.Ok(rows);
     }
 
+    public static async Task<IResult> ListAccountActivity(HttpContext context, IOperationsRepository repository,
+        ScopedAuthority authority, bool scoped, long? id)
+    {
+        if (id is <= 0) return Results.BadRequest();
+        if (repository is not IScopedAccountRepository accounts || context.Items["AuthenticatedUser"] is not User user)
+            return Results.StatusCode(503);
+
+        var cancellationToken = context.RequestAborted;
+        if (!scoped)
+            return Results.Ok(await accounts.ReadOwnAccountActivity(user, null, id, cancellationToken));
+
+        // The authenticated admin group already holds the scoped authority lock.
+        var ledger = await authority.ReadAsync(cancellationToken);
+        var actor = await authority.ActorAsync(context, ledger);
+        if (actor?.Has(AuthorityPower.ManageAccounts) != true) return Forbidden();
+        return Results.Ok(await accounts.ReadOwnAccountActivity(user, actor.Id, id, cancellationToken));
+    }
+
     private static IResult Forbidden() => Results.StatusCode(403);
 
     public static void Map(RouteGroupBuilder admin)

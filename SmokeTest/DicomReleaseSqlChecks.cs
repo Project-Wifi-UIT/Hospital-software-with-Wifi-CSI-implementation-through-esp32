@@ -209,7 +209,8 @@ internal static class DicomReleaseSqlChecks
             CREATE TABLE dbo.Users (UserId int PRIMARY KEY, TenDangNhap nvarchar(20) NOT NULL,
                 IsAdmin bit NOT NULL DEFAULT 0, ApprovalStatus varchar(16) NOT NULL, TokenVersion int NOT NULL);
             CREATE TABLE dbo.SecurityAuditLogs (Id bigint IDENTITY PRIMARY KEY,
-                Actor nvarchar(60) NOT NULL, Target nvarchar(50) NOT NULL, Action varchar(40) NOT NULL);
+                Actor nvarchar(60) NOT NULL, Target nvarchar(50) NOT NULL, Action varchar(40) NOT NULL,
+                CreatedAt datetime2 NOT NULL DEFAULT SYSUTCDATETIME());
             GRANT INSERT ON dbo.SecurityAuditLogs TO hospital_app;
             INSERT dbo.Users VALUES(99,'BV-A999',1,'APPROVED',1),(2,'BV-D002',0,'APPROVED',1);
             """, token);
@@ -238,6 +239,20 @@ internal static class DicomReleaseSqlChecks
             SELECT COUNT(*) FROM dbo.SecurityAuditLogs WHERE Actor='BV-A999' AND Target='BV-D002'
                 AND AppointmentId='{appointment:D}' AND Action IN ('suspend','unsuspend','revoke-sessions');
             """, token)) == 3, "SQL audit binds all account decisions to the selected appointment");
+        var accountActivity = await repository.ReadOwnAccountActivity(actor, appointment, null, token);
+        Check(accountActivity.Select(log => log.Action).SequenceEqual(new[] { "revoke-sessions", "unsuspend", "suspend" }) &&
+            (await repository.ReadOwnAccountActivity(actor, Guid.NewGuid(), null, token)).Count == 0 &&
+            (await repository.ReadOwnAccountActivity(verifier, appointment, null, token)).Count == 0,
+            "SQL account activity preserves order and filters by actor, appointment, and account action");
+        Check(await Execute(connection, $"""
+            EXECUTE AS USER='hospital_app';
+            EXEC dbo.ReadOwnAccountActivity @Actor='BV-A999', @AppointmentId='{appointment:D}';
+            REVERT;
+            """, token) is long && Convert.ToInt32(await Execute(connection, """
+            EXECUTE AS USER='hospital_app';
+            SELECT HAS_PERMS_BY_NAME('dbo.SecurityAuditLogs','OBJECT','SELECT');
+            REVERT;
+            """, token)) == 0, "SQL account activity procedure works without broad audit table read permission");
         Check(Convert.ToInt32(await Execute(connection, "SELECT TokenVersion FROM dbo.Users WHERE UserId=2 AND ApprovalStatus='APPROVED'", token)) == 4,
             "SQL restores the account and invalidates each prior TokenVersion");
         Check(Convert.ToInt32(await Execute(connection, """

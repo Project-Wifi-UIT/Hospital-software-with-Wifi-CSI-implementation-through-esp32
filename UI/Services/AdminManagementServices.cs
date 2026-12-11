@@ -6,16 +6,8 @@ using HospitalUsers.Models;
 namespace HospitalUsers.Services;
 
 // Hop dong doc danh sach nhat ky he thong, xem chi tiet theo ma va ghi nhan thao tac quan tri.
-public interface IAdminLogService
+public interface IAdminLogService : IAdminLogReader
 {
-    Task<IReadOnlyList<AdminSystemLogEntry>> GetLogsAsync(
-        User admin,
-        string? keyword = null,
-        string? severity = null,
-        string? status = null);
-
-    Task<AdminSystemLogEntry?> GetLogByIdAsync(User admin, string logId);
-
     Task RecordActionAsync(
         User admin,
         string action,

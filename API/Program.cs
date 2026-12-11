@@ -284,6 +284,8 @@ public static class ApiHost
                 ? await authority.ManagementAppointmentsAsync(Current(ctx), await authority.ReadAsync(ctx.RequestAborted)) : [])));
         admin.MapGet("/users", (HttpContext ctx, IUserRepository users) =>
             ScopedAuthorityEndpoints.ListAccounts(ctx, users, scopedEnabled));
+        admin.MapGet("/users/activity", (HttpContext ctx, IOperationsRepository repository, ScopedAuthority authority, long? id) =>
+            ScopedAuthorityEndpoints.ListAccountActivity(ctx, repository, authority, scopedEnabled, id));
         admin.MapDelete("/users/{staffId}", async (string staffId, HttpContext ctx, IOperationsRepository repo) =>
         {
             if (!scopedEnabled) return Results.Json(new ApiResult(false, "Xóa tài khoản yêu cầu bật quản trị theo phạm vi."), statusCode: 403);

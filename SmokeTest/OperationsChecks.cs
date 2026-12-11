@@ -232,6 +232,14 @@ internal sealed class MemoryOperations(MemoryRepository users) : IOperationsRepo
     public readonly List<CsiUpload> Rows = [];
     public bool FailWrite;
     public List<Guid> ScopedAccountAppointments { get; } = [];
+    private readonly List<(AdminSystemLogEntry Entry, Guid AppointmentId)> accountActivity = [];
+
+    public Task<IReadOnlyList<AdminSystemLogEntry>> ReadOwnAccountActivity(User actor, Guid? appointmentId, long? id,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AdminSystemLogEntry>>(accountActivity
+            .Where(item => item.AppointmentId == appointmentId && item.Entry.ActorStaffId == actor.StaffId &&
+                (id is null || item.Entry.LogId == id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            .Select(item => item.Entry).ToArray());
 
     public Task<bool> ChangeScopedAccount(User actor, User target, string action, Guid appointmentId)
     {
@@ -244,6 +252,9 @@ internal sealed class MemoryOperations(MemoryRepository users) : IOperationsRepo
             ApprovalStatus = action == "delete" ? "DELETED" : action == "suspend" ? "SUSPENDED" : action == "unsuspend" ? "APPROVED" : target.ApprovalStatus };
         users.SecurityAudits.Add(new(users.SecurityAudits.Count + 1, actor.StaffId, target.StaffId, null, action, "SUCCESS", DateTime.UtcNow));
         ScopedAccountAppointments.Add(appointmentId);
+        accountActivity.Add((new(users.SecurityAudits.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            DateTimeOffset.UtcNow, actor.StaffId, actor.FullName, "Admin", action, "INFO", "SUCCESS",
+            null, "", target.StaffId, "", ""), appointmentId));
         return Task.FromResult(true);
     }
 

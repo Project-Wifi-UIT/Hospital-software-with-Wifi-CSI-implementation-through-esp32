@@ -8,13 +8,41 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
-public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IUserManagementService, IDoctorObservationService, IDisposable
+public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IUserManagementService, IAdminLogReader, IDoctorObservationService, IDisposable
 {
     public const string Unavailable = "Không thể kết nối máy chủ bệnh viện. Hãy kiểm tra Internet và thử lại.";
     private readonly HttpClient http;
     private string? token;
     internal Guid? AccountAppointmentId { get; set; }
     internal bool ScopedAccounts { get; private set; }
+
+    async Task<IReadOnlyList<AdminSystemLogEntry>> IAdminLogReader.GetLogsAsync(User admin, string? keyword,
+        string? severity, string? status)
+    {
+        var logs = await ReadAccountActivityAsync("");
+        return logs.Where(log =>
+            (string.IsNullOrWhiteSpace(keyword) || log.Summary.Contains(keyword.Trim(), StringComparison.OrdinalIgnoreCase)
+                || log.Action.Contains(keyword.Trim(), StringComparison.OrdinalIgnoreCase)
+                || log.LogId.Equals(keyword.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrWhiteSpace(severity) || string.Equals(log.Severity, severity, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrWhiteSpace(status) || string.Equals(log.Status, status, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+    }
+
+    async Task<AdminSystemLogEntry?> IAdminLogReader.GetLogByIdAsync(User admin, string logId)
+    {
+        if (!long.TryParse(logId, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0)
+            return null;
+        return (await ReadAccountActivityAsync(FormattableString.Invariant($"?id={id}"))).SingleOrDefault();
+    }
+
+    private async Task<AdminSystemLogEntry[]> ReadAccountActivityAsync(string query)
+    {
+        using var response = await SendAsync(HttpMethod.Get, "api/admin/users/activity" + query);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException(ErrorFor(response.StatusCode));
+        return await response.Content.ReadFromJsonAsync<AdminSystemLogEntry[]>() ?? throw new InvalidOperationException(Unavailable);
+    }
 
     internal async Task<AccountAccess> GetAccountAccessAsync()
     {

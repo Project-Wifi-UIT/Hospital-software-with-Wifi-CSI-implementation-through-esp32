@@ -123,7 +123,7 @@ public partial class AccountManagementForm : AppForm
             row.Height = grdAccounts.RowTemplate.Height;
             row.Tag = acc;
 
-            if (acc.Status == "BLOCKED")
+            if (acc.Status is "BLOCKED" or "REJECTED")
             {
                 row.DefaultCellStyle.BackColor = Color.FromArgb(255, 240, 242);
                 row.DefaultCellStyle.ForeColor = Red;
@@ -134,7 +134,7 @@ public partial class AccountManagementForm : AppForm
                 row.Cells["colStatus"].Style.ForeColor = Color.FromArgb(169, 110, 22);
                 row.Cells["colStatus"].Style.Font = boldRowFont;
             }
-            else
+            else if (acc.Status == "ACTIVE")
             {
                 row.Cells["colStatus"].Style.ForeColor = Green;
                 row.Cells["colStatus"].Style.Font = boldRowFont;

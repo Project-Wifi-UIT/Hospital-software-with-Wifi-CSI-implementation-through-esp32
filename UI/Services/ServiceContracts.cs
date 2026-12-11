@@ -5,6 +5,14 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
+public interface IAdminLogReader
+{
+    Task<IReadOnlyList<AdminSystemLogEntry>> GetLogsAsync(User admin, string? keyword = null,
+        string? severity = null, string? status = null);
+
+    Task<AdminSystemLogEntry?> GetLogByIdAsync(User admin, string logId);
+}
+
 // Hop dong dang ky, dang nhap, tai lai ho so va dang xuat co ban cua tang giao dien.
 public interface IAuthService
 {

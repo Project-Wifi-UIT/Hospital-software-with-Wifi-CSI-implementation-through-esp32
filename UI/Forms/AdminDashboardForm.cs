@@ -9,7 +9,7 @@ public partial class AdminDashboardForm : AppForm
 {
     private readonly User admin;
     private readonly IAdminService? adminService;
-    private readonly IAdminLogService? logService;
+    private readonly IAdminLogReader? logService;
     private readonly IUserManagementService? userManagementService;
     private readonly bool standaloneSession;
     private readonly Font boldRowFont;
@@ -67,13 +67,13 @@ public partial class AdminDashboardForm : AppForm
     public AdminDashboardForm(
         User admin,
         IAdminService? adminService = null,
-        IAdminLogService? logService = null,
+        IAdminLogReader? logService = null,
         IUserManagementService? userManagementService = null,
         bool standaloneSession = false)
     {
         this.admin = admin ?? throw new ArgumentNullException(nameof(admin));
         this.adminService = adminService;
-        this.logService = logService;
+        this.logService = logService ?? adminService as IAdminLogReader;
         this.userManagementService = userManagementService ?? adminService as IUserManagementService;
         this.standaloneSession = standaloneSession;
         boldRowFont = new Font("Segoe UI", 9.25F, FontStyle.Bold);
@@ -81,9 +81,8 @@ public partial class AdminDashboardForm : AppForm
         InitializeComponent();
         initialized = true;
 
-        // An account-management appointment does not grant access to system audit logs.
-        tblLogFilters.Visible = grdLogs.Visible = btnKiemTraLog.Visible = logService is not null;
-        btnLamMoiLog.Enabled = logService is not null;
+        tblLogFilters.Visible = grdLogs.Visible = btnKiemTraLog.Visible = this.logService is not null;
+        btnLamMoiLog.Enabled = this.logService is not null;
         btnQuanLyTaiKhoan.Enabled = this.userManagementService is not null;
         BindAdminProfile();
 
@@ -124,11 +123,10 @@ public partial class AdminDashboardForm : AppForm
         lblAdminStaffIdValue.Text = string.IsNullOrWhiteSpace(admin.StaffId) ? "N/A" : admin.StaffId;
         lblAdminPhoneValue.Text = string.IsNullOrWhiteSpace(admin.Phone) ? "Chưa cập nhật" : admin.Phone;
         lblPageSubtitle.Text = standaloneSession
-            ? "Phiên quản trị độc lập (Tailscale) • Giám sát nhật ký hệ thống, phê duyệt nhân sự và quản lý tài khoản."
-            : "Trung tâm điều hành quản trị • Giám sát nhật ký hệ thống, phê duyệt nhân sự và quản lý tài khoản.";
+            ? "Phiên quản trị độc lập (Tailscale) • Nhật ký thao tác, phê duyệt nhân sự và quản lý tài khoản."
+            : "Nhật ký thao tác, phê duyệt nhân sự và quản lý tài khoản.";
     }
 
-    // Tai danh sach log he thong tu dich vu (hien dang dung SimulatedAdminLogService, san sang thay bang HTTP API).
     internal async Task LoadLogsAsync()
     {
         const string refreshFailure = "Không thể tải nhật ký. Vui lòng thử lại.";
@@ -270,7 +268,7 @@ public partial class AdminDashboardForm : AppForm
         int criticalCount = allLogs.Count(l => string.Equals(l.Severity, "CRITICAL", StringComparison.OrdinalIgnoreCase));
         lblLogSummary.ForeColor = criticalCount > 0 ? Navy : Green;
         lblLogSummary.Text =
-            $"Nhật ký hệ thống: Tổng {allLogs.Count} bản ghi  •  Đang hiển thị: {displayedLogs.Count}  •  Cảnh báo nghiêm trọng: {criticalCount}";
+            $"Nhật ký thao tác: {allLogs.Count} bản ghi gần nhất  •  Đang hiển thị: {displayedLogs.Count}  •  Cảnh báo nghiêm trọng: {criticalCount}";
 
         SyncSelectionButtons();
     }
@@ -290,10 +288,17 @@ public partial class AdminDashboardForm : AppForm
             return;
         }
 
-        AdminSystemLogEntry latest;
         try
         {
-            latest = await logService.GetLogByIdAsync(admin, selected.LogId) ?? selected;
+            var latest = await logService.GetLogByIdAsync(admin, selected.LogId);
+            if (IsDisposed) return;
+            if (latest is null)
+            {
+                ShowStatus(LogDetailsUnavailable, isError: true);
+                return;
+            }
+            using var detailForm = new LogDetailForm(latest);
+            detailForm.ShowDialog(this);
         }
         catch (Exception ex)
         {
@@ -302,9 +307,6 @@ public partial class AdminDashboardForm : AppForm
                 ShowStatus(LogDetailsUnavailable, isError: true);
             return;
         }
-        if (IsDisposed) return;
-        using var detailForm = new LogDetailForm(latest);
-        detailForm.ShowDialog(this);
     }
 
     // Mo man hinh Duyet tai khoan cho duyet (AdminForm hien co) va ghi nhan ket qua vao log phien.

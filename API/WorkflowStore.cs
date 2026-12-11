@@ -291,12 +291,14 @@ internal sealed class FileWorkflowStore(string path) : IWorkflowStore, IDisposab
         try
         {
             string directory = path + ".authority-audit";
-            if (!Directory.Exists(directory)) return result;
-            foreach (var file in Directory.EnumerateFiles(directory, "*.json").OrderBy(f => f, StringComparer.Ordinal))
+            if (Directory.Exists(directory))
             {
-                await using var stream = File.OpenRead(file);
-                var item = await JsonSerializer.DeserializeAsync<AuthorityAuditEvent>(stream, JsonSerializerOptions.Web, cancellationToken);
-                if (item is not null) result.Add(item);
+                foreach (var file in Directory.EnumerateFiles(directory, "*.json").OrderBy(f => f, StringComparer.Ordinal))
+                {
+                    await using var stream = File.OpenRead(file);
+                    var item = await JsonSerializer.DeserializeAsync<AuthorityAuditEvent>(stream, JsonSerializerOptions.Web, cancellationToken);
+                    if (item is not null) result.Add(item);
+                }
             }
             return result.OrderBy(entry => entry.AtUtc).ToArray();
         }

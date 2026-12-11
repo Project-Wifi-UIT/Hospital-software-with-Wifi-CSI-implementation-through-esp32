@@ -209,7 +209,19 @@ internal static class ScopedAppointmentChecks
             if (await users.FindAsync("BV-D006") is not null || users.Users[6].ApprovalStatus != "DELETED")
                 throw new Exception("Successful deletion must persist on the server");
             await Send(HttpMethod.Delete, "api/admin/users/BV-D006", 2, 403, appointment: admin);
+            await Send(HttpMethod.Get, "api/admin/users/activity", 2, 403);
+            await Send(HttpMethod.Get, "api/admin/users/activity", 9, 403, appointment: admin);
+            var activity = await Send(HttpMethod.Get, "api/admin/users/activity", 2, 200, appointment: admin);
+            var deletion = activity.EnumerateArray().Single();
+            if (deletion.GetProperty("action").GetString() != "delete")
+                throw new Exception("Account activity must include the committed server deletion.");
+            var logId = deletion.GetProperty("logId").GetString();
+            var detail = await Send(HttpMethod.Get, $"api/admin/users/activity?id={logId}", 2, 200, appointment: admin);
+            var other = await Send(HttpMethod.Get, $"api/admin/users/activity?id={logId}", 9, 200, appointment: imagingAdmin);
+            if (detail.GetArrayLength() != 1 || other.GetArrayLength() != 0)
+                throw new Exception("Account activity details must be limited to their recorded actor and appointment.");
             await Decide(admin, "revoke", 1, owner, 200);
+            await Send(HttpMethod.Get, "api/admin/users/activity", 2, 403, appointment: admin);
             await Send(HttpMethod.Delete, "api/admin/users/BV-D002", 1, 200, appointment: owner);
             Console.WriteLine($"Scoped account management: {count} HTTP checks passed.");
             return;
