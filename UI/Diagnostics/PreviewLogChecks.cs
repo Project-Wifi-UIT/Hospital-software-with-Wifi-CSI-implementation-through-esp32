@@ -53,6 +53,10 @@ internal static class PreviewLogChecks
             (await pending.UnsuspendUserAsync(admin, admin.StaffId)).Success ||
             (await pending.RevokeSessionsAsync(admin, admin.StaffId)).Success)
             throw new InvalidOperationException("Preview actions must reject self-targeting.");
+        if ((await pending.SuspendUserAsync(admin, "BV-9999")).Success ||
+            (await pending.UnsuspendUserAsync(admin, "BV-9999")).Success ||
+            (await pending.RevokeSessionsAsync(admin, "BV-9999")).Success)
+            throw new InvalidOperationException("The approval preview must not report account changes for unknown staff.");
 
         var accounts = new SimulatedUserManagementService(service);
         var otherAdmin = admin with { UserId = 2, StaffId = "TEST-02" };

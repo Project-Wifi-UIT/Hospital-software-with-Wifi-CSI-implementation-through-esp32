@@ -38,6 +38,8 @@ internal static class UiWorkflowTest
         var logs = new SimulatedAdminLogService();
         logs.RecordActionAsync(admin, "Test failure", "INFO", "failed", "/preview", "", "{}", "")
             .GetAwaiter().GetResult();
+        logs.RecordActionAsync(admin, "Test critical success", "CRITICAL", "SUCCESS", "/preview", "", "{}", "")
+            .GetAwaiter().GetResult();
         using var preview = new AdminDashboardForm(admin, logService: logs)
             { ShowInTaskbar = false, Opacity = 0 };
         preview.Show();
@@ -48,6 +50,10 @@ internal static class UiWorkflowTest
         var failedRow = logRows.Cast<DataGridViewRow>().Single(row => row.Tag is Models.AdminSystemLogEntry { Status: "failed" });
         if (failedRow.Cells["colStatus"].Style.Font?.Bold != true)
             throw new InvalidOperationException("Log status highlighting must be case-insensitive.");
+        var criticalRow = logRows.Cast<DataGridViewRow>().Single(row =>
+            row.Tag is Models.AdminSystemLogEntry { Action: "Test critical success" });
+        if (criticalRow.Cells["colStatus"].Style.ForeColor != criticalRow.DefaultCellStyle.ForeColor)
+            throw new InvalidOperationException("A critical entry's status should use the row's warning color.");
         if (LogDetailForm.FormatSeverity(null) != "Chưa ghi nhận" || LogDetailForm.FormatStatus(null) != "Chưa ghi nhận")
             throw new InvalidOperationException("Log details must label missing severity and status values.");
 

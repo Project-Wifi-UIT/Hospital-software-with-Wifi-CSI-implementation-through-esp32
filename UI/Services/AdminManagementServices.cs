@@ -597,7 +597,8 @@ public sealed class SimulatedPendingAdminService : IAdminService
         if (admin is not { IsAdmin: true })
             return Task.FromResult<(IReadOnlyList<User>?, string?)>((null, "Tài khoản này không có quyền quản trị."));
 
-        return Task.FromResult<(IReadOnlyList<User>?, string?)>((pendingUsers.ToList(), null));
+        lock (pendingUsers)
+            return Task.FromResult<(IReadOnlyList<User>?, string?)>((pendingUsers.ToList(), null));
     }
 
     public Task<(bool Success, string Message)> DecideAsync(User admin, int staffUserId, string decision, string? approvedRole)
@@ -607,42 +608,36 @@ public sealed class SimulatedPendingAdminService : IAdminService
         if (decision is not ("APPROVED" or "REJECTED"))
             return Task.FromResult((false, "Lựa chọn xử lý không hợp lệ."));
 
-        int idx = pendingUsers.FindIndex(u => u.UserId == staffUserId);
-        if (idx < 0)
-            return Task.FromResult((false, "Yêu cầu không còn chờ duyệt trong danh sách xem thử."));
+        lock (pendingUsers)
+        {
+            int idx = pendingUsers.FindIndex(u => u.UserId == staffUserId);
+            if (idx < 0)
+                return Task.FromResult((false, "Yêu cầu không còn chờ duyệt trong danh sách xem thử."));
 
-        var target = pendingUsers[idx];
-        if (decision == "APPROVED" && !string.Equals(approvedRole, target.RequestedRole, StringComparison.Ordinal))
-            return Task.FromResult((false, "Chỉ được duyệt đúng vai trò nhân viên đã đề nghị."));
+            var target = pendingUsers[idx];
+            if (decision == "APPROVED" && !string.Equals(approvedRole, target.RequestedRole, StringComparison.Ordinal))
+                return Task.FromResult((false, "Chỉ được duyệt đúng vai trò nhân viên đã đề nghị."));
 
-        pendingUsers.RemoveAt(idx);
-        string msg = decision == "APPROVED"
-            ? "Đã duyệt vai trò (chế độ xem thử)."
-            : "Đã từ chối yêu cầu (chế độ xem thử).";
-        return Task.FromResult((true, msg));
+            pendingUsers.RemoveAt(idx);
+            string msg = decision == "APPROVED"
+                ? "Đã duyệt vai trò (chế độ xem thử)."
+                : "Đã từ chối yêu cầu (chế độ xem thử).";
+            return Task.FromResult((true, msg));
+        }
     }
 
     public Task<(bool Success, string Message)> RevokeSessionsAsync(User admin, string targetStaffId) =>
-        PreviewAccountAction(admin, targetStaffId, $"Đã thu hồi phiên JWT của {targetStaffId} (chế độ xem thử).");
+        UnsupportedOperation();
 
     public Task<(bool Success, string Message)> SuspendUserAsync(User admin, string targetStaffId) =>
-        PreviewAccountAction(admin, targetStaffId, $"Đã khóa tài khoản {targetStaffId} (chế độ xem thử).");
+        UnsupportedOperation();
 
     public Task<(bool Success, string Message)> UnsuspendUserAsync(User admin, string targetStaffId) =>
-        PreviewAccountAction(admin, targetStaffId, $"Đã mở khóa tài khoản {targetStaffId} (chế độ xem thử).");
-
-    private static Task<(bool Success, string Message)> PreviewAccountAction(User admin, string targetStaffId, string message)
-    {
-        if (admin is not { IsAdmin: true })
-            return Task.FromResult((false, "Tài khoản này không có quyền quản trị."));
-        if (string.IsNullOrWhiteSpace(targetStaffId) ||
-            string.Equals(admin.StaffId.Trim(), targetStaffId.Trim(), StringComparison.OrdinalIgnoreCase))
-            return Task.FromResult((false, "Vui lòng chọn tài khoản nhân sự khác."));
-        return Task.FromResult((true, message));
-    }
+        UnsupportedOperation();
 
     public Task<(bool Success, string Message)> AssignNurseRoomAsync(User admin, string nurseStaffId, string roomNumber) =>
-        admin is { IsAdmin: true }
-            ? Task.FromResult((true, $"Đã phân phòng {roomNumber} cho {nurseStaffId} (chế độ xem thử)."))
-            : Task.FromResult((false, "Tài khoản này không có quyền quản trị."));
+        UnsupportedOperation();
+
+    private static Task<(bool Success, string Message)> UnsupportedOperation() =>
+        Task.FromResult((false, "Thao tác này không khả dụng trong bản xem thử hàng đợi phê duyệt."));
 }

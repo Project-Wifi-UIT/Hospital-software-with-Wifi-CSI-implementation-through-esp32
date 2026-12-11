@@ -60,7 +60,8 @@ public partial class AccountManagementForm : AppForm
         SetBusy(true);
         try
         {
-            allAccounts = await userManagementService.GetAllAccountsAsync(admin);
+            var accounts = await userManagementService.GetAllAccountsAsync(admin);
+            allAccounts = accounts.Select(account => account with { Status = account.Status.ToUpperInvariant() }).ToArray();
             ApplyFilter(selectStaffId);
         }
         catch (Exception ex)

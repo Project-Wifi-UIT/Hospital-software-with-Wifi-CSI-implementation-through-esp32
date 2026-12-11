@@ -237,7 +237,8 @@ public partial class AdminDashboardForm : AppForm
             row.Height = grdLogs.RowTemplate.Height;
             row.Tag = log;
 
-            if (string.Equals(log.Severity, "CRITICAL", StringComparison.OrdinalIgnoreCase))
+            bool critical = string.Equals(log.Severity, "CRITICAL", StringComparison.OrdinalIgnoreCase);
+            if (critical)
             {
                 row.DefaultCellStyle.BackColor = Color.FromArgb(255, 238, 240);
                 row.DefaultCellStyle.ForeColor = Red;
@@ -253,13 +254,13 @@ public partial class AdminDashboardForm : AppForm
                 row.Cells["colSeverity"].Style.ForeColor = Color.FromArgb(14, 98, 214);
             }
 
-            if (string.Equals(log.Status, "DENIED", StringComparison.OrdinalIgnoreCase) ||
+            if (critical || string.Equals(log.Status, "DENIED", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(log.Status, "FAILED", StringComparison.OrdinalIgnoreCase))
             {
                 row.Cells["colStatus"].Style.ForeColor = Red;
                 row.Cells["colStatus"].Style.Font = boldRowFont;
             }
-            else
+            else if (string.Equals(log.Status, "SUCCESS", StringComparison.OrdinalIgnoreCase))
             {
                 row.Cells["colStatus"].Style.ForeColor = Green;
             }

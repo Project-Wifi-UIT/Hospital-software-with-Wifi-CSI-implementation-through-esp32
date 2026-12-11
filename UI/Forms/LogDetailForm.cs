@@ -244,7 +244,7 @@ public partial class LogDetailForm : AppForm
         sb.AppendLine($"Tóm tắt: {entry.Summary}");
         sb.AppendLine($"Kết quả thực thi: {entry.ExecutionResult}");
         sb.AppendLine("Payload:");
-        sb.AppendLine(entry.DetailPayload);
+        sb.AppendLine(txtPayload.Text);
 
         try
         {
