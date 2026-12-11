@@ -69,8 +69,7 @@ public partial class AccountManagementForm : AppForm
             allAccounts = [];
             ApplyFilter();
             System.Diagnostics.Trace.TraceError("Admin account list refresh failed: {0}", ex);
-            ShowStatus(ex is InvalidOperationException ? ex.Message :
-                "Không thể tải danh sách tài khoản. Vui lòng thử lại.", isError: true);
+            ShowStatus("Không thể tải danh sách tài khoản. Vui lòng thử lại.", isError: true);
         }
         finally
         {
@@ -449,6 +448,7 @@ public partial class AccountManagementForm : AppForm
         "ACTIVE" => "Hoạt động",
         "BLOCKED" => "Đã chặn",
         "PENDING" => "Chờ duyệt",
+        "REJECTED" => "Từ chối",
         _ => status
     };
 

@@ -48,6 +48,7 @@ public sealed record ApprovalSessionLog(
     // AdminForm ghi thoi gian, nguoi xu ly va quyet dinh de hien lich su trong phien.
     DateTime Timestamp,
     string AdminStaffId,
+    int TargetUserId,
     string TargetStaffId,
     string TargetName,
     string Decision,

@@ -183,7 +183,7 @@ public partial class AdminForm : AppForm
 
         if (result.Success)
         {
-            var logEntry = new ApprovalSessionLog(DateTime.Now, admin.StaffId, staff, fullName, decision, role);
+            var logEntry = new ApprovalSessionLog(DateTime.Now, admin.StaffId, id, staff, fullName, decision, role);
             sessionLogs.Insert(0, logEntry);
             DecisionRecorded?.Invoke(logEntry);
             await ReloadAsync();

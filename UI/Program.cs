@@ -75,7 +75,7 @@ internal static class Program
                 ApprovedRole: "Doctor");
             var logService = new SimulatedAdminLogService();
             var userService = new SimulatedUserManagementService(logService);
-            var pendingAdminService = new SimulatedPendingAdminService();
+            var pendingAdminService = new SimulatedPendingAdminService(userService);
             Application.Run(new AdminDashboardForm(demoAdmin, pendingAdminService, logService, userService, standaloneSession: true));
             return;
         }

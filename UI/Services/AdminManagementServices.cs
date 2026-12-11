@@ -365,7 +365,8 @@ public sealed class SimulatedUserManagementService : IUserManagementService
             new(105, "BV-1007", "ĐD. Phạm Văn Đức", "phamvanduc@hospitalX.vn", "0975678905", "Ngoại tổng hợp", "Nurse", "ACTIVE", false, now.AddMonths(-2), now.AddMinutes(-24)),
             new(106, "BV-1008", "Đỗ Thành Long", "thanhlong@hospitalX.vn", "0936789016", "Nội tổng hợp", "Nurse", "BLOCKED", false, now.AddMonths(-2), now.AddDays(-12), "Đã chặn theo quyết định quản trị"),
             new(107, "BV-1012", "BS. Hoàng Minh Tuấn", "minhtuan@hospitalX.vn", "0917890127", "Cấp cứu", "Doctor", "PENDING", false, now.AddDays(-1), null, "Đang chờ Admin phê duyệt"),
-            new(108, "BV-1015", "ĐD. Bùi Ngọc Lan", "ngoclan@hospitalX.vn", "0908901238", "Hồi sức", "Nurse", "PENDING", false, now.AddHours(-5), null, "Đang chờ Admin phê duyệt")
+            new(108, "BV-1015", "ĐD. Bùi Ngọc Lan", "ngoclan@hospitalX.vn", "0908901238", "Hồi sức", "Nurse", "PENDING", false, now.AddHours(-5), null, "Đang chờ Admin phê duyệt"),
+            new(109, "BV-2013", "BS. Đặng Thảo Vy", "thaovy@hospitalX.vn", "0934567891", "Nội tổng hợp", "Doctor", "PENDING", false, now.AddHours(-2), null, "Đang chờ Admin phê duyệt")
         ];
     }
 
@@ -460,10 +461,9 @@ public sealed class SimulatedUserManagementService : IUserManagementService
                             targetStaffId = current.StaffId,
                             targetName = current.FullName,
                             previousStatus = current.Status,
-                            newStatus = "BLOCKED",
-                            tokenVersionIncremented = true
+                            newStatus = "BLOCKED"
                         }),
-                        $"Đã chặn tài khoản {current.StaffId} và thu hồi phiên đăng nhập hiện hành.");
+                        $"Đã chuyển tài khoản mẫu {current.StaffId} sang trạng thái bị chặn.");
                 }
 
                 return new(true, $"Đã chặn tài khoản {current.StaffId} ({current.FullName}) thành công.");
@@ -580,51 +580,48 @@ public sealed class SimulatedUserManagementService : IUserManagementService
 
     private static bool IsSelf(User admin, string targetStaffId) =>
         string.Equals(admin.StaffId.Trim(), targetStaffId.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    internal async Task<(bool Success, string Message)> DecidePendingAsync(User admin, int accountId, string decision, string? role)
+    {
+        if (admin is not { IsAdmin: true })
+            return (false, "Tài khoản này không có quyền quản trị.");
+        if (decision is not ("APPROVED" or "REJECTED"))
+            return (false, "Lựa chọn xử lý không hợp lệ.");
+
+        await accountGate.WaitAsync();
+        try
+        {
+            int index = accounts.FindIndex(account => account.UserId == accountId && account.Status == "PENDING");
+            if (index < 0 || IsSelf(admin, accounts[index].StaffId))
+                return (false, "Không có yêu cầu hợp lệ đang chờ duyệt.");
+            var target = accounts[index];
+            if (decision == "APPROVED" && role != target.Role)
+                return (false, "Chỉ được duyệt đúng vai trò nhân viên đã đề nghị.");
+
+            accounts[index] = target with { Status = decision == "APPROVED" ? "ACTIVE" : "REJECTED", StatusNote = null };
+            return (true, decision == "APPROVED" ? "Đã duyệt vai trò (chế độ xem thử)." : "Đã từ chối yêu cầu (chế độ xem thử).");
+        }
+        finally
+        {
+            accountGate.Release();
+        }
+    }
 }
 
 // Dich vu duyet yeu cau cho duyet mo phong (chi dung cho che do xem thu giao dien --admin-ui-preview).
-public sealed class SimulatedPendingAdminService : IAdminService
+public sealed class SimulatedPendingAdminService(SimulatedUserManagementService accounts) : IAdminService
 {
-    private readonly List<User> pendingUsers =
-    [
-        new(2011, "BV-2011", "BS. Hoàng Minh Tuấn", "minhtuan@hospitalX.vn", "Cấp cứu", "Doctor", "0917890127", true, DateTime.Now.AddDays(-1), null, "", "", false, "PENDING"),
-        new(2012, "BV-2012", "ĐD. Bùi Ngọc Lan", "ngoclan@hospitalX.vn", "Hồi sức", "Nurse", "0908901238", true, DateTime.Now.AddHours(-5), null, "", "", false, "PENDING"),
-        new(2013, "BV-2013", "BS. Đặng Thảo Vy", "thaovy@hospitalX.vn", "Nội tổng hợp", "Doctor", "0934567891", true, DateTime.Now.AddHours(-2), null, "", "", false, "PENDING")
-    ];
-
-    public Task<(IReadOnlyList<User>? Users, string? Error)> LoadPendingAsync(User admin)
+    public async Task<(IReadOnlyList<User>? Users, string? Error)> LoadPendingAsync(User admin)
     {
         if (admin is not { IsAdmin: true })
-            return Task.FromResult<(IReadOnlyList<User>?, string?)>((null, "Tài khoản này không có quyền quản trị."));
-
-        lock (pendingUsers)
-            return Task.FromResult<(IReadOnlyList<User>?, string?)>((pendingUsers.ToList(), null));
+            return (null, "Tài khoản này không có quyền quản trị.");
+        var pending = await accounts.GetAllAccountsAsync(admin, status: "PENDING");
+        return (pending.Select(account => new User(account.UserId, account.StaffId, account.FullName, account.Email,
+            account.Department, account.Role, account.Phone, true, account.CreatedAt, account.LastLogin, "", "")).ToArray(), null);
     }
 
-    public Task<(bool Success, string Message)> DecideAsync(User admin, int staffUserId, string decision, string? approvedRole)
-    {
-        if (admin is not { IsAdmin: true })
-            return Task.FromResult((false, "Tài khoản này không có quyền quản trị."));
-        if (decision is not ("APPROVED" or "REJECTED"))
-            return Task.FromResult((false, "Lựa chọn xử lý không hợp lệ."));
-
-        lock (pendingUsers)
-        {
-            int idx = pendingUsers.FindIndex(u => u.UserId == staffUserId);
-            if (idx < 0)
-                return Task.FromResult((false, "Yêu cầu không còn chờ duyệt trong danh sách xem thử."));
-
-            var target = pendingUsers[idx];
-            if (decision == "APPROVED" && !string.Equals(approvedRole, target.RequestedRole, StringComparison.Ordinal))
-                return Task.FromResult((false, "Chỉ được duyệt đúng vai trò nhân viên đã đề nghị."));
-
-            pendingUsers.RemoveAt(idx);
-            string msg = decision == "APPROVED"
-                ? "Đã duyệt vai trò (chế độ xem thử)."
-                : "Đã từ chối yêu cầu (chế độ xem thử).";
-            return Task.FromResult((true, msg));
-        }
-    }
+    public Task<(bool Success, string Message)> DecideAsync(User admin, int staffUserId, string decision, string? approvedRole) =>
+        accounts.DecidePendingAsync(admin, staffUserId, decision, approvedRole);
 
     public Task<(bool Success, string Message)> RevokeSessionsAsync(User admin, string targetStaffId) =>
         UnsupportedOperation();

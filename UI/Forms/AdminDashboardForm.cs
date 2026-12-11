@@ -333,10 +333,11 @@ public partial class AdminDashboardForm : AppForm
                         decisionLog.Decision == "APPROVED" ? "Phê duyệt tài khoản nhân sự" : "Từ chối hồ sơ đăng ký",
                         "INFO",
                         "SUCCESS",
-                        "POST /api/admin/users/{id}/decision",
+                        $"POST /api/admin/users/{decisionLog.TargetUserId}/decision",
                         $"Quản trị viên {decisionLog.AdminStaffId} xử lý {decisionLog.Decision} cho {decisionLog.TargetStaffId} ({decisionLog.TargetName}).",
                         System.Text.Json.JsonSerializer.Serialize(new
                         {
+                            targetUserId = decisionLog.TargetUserId,
                             targetStaffId = decisionLog.TargetStaffId,
                             targetName = decisionLog.TargetName,
                             decision = decisionLog.Decision,

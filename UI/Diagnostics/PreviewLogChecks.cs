@@ -48,7 +48,13 @@ internal static class PreviewLogChecks
         if ((await service.GetLogsAsync(admin, address.ToString())).Single().IpAddress != address.ToString())
             throw new InvalidOperationException("The supplied request address must be preserved and searchable.");
 
-        var pending = new SimulatedPendingAdminService();
+        var accounts = new SimulatedUserManagementService(service);
+        var pending = new SimulatedPendingAdminService(accounts);
+        var request = (await pending.LoadPendingAsync(admin)).Users!.First();
+        if (!(await pending.DecideAsync(admin, request.UserId, "APPROVED", request.RequestedRole)).Success ||
+            (await accounts.GetAllAccountsAsync(admin)).Single(account => account.UserId == request.UserId).Status != "ACTIVE" ||
+            (await pending.LoadPendingAsync(admin)).Users!.Any(account => account.UserId == request.UserId))
+            throw new InvalidOperationException("Approval and account management must share the same preview account.");
         if ((await pending.SuspendUserAsync(admin, admin.StaffId)).Success ||
             (await pending.UnsuspendUserAsync(admin, admin.StaffId)).Success ||
             (await pending.RevokeSessionsAsync(admin, admin.StaffId)).Success)
@@ -58,7 +64,6 @@ internal static class PreviewLogChecks
             (await pending.RevokeSessionsAsync(admin, "BV-9999")).Success)
             throw new InvalidOperationException("The approval preview must not report account changes for unknown staff.");
 
-        var accounts = new SimulatedUserManagementService(service);
         var otherAdmin = admin with { UserId = 2, StaffId = "TEST-02" };
         await accounts.GetAllAccountsAsync(admin);
         if ((await accounts.GetAllAccountsAsync(otherAdmin)).Any(account => account.StaffId == admin.StaffId))
