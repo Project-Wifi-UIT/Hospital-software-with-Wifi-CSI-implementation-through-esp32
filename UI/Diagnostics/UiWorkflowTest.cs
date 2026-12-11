@@ -48,6 +48,8 @@ internal static class UiWorkflowTest
         var failedRow = logRows.Cast<DataGridViewRow>().Single(row => row.Tag is Models.AdminSystemLogEntry { Status: "failed" });
         if (failedRow.Cells["colStatus"].Style.Font?.Bold != true)
             throw new InvalidOperationException("Log status highlighting must be case-insensitive.");
+        if (LogDetailForm.FormatSeverity(null) != "Chưa ghi nhận" || LogDetailForm.FormatStatus(null) != "Chưa ghi nhận")
+            throw new InvalidOperationException("Log details must label missing severity and status values.");
 
         var delayed = new PreviewLogChecks.DelayedLogService();
         using var refreshing = new AdminDashboardForm(admin, logService: delayed)

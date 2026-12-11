@@ -57,8 +57,19 @@ internal static class PreviewLogChecks
         var accounts = new SimulatedUserManagementService(service);
         var otherAdmin = admin with { UserId = 2, StaffId = "TEST-02" };
         await accounts.GetAllAccountsAsync(admin);
-        if ((await accounts.GetAllAccountsAsync(otherAdmin)).Any(account => account.StaffId == admin.StaffId) ||
-            (await accounts.DeleteAccountAsync(otherAdmin, admin.StaffId)).Success)
+        if ((await accounts.GetAllAccountsAsync(otherAdmin)).Any(account => account.StaffId == admin.StaffId))
             throw new InvalidOperationException("Preview sessions must not add the viewer to the shared account list.");
+        if ((await accounts.DeleteAccountAsync(otherAdmin, admin.StaffId)).Success)
+            throw new InvalidOperationException("A preview admin cannot delete another session's viewer.");
+
+        string target = (await accounts.GetAllAccountsAsync(admin)).First(account => account.Status == "ACTIVE" && !account.IsAdmin).StaffId;
+        var concurrentDeletes = await Task.WhenAll(Enumerable.Range(0, 24).Select(_ => Task.Run(async () =>
+        {
+            await accounts.GetAllAccountsAsync(admin);
+            return await accounts.DeleteAccountAsync(admin, target);
+        })));
+        if (concurrentDeletes.Count(result => result.Success) != 1 ||
+            (await accounts.GetAllAccountsAsync(admin)).Any(account => account.StaffId == target))
+            throw new InvalidOperationException("Concurrent preview account actions must delete a target only once.");
     }
 }

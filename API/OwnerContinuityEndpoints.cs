@@ -154,7 +154,7 @@ internal static class OwnerContinuityEndpoints
             var probe = new AuthorityGrant(Guid.NewGuid(), target.UserId, target.StaffId, AuthorityRole.Owner, "*",
                 ScopedAuthority.RolePowers(AuthorityRole.Owner), AuthorityPower.None, AuthorityKind.Appointment,
                 now, input.ValidUntil, ContinuityId: Guid.NewGuid());
-            if (!ScopedAuthority.ValidTerms(probe) || !authority.Eligible(probe, target))
+            if (!ScopedAuthority.ValidTerms(probe) || !authority.Eligible(probe, target, ownerSuccession: true))
                 return (null, Forbidden());
 
             proposalId = Guid.NewGuid();
@@ -210,7 +210,7 @@ internal static class OwnerContinuityEndpoints
         var replacement = new AuthorityGrant(nextGrantId, target.UserId, target.StaffId, AuthorityRole.Owner, "*",
             ScopedAuthority.RolePowers(AuthorityRole.Owner), AuthorityPower.None, AuthorityKind.Appointment,
             now, proposal.ValidUntil, Issued: proposal.Proposed, Approval: AuthorityDecision.From(actor, now), ContinuityId: proposal.Id);
-        if (!ScopedAuthority.ValidTerms(replacement) || !authority.Eligible(replacement, target))
+        if (!ScopedAuthority.ValidTerms(replacement) || !authority.Eligible(replacement, target, ownerSuccession: true))
             return Forbidden();
 
         if (!await accounts.RevokePrivilegedSessions(verifierUser, outgoing, "owner-transfer-revoke-sessions", actor.Id))
@@ -280,7 +280,7 @@ internal static class OwnerContinuityEndpoints
             var probe = new AuthorityGrant(Guid.NewGuid(), target.UserId, target.StaffId, AuthorityRole.Owner, "*",
                 ScopedAuthority.RolePowers(AuthorityRole.Owner), AuthorityPower.None, AuthorityKind.Appointment,
                 now, input.ValidUntil, ContinuityId: Guid.NewGuid());
-            if (!ScopedAuthority.ValidTerms(probe) || !authority.Eligible(probe, target, ownerRecovery: true))
+            if (!ScopedAuthority.ValidTerms(probe) || !authority.Eligible(probe, target, ownerSuccession: true))
                 return (null, Forbidden());
 
             recoveryId = Guid.NewGuid();
@@ -343,7 +343,7 @@ internal static class OwnerContinuityEndpoints
         var replacement = new AuthorityGrant(nextGrantId, target.UserId, target.StaffId, AuthorityRole.Owner, "*",
             ScopedAuthority.RolePowers(AuthorityRole.Owner), AuthorityPower.None, AuthorityKind.Appointment,
             now, proposal.ValidUntil, Issued: proposal.FirstApproval, Approval: AuthorityDecision.From(actor, now), ContinuityId: proposal.Id);
-        if (!ScopedAuthority.ValidTerms(replacement) || !authority.Eligible(replacement, target, ownerRecovery: true))
+        if (!ScopedAuthority.ValidTerms(replacement) || !authority.Eligible(replacement, target, ownerSuccession: true))
             return Forbidden();
 
         if (formerUser is not null && formerUser.UserId == proposal.FormerAccountId && formerUser.UserId != verifierUser.UserId &&

@@ -381,9 +381,8 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
                 await IsPendingVerificationAsync(row.StaffId, default) ||
                 await users.FindAsync(row.StaffId) is not { ApprovalStatus: "APPROVED" } person ||
                 person.UserId != row.AccountId || person.StaffId != row.StaffId ||
-                !Eligible(row, person, ownerRecovery: row.Role == AuthorityRole.Owner &&
-                    ledger?.OwnerRecoveries.Any(recovery => recovery.Id == row.ContinuityId &&
-                        recovery.ReplacementAppointmentId == key && recovery.SecondApproval is not null) == true)) return null;
+                !Eligible(row, person, ownerSuccession: row.Role == AuthorityRole.Owner && ledger is not null &&
+                    ledger.OwnerBootstrap?.Id != row.ContinuityId && VerifyOwnerContinuity(row, ledger))) return null;
 
             if (roots.ContainsKey(key))
                 return ledger?.RevokedRoots.Contains(key) == true ? null : (row.IsRootRole ? row : null);
@@ -413,14 +412,13 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
     /// <summary>Đối chiếu điều kiện tài khoản và đơn vị trước khi cho nhận bổ nhiệm.</summary>
     /// <param name="row">Vai trò và đơn vị định cấp hoặc đang được xác minh.</param>
     /// <param name="person">Tài khoản do kho người dùng trả về.</param>
-    public bool Eligible(AuthorityGrant row, User person, bool ownerRecovery = false)
+    public bool Eligible(AuthorityGrant row, User person, bool ownerSuccession = false)
     {
         if (person.ApprovalStatus != "APPROVED") return false;
-        // Trusted root configuration and two-person recovery can establish Owner authority.
-        // ResolveAsync still verifies the completed recovery record before using a grant.
+        // Trusted root configuration or an independently verified succession establishes Owner authority.
         if (row.Role == AuthorityRole.Owner && row.Scope == "*" &&
             row.AccountId == person.UserId && row.StaffId == person.StaffId &&
-            (ownerRecovery || (roots.TryGetValue(row.Id, out var configured) && configured == row)))
+            (ownerSuccession || (roots.TryGetValue(row.Id, out var configured) && configured == row)))
             return true;
         var personScopes = Scopes(person);
         bool scopeMatch = personScopes.Contains("*", StringComparer.Ordinal) || personScopes.Contains(row.Scope, StringComparer.Ordinal);

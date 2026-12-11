@@ -348,6 +348,7 @@ public sealed class SimulatedAdminLogService : IAdminLogService
 public sealed class SimulatedUserManagementService : IUserManagementService
 {
     private readonly IAdminLogService? logService;
+    private readonly SemaphoreSlim accountGate = new(1);
     private readonly List<ManagedAccountSummary> accounts;
     private readonly Dictionary<string, string> statusBeforeBlock = new(StringComparer.OrdinalIgnoreCase);
 
@@ -368,39 +369,46 @@ public sealed class SimulatedUserManagementService : IUserManagementService
         ];
     }
 
-    public Task<IReadOnlyList<ManagedAccountSummary>> GetAllAccountsAsync(
+    public async Task<IReadOnlyList<ManagedAccountSummary>> GetAllAccountsAsync(
         User admin,
         string? keyword = null,
         string? status = null)
     {
         if (admin is not { IsAdmin: true })
-            return Task.FromResult<IReadOnlyList<ManagedAccountSummary>>([]);
+            return [];
 
-        string search = (keyword ?? "").Trim();
-        IEnumerable<ManagedAccountSummary> query = accounts;
-        if (!accounts.Any(account => IsSelf(admin, account.StaffId)))
-            query = query.Prepend(CurrentAdminSummary(admin));
-
-        if (!string.IsNullOrEmpty(search))
+        await accountGate.WaitAsync();
+        try
         {
-            query = query.Where(a =>
-                a.StaffId.Contains(search, StringComparison.OrdinalIgnoreCase)
-                || a.FullName.Contains(search, StringComparison.OrdinalIgnoreCase)
-                || a.Email.Contains(search, StringComparison.OrdinalIgnoreCase)
-                || a.Department.Contains(search, StringComparison.OrdinalIgnoreCase)
-                || a.Role.Contains(search, StringComparison.OrdinalIgnoreCase));
-        }
+            string search = (keyword ?? "").Trim();
+            IEnumerable<ManagedAccountSummary> query = accounts;
+            if (!accounts.Any(account => IsSelf(admin, account.StaffId)))
+                query = query.Prepend(CurrentAdminSummary(admin));
 
-        if (!string.IsNullOrWhiteSpace(status))
+            if (!string.IsNullOrEmpty(search))
+            {
+                query = query.Where(a =>
+                    a.StaffId.Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || a.FullName.Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || a.Email.Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || a.Department.Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || a.Role.Contains(search, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                query = query.Where(a => string.Equals(a.Status, status, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return query.OrderByDescending(a => string.Equals(a.StaffId, admin.StaffId, StringComparison.OrdinalIgnoreCase))
+                     .ThenBy(a => a.Status == "BLOCKED" ? 1 : 0)
+                     .ThenBy(a => a.StaffId, StringComparer.OrdinalIgnoreCase)
+                     .ToList();
+        }
+        finally
         {
-            query = query.Where(a => string.Equals(a.Status, status, StringComparison.OrdinalIgnoreCase));
+            accountGate.Release();
         }
-
-        return Task.FromResult<IReadOnlyList<ManagedAccountSummary>>(
-            query.OrderByDescending(a => string.Equals(a.StaffId, admin.StaffId, StringComparison.OrdinalIgnoreCase))
-                 .ThenBy(a => a.Status == "BLOCKED" ? 1 : 0)
-                 .ThenBy(a => a.StaffId, StringComparer.OrdinalIgnoreCase)
-                 .ToList());
     }
 
     public async Task<AdminActionResult> SetBlockedAsync(
@@ -419,74 +427,82 @@ public sealed class SimulatedUserManagementService : IUserManagementService
         if (IsSelf(admin, target))
             return new(false, "Quản trị viên không được phép tự chặn hoặc tự xóa tài khoản của chính mình.");
 
-        int idx = accounts.FindIndex(a => string.Equals(a.StaffId, target, StringComparison.OrdinalIgnoreCase));
-        if (idx < 0)
-            return new(false, $"Không tìm thấy tài khoản {target} trong hệ thống.");
-
-        var current = accounts[idx];
-        if (current.IsAdmin)
-            return new(false, "Không thể thay đổi trạng thái tài khoản quản trị.");
-        if (block)
+        await accountGate.WaitAsync();
+        try
         {
-            if (current.Status == "BLOCKED")
-                return new(false, $"Tài khoản {current.StaffId} đã ở trạng thái bị chặn.");
+            int idx = accounts.FindIndex(a => string.Equals(a.StaffId, target, StringComparison.OrdinalIgnoreCase));
+            if (idx < 0)
+                return new(false, $"Không tìm thấy tài khoản {target} trong hệ thống.");
 
-            statusBeforeBlock[current.StaffId] = current.Status;
-            string note = string.IsNullOrWhiteSpace(reason) ? "Đã bị quản trị viên chặn" : reason.Trim();
-            accounts[idx] = current with { Status = "BLOCKED", StatusNote = note };
+            var current = accounts[idx];
+            if (current.IsAdmin)
+                return new(false, "Không thể thay đổi trạng thái tài khoản quản trị.");
+            if (block)
+            {
+                if (current.Status == "BLOCKED")
+                    return new(false, $"Tài khoản {current.StaffId} đã ở trạng thái bị chặn.");
+
+                statusBeforeBlock[current.StaffId] = current.Status;
+                string note = string.IsNullOrWhiteSpace(reason) ? "Đã bị quản trị viên chặn" : reason.Trim();
+                accounts[idx] = current with { Status = "BLOCKED", StatusNote = note };
+
+                if (logService is not null)
+                {
+                    await logService.RecordActionAsync(
+                        admin,
+                        "Chặn tài khoản nhân viên",
+                        "WARNING",
+                        "SUCCESS",
+                        $"PUT /api/admin/users/{current.StaffId}/suspend",
+                        $"Quản trị viên {admin.StaffId} đã chặn tài khoản {current.StaffId} ({current.FullName}).",
+                        System.Text.Json.JsonSerializer.Serialize(new
+                        {
+                            targetStaffId = current.StaffId,
+                            targetName = current.FullName,
+                            previousStatus = current.Status,
+                            newStatus = "BLOCKED",
+                            tokenVersionIncremented = true
+                        }),
+                        $"Đã chặn tài khoản {current.StaffId} và thu hồi phiên đăng nhập hiện hành.");
+                }
+
+                return new(true, $"Đã chặn tài khoản {current.StaffId} ({current.FullName}) thành công.");
+            }
+
+            if (current.Status != "BLOCKED")
+                return new(false, $"Tài khoản {current.StaffId} hiện không bị chặn.");
+
+            string restoredStatus = statusBeforeBlock.TryGetValue(current.StaffId, out var prev) && prev is "ACTIVE" or "PENDING"
+                ? prev
+                : "ACTIVE";
+            statusBeforeBlock.Remove(current.StaffId);
+            accounts[idx] = current with { Status = restoredStatus, StatusNote = "Đã mở khóa bởi quản trị viên" };
 
             if (logService is not null)
             {
                 await logService.RecordActionAsync(
                     admin,
-                    "Chặn tài khoản nhân viên",
-                    "WARNING",
+                    "Bỏ chặn tài khoản nhân viên",
+                    "INFO",
                     "SUCCESS",
-                    $"PUT /api/admin/users/{current.StaffId}/suspend",
-                    $"Quản trị viên {admin.StaffId} đã chặn tài khoản {current.StaffId} ({current.FullName}).",
+                    $"PUT /api/admin/users/{current.StaffId}/unsuspend",
+                    $"Quản trị viên {admin.StaffId} đã bỏ chặn tài khoản {current.StaffId} ({current.FullName}).",
                     System.Text.Json.JsonSerializer.Serialize(new
                     {
                         targetStaffId = current.StaffId,
                         targetName = current.FullName,
-                        previousStatus = current.Status,
-                        newStatus = "BLOCKED",
-                        tokenVersionIncremented = true
+                        previousStatus = "BLOCKED",
+                        restoredStatus
                     }),
-                    $"Đã chặn tài khoản {current.StaffId} và thu hồi phiên đăng nhập hiện hành.");
+                    $"Đã khôi phục trạng thái {(restoredStatus == "PENDING" ? "Chờ duyệt" : "Hoạt động")} cho tài khoản {current.StaffId}.");
             }
 
-            return new(true, $"Đã chặn tài khoản {current.StaffId} ({current.FullName}) thành công.");
+            return new(true, $"Đã bỏ chặn tài khoản {current.StaffId} ({current.FullName}) thành công.");
         }
-
-        if (current.Status != "BLOCKED")
-            return new(false, $"Tài khoản {current.StaffId} hiện không bị chặn.");
-
-        string restoredStatus = statusBeforeBlock.TryGetValue(current.StaffId, out var prev) && prev is "ACTIVE" or "PENDING"
-            ? prev
-            : "ACTIVE";
-        statusBeforeBlock.Remove(current.StaffId);
-        accounts[idx] = current with { Status = restoredStatus, StatusNote = "Đã mở khóa bởi quản trị viên" };
-
-        if (logService is not null)
+        finally
         {
-            await logService.RecordActionAsync(
-                admin,
-                "Bỏ chặn tài khoản nhân viên",
-                "INFO",
-                "SUCCESS",
-                $"PUT /api/admin/users/{current.StaffId}/unsuspend",
-                $"Quản trị viên {admin.StaffId} đã bỏ chặn tài khoản {current.StaffId} ({current.FullName}).",
-                System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    targetStaffId = current.StaffId,
-                    targetName = current.FullName,
-                    previousStatus = "BLOCKED",
-                    restoredStatus
-                }),
-                $"Đã khôi phục trạng thái {(restoredStatus == "PENDING" ? "Chờ duyệt" : "Hoạt động")} cho tài khoản {current.StaffId}.");
+            accountGate.Release();
         }
-
-        return new(true, $"Đã bỏ chặn tài khoản {current.StaffId} ({current.FullName}) thành công.");
     }
 
     public async Task<AdminActionResult> DeleteAccountAsync(
@@ -504,39 +520,47 @@ public sealed class SimulatedUserManagementService : IUserManagementService
         if (IsSelf(admin, target))
             return new(false, "Quản trị viên không được phép tự chặn hoặc tự xóa tài khoản của chính mình.");
 
-        int idx = accounts.FindIndex(a => string.Equals(a.StaffId, target, StringComparison.OrdinalIgnoreCase));
-        if (idx < 0)
-            return new(false, $"Không tìm thấy tài khoản {target} trong hệ thống.");
-
-        var removed = accounts[idx];
-        if (removed.IsAdmin)
-            return new(false, "Không thể xóa tài khoản quản trị.");
-        accounts.RemoveAt(idx);
-        statusBeforeBlock.Remove(removed.StaffId);
-
-        if (logService is not null)
+        await accountGate.WaitAsync();
+        try
         {
-            string note = string.IsNullOrWhiteSpace(reason) ? "Xóa tài khoản theo yêu cầu quản trị" : reason.Trim();
-            await logService.RecordActionAsync(
-                admin,
-                "Xóa tài khoản khỏi hệ thống",
-                "CRITICAL",
-                "SUCCESS",
-                $"DELETE /api/admin/users/{removed.StaffId}",
-                $"Quản trị viên {admin.StaffId} đã xóa vĩnh viễn tài khoản {removed.StaffId} ({removed.FullName}).",
-                System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    targetUserId = removed.UserId,
-                    targetStaffId = removed.StaffId,
-                    targetName = removed.FullName,
-                    department = removed.Department,
-                    role = removed.Role,
-                    reason = note
-                }),
-                $"Đã xóa tài khoản {removed.StaffId} và ghi nhận vào nhật ký kiểm toán.");
-        }
+            int idx = accounts.FindIndex(a => string.Equals(a.StaffId, target, StringComparison.OrdinalIgnoreCase));
+            if (idx < 0)
+                return new(false, $"Không tìm thấy tài khoản {target} trong hệ thống.");
 
-        return new(true, $"Đã xóa tài khoản {removed.StaffId} ({removed.FullName}) khỏi hệ thống.");
+            var removed = accounts[idx];
+            if (removed.IsAdmin)
+                return new(false, "Không thể xóa tài khoản quản trị.");
+            accounts.RemoveAt(idx);
+            statusBeforeBlock.Remove(removed.StaffId);
+
+            if (logService is not null)
+            {
+                string note = string.IsNullOrWhiteSpace(reason) ? "Xóa tài khoản theo yêu cầu quản trị" : reason.Trim();
+                await logService.RecordActionAsync(
+                    admin,
+                    "Xóa tài khoản khỏi hệ thống",
+                    "CRITICAL",
+                    "SUCCESS",
+                    $"DELETE /api/admin/users/{removed.StaffId}",
+                    $"Quản trị viên {admin.StaffId} đã xóa vĩnh viễn tài khoản {removed.StaffId} ({removed.FullName}).",
+                    System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        targetUserId = removed.UserId,
+                        targetStaffId = removed.StaffId,
+                        targetName = removed.FullName,
+                        department = removed.Department,
+                        role = removed.Role,
+                        reason = note
+                    }),
+                    $"Đã xóa tài khoản {removed.StaffId} và ghi nhận vào nhật ký kiểm toán.");
+            }
+
+            return new(true, $"Đã xóa tài khoản {removed.StaffId} ({removed.FullName}) khỏi hệ thống.");
+        }
+        finally
+        {
+            accountGate.Release();
+        }
     }
 
     private static ManagedAccountSummary CurrentAdminSummary(User admin) =>

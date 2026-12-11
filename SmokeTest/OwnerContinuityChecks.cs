@@ -46,7 +46,7 @@ internal static class OwnerContinuityChecks
         foreach (var (id, user) in users.Users)
         {
             string prefix = $"--ScopedAuthority:People:{user.StaffId}:";
-            if (id != 8) settings.AddRange([prefix + "AccountId=" + id, prefix + (id == 2 ? "Scopes:0=Imaging" : "Scopes:0=*")]);
+            if (id != 8) settings.AddRange([prefix + "AccountId=" + id, prefix + (id is 2 or 6 ? "Scopes:0=Imaging" : "Scopes:0=*")]);
         }
 
         var repository = new MemoryOperations(users);
