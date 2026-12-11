@@ -384,14 +384,18 @@ public partial class AdminDashboardForm : AppForm
             // Khoi thong tin co ban Admin: do chieu cao chu thuc te theo DPI de khong bao gio bi cat dong tieu de hoac gia tri.
             pnlAdminInfoCard.Padding = ScalePadding(14, 10, 14, 10);
             int infoInnerW = Math.Max(ScalePx(180), availW - pnlAdminInfoCard.Padding.Horizontal);
-            int colInnerW = Math.Max(1, narrow ? infoInnerW : infoInnerW * 30 / 100 - ScalePx(12));
+            const int nameColumnPercent = 40;
+            const int detailColumnPercent = 30;
+            int nameWidth = Math.Max(1, narrow ? infoInnerW : infoInnerW * nameColumnPercent / 100 - ScalePx(12));
+            int staffIdWidth = Math.Max(1, narrow ? infoInnerW : infoInnerW * detailColumnPercent / 100 - ScalePx(12));
+            int phoneWidth = Math.Max(1, narrow ? infoInnerW : infoInnerW * detailColumnPercent / 100);
 
-            int capH = Math.Max(MeasureTextHeight(lblAdminNameCaption, colInnerW, ScalePx(18), multiLine: true),
-                Math.Max(MeasureTextHeight(lblAdminStaffIdCaption, colInnerW, ScalePx(18), multiLine: true),
-                    MeasureTextHeight(lblAdminPhoneCaption, colInnerW, ScalePx(18), multiLine: true)));
-            int valH = Math.Max(MeasureTextHeight(lblAdminNameValue, colInnerW, ScalePx(24), multiLine: true),
-                Math.Max(MeasureTextHeight(lblAdminStaffIdValue, colInnerW, ScalePx(24), multiLine: true),
-                    MeasureTextHeight(lblAdminPhoneValue, colInnerW, ScalePx(24), multiLine: true)));
+            int capH = Math.Max(MeasureTextHeight(lblAdminNameCaption, nameWidth, ScalePx(18), multiLine: true),
+                Math.Max(MeasureTextHeight(lblAdminStaffIdCaption, staffIdWidth, ScalePx(18), multiLine: true),
+                    MeasureTextHeight(lblAdminPhoneCaption, phoneWidth, ScalePx(18), multiLine: true)));
+            int valH = Math.Max(MeasureTextHeight(lblAdminNameValue, nameWidth, ScalePx(24), multiLine: true),
+                Math.Max(MeasureTextHeight(lblAdminStaffIdValue, staffIdWidth, ScalePx(24), multiLine: true),
+                    MeasureTextHeight(lblAdminPhoneValue, phoneWidth, ScalePx(24), multiLine: true)));
             lblAdminNameCaption.Height = lblAdminStaffIdCaption.Height = lblAdminPhoneCaption.Height = capH;
 
             Padding infoCellPad = narrow ? ScalePadding(0, 2, 0, 2) : ScalePadding(0, 0, 12, 0);
@@ -425,9 +429,9 @@ public partial class AdminDashboardForm : AppForm
             {
                 tblAdminInfo.ColumnCount = 3;
                 tblAdminInfo.RowCount = 1;
-                tblAdminInfo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
-                tblAdminInfo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
-                tblAdminInfo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
+                tblAdminInfo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, nameColumnPercent));
+                tblAdminInfo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, detailColumnPercent));
+                tblAdminInfo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, detailColumnPercent));
                 tblAdminInfo.RowStyles.Add(new RowStyle(SizeType.Absolute, infoCellH));
 
                 tblAdminInfo.Controls.Add(pnlInfoName, 0, 0);

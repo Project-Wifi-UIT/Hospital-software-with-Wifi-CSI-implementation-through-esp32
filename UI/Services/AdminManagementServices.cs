@@ -41,11 +41,11 @@ public sealed class SimulatedAdminLogService : IAdminLogService
                 "INFO",
                 "SUCCESS",
                 "100.125.141.10",
-                "POST /api/admin/users/104/decision",
+                "POST /api/admin/users/110/decision",
                 "Duyệt hồ sơ BS. Trần Quốc Bảo với vai trò Doctor tại khoa Cấp cứu.",
                 """
                 {
-                  "targetUserId": 104,
+                  "targetUserId": 110,
                   "targetStaffId": "BV-1004",
                   "decision": "APPROVED",
                   "requestedRole": "Doctor",
@@ -224,11 +224,11 @@ public sealed class SimulatedAdminLogService : IAdminLogService
                 "INFO",
                 "SUCCESS",
                 "100.125.141.10",
-                "POST /api/admin/users/109/decision",
+                "POST /api/admin/users/111/decision",
                 "Từ chối yêu cầu đăng ký BV-1099 do sai thông tin mã nhân viên bệnh viện.",
                 """
                 {
-                  "targetUserId": 109,
+                  "targetUserId": 111,
                   "targetStaffId": "BV-1099",
                   "decision": "REJECTED",
                   "requestedRole": "Doctor",
@@ -357,7 +357,9 @@ public sealed class SimulatedUserManagementService : IUserManagementService
             new(106, "BV-1008", "Đỗ Thành Long", "thanhlong@hospitalX.vn", "0936789016", "Nội tổng hợp", "Nurse", "BLOCKED", false, now.AddMonths(-2), now.AddDays(-12), "Đã chặn theo quyết định quản trị"),
             new(107, "BV-1012", "BS. Hoàng Minh Tuấn", "minhtuan@hospitalX.vn", "0917890127", "Cấp cứu", "Doctor", "PENDING", false, now.AddDays(-1), null, "Đang chờ Admin phê duyệt"),
             new(108, "BV-1015", "ĐD. Bùi Ngọc Lan", "ngoclan@hospitalX.vn", "0908901238", "Hồi sức", "Nurse", "PENDING", false, now.AddHours(-5), null, "Đang chờ Admin phê duyệt"),
-            new(109, "BV-2013", "BS. Đặng Thảo Vy", "thaovy@hospitalX.vn", "0934567891", "Nội tổng hợp", "Doctor", "PENDING", false, now.AddHours(-2), null, "Đang chờ Admin phê duyệt")
+            new(109, "BV-2013", "BS. Đặng Thảo Vy", "thaovy@hospitalX.vn", "0934567891", "Nội tổng hợp", "Doctor", "PENDING", false, now.AddHours(-2), null, "Đang chờ Admin phê duyệt"),
+            new(110, "BV-1004", "BS. Trần Quốc Bảo", "quocbao@example.test", "", "Cấp cứu", "Doctor", "ACTIVE", false, now.AddDays(-3), null),
+            new(111, "BV-1099", "Hồ sơ mẫu BV-1099", "bv1099@example.test", "", "", "Doctor", "REJECTED", false, now.AddDays(-2), null)
         ];
     }
 

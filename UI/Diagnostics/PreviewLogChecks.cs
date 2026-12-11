@@ -53,6 +53,17 @@ internal static class PreviewLogChecks
 
         var accounts = new SimulatedUserManagementService(service);
         var pending = new SimulatedPendingAdminService(accounts);
+        var sampleAccounts = await accounts.GetAllAccountsAsync(admin);
+        foreach (var entry in (await service.GetLogsAsync(admin)).Where(log => log.Endpoint.EndsWith("/decision", StringComparison.Ordinal)))
+        {
+            using var sample = System.Text.Json.JsonDocument.Parse(entry.DetailPayload);
+            int accountId = sample.RootElement.GetProperty("targetUserId").GetInt32();
+            var account = sampleAccounts.Single(row => row.UserId == accountId);
+            string expectedStatus = sample.RootElement.GetProperty("decision").GetString() == "APPROVED" ? "ACTIVE" : "REJECTED";
+            if (account.StaffId != sample.RootElement.GetProperty("targetStaffId").GetString() ||
+                account.Status != expectedStatus || entry.Endpoint != $"POST /api/admin/users/{accountId}/decision")
+                throw new InvalidOperationException("A seeded approval log must identify the matching preview account.");
+        }
         var request = (await pending.LoadPendingAsync(admin)).Users!.First();
         if (!(await pending.DecideAsync(admin, request.UserId, "APPROVED", request.RequestedRole)).Success ||
             (await accounts.GetAllAccountsAsync(admin)).Single(account => account.UserId == request.UserId).Status != "ACTIVE" ||

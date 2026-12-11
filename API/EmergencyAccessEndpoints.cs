@@ -153,8 +153,9 @@ internal static class EmergencyAccessEndpoints
             return await workflow.ChangeAndAuditAsync<EmergencyLedger, IResult>(StateKey,
                 previous => Task.FromResult(change(previous)), cancellationToken);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.SqlClient.SqlException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            System.Diagnostics.Trace.TraceError("Emergency grant change failed: {0}", ex);
             return DowntimeDenied();
         }
     }
@@ -172,6 +173,8 @@ internal static class EmergencyAccessEndpoints
         {
             if (previous is null || !previous.Grants.TryGetValue(id, out var grant))
                 return (null, Results.NotFound(), null);
+            // Grant holders can relinquish their own access after a change of assigned unit.
+            // A reviewer acting on someone else's grant must still cover the grant's unit.
             bool allowed = actor.SamePerson(grant.AccountId, grant.StaffId) ||
                 actor.Covers(grant.Scope) && (actor.Has(AuthorityPower.ReviewEmergency) ||
                     actor.Role is AuthorityRole.ClinicalLeader or AuthorityRole.DirectorOfNursing);

@@ -216,17 +216,23 @@ public partial class LogDetailForm : AppForm
         }
     }
 
-    private void ApplyStatusColors(string status)
+    private void ApplyStatusColors(string? status)
     {
         if (string.Equals(status, "SUCCESS", StringComparison.OrdinalIgnoreCase))
         {
             lblStatusBadge.BackColor = Color.FromArgb(232, 247, 239);
             lblStatusBadge.ForeColor = Green;
         }
-        else
+        else if (string.Equals(status, "FAILED", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(status, "DENIED", StringComparison.OrdinalIgnoreCase))
         {
             lblStatusBadge.BackColor = Color.FromArgb(255, 236, 238);
             lblStatusBadge.ForeColor = Red;
+        }
+        else
+        {
+            lblStatusBadge.BackColor = Color.FromArgb(237, 241, 247);
+            lblStatusBadge.ForeColor = Navy;
         }
     }
 
