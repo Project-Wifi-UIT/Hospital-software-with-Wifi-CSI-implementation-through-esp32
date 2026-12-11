@@ -244,11 +244,13 @@ internal static class DicomReleaseSqlChecks
             (await repository.ReadOwnAccountActivity(actor, Guid.NewGuid(), null, token)).Count == 0 &&
             (await repository.ReadOwnAccountActivity(verifier, appointment, null, token)).Count == 0,
             "SQL account activity preserves order and filters by actor, appointment, and account action");
-        Check(await Execute(connection, $"""
+        var procedureId = await Execute(connection, $"""
             EXECUTE AS USER='hospital_app';
-            EXEC dbo.ReadOwnAccountActivity @Actor='BV-A999', @AppointmentId='{appointment:D}';
+            EXEC dbo.ReadOwnAccountActivity @Actor='BV-A999', @AppointmentId='{appointment:D}', @Id={accountActivity[1].LogId};
             REVERT;
-            """, token) is long && Convert.ToInt32(await Execute(connection, """
+            """, token);
+        Check(Convert.ToString(procedureId, System.Globalization.CultureInfo.InvariantCulture) == accountActivity[1].LogId &&
+            Convert.ToInt32(await Execute(connection, """
             EXECUTE AS USER='hospital_app';
             SELECT HAS_PERMS_BY_NAME('dbo.SecurityAuditLogs','OBJECT','SELECT');
             REVERT;

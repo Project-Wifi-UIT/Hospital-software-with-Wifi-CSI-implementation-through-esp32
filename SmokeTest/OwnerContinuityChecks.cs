@@ -7,6 +7,7 @@ using HospitalApi;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 internal static class OwnerContinuityChecks
@@ -92,6 +93,11 @@ internal static class OwnerContinuityChecks
         var bootResult = await Send(HttpMethod.Post, "api/admin/authority/owner/bootstrap", 1, 201,
             new { targetStaffId = "BV-D001", validUntil = dayEnd, evidence = "Initial hospital bootstrap" }, secret: bootstrapSecret);
         var owner1Grant = bootResult.GetProperty("id").GetGuid();
+        var workflow = app.Services.GetRequiredService<IWorkflowStore>();
+        var ledger = await app.Services.GetRequiredService<ScopedAuthority>().ReadAsync(default);
+        using var upgraded = new ScopedAuthority(new ConfigurationBuilder().Build(), users, workflow, clock, enabled: true);
+        if ((await upgraded.ResolveAsync(owner1Grant, ledger))?.Id != owner1Grant)
+            throw new Exception("A verified 0.9.1 bootstrap Owner must remain active without a directory wildcard.");
         await Send(HttpMethod.Post, "api/admin/authority/owner/bootstrap", 1, 409,
             new { targetStaffId = "BV-D001", validUntil = dayEnd, evidence = "Second bootstrap" }, secret: bootstrapSecret);
 

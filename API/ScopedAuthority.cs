@@ -380,14 +380,15 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
             if (row is null || row.Id != key || !row.Current(now) || !ValidTerms(row) ||
                 await IsPendingVerificationAsync(row.StaffId, default) ||
                 await users.FindAsync(row.StaffId) is not { ApprovalStatus: "APPROVED" } person ||
-                person.UserId != row.AccountId || person.StaffId != row.StaffId ||
-                !Eligible(row, person, ownerSuccession: row.Role == AuthorityRole.Owner && ledger is not null &&
-                    ledger.OwnerBootstrap?.Id != row.ContinuityId && VerifyOwnerContinuity(row, ledger))) return null;
+                person.UserId != row.AccountId || person.StaffId != row.StaffId) return null;
+
+            bool verifiedOwner = ledger is not null && VerifyOwnerContinuity(row, ledger);
+            if (!Eligible(row, person, ownerContinuity: verifiedOwner)) return null;
 
             if (roots.ContainsKey(key))
                 return ledger?.RevokedRoots.Contains(key) == true ? null : (row.IsRootRole ? row : null);
             if (row.Role == AuthorityRole.Owner)
-                return ledger is not null && VerifyOwnerContinuity(row, ledger) ? row : null;
+                return verifiedOwner ? row : null;
             if (row.Issued is not { } issuance ||
                 await Resolve(issuance.AppointmentId) is not { } issuer ||
                 !Matches(issuance, issuer) ||
@@ -412,15 +413,18 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
     /// <summary>Đối chiếu điều kiện tài khoản và đơn vị trước khi cho nhận bổ nhiệm.</summary>
     /// <param name="row">Vai trò và đơn vị định cấp hoặc đang được xác minh.</param>
     /// <param name="person">Tài khoản do kho người dùng trả về.</param>
-    public bool Eligible(AuthorityGrant row, User person, bool ownerSuccession = false)
+    public bool Eligible(AuthorityGrant row, User person, bool ownerContinuity = false)
     {
         if (person.ApprovalStatus != "APPROVED") return false;
-        // Trusted root configuration or an independently verified succession establishes Owner authority.
+        // Trusted root configuration or a verified continuity record establishes existing Owner authority.
+        // New bootstrap requests still require an explicit hospital-wide directory scope.
         if (row.Role == AuthorityRole.Owner && row.Scope == "*" &&
             row.AccountId == person.UserId && row.StaffId == person.StaffId &&
-            (ownerSuccession || (roots.TryGetValue(row.Id, out var configured) && configured == row)))
+            (ownerContinuity || (roots.TryGetValue(row.Id, out var configured) && configured == row)))
             return true;
         var personScopes = Scopes(person);
+        // A named unit cannot authorize a hospital-wide appointment. Upgrade its verified
+        // directory entry to "*" only after confirming hospital-wide authority.
         bool scopeMatch = personScopes.Contains("*", StringComparer.Ordinal) || personScopes.Contains(row.Scope, StringComparer.Ordinal);
         if (!scopeMatch) return false;
         if (row.IsClinical) return !person.IsAdmin && person.ApprovedRole == "Doctor";
