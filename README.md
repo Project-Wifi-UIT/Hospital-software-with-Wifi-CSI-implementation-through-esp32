@@ -1,5 +1,14 @@
 # Hospital software with WiFi CSI, FHIR R4, DICOM & ABAC/CP-ABE integration
 
+## Release 0.9.3
+
+This release adds the Windows HL7 FHIR R4 Patient Portal dashboard and High-DPI responsive layout improvements from [PR #19](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/19) on top of the 0.9.2 authority hierarchy and server-backed account management.
+
+- Adds shared FHIR R4 `Patient` contracts and JSON serializer in `FHIR_R4/FhirPatientContracts.cs` (compiled into both `UI/HospitalUsers.csproj` and `API/HospitalApi.csproj`).
+- Adds `PatientPortalForm` and updates `PatientLoginForm` to display personal FHIR R4 patient demographics, treatment and room-sensor summaries, consent controls, access history, and FHIR R4 JSON export using synthetic demo data (`PatientPortalService`), kept separate from staff SQL/JWT login and admin screens.
+- Adds configurable `AppForm.SidebarCollapseWidth96` with `LogicalToDeviceUnits` scaling so forms collapse the sidebar cleanly on narrow windows and high-DPI displays.
+- No database schema changes or breaking API changes from 0.9.2.
+
 ## Release 0.9.2
 
 This release combines the 0.9.1 authority hierarchy with the Windows account-management dashboard. [PR #17](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/17) introduced the hierarchy. [PR #18](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/18) integrates the dashboard and its server-backed account actions.
