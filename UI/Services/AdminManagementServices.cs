@@ -350,7 +350,6 @@ public sealed class SimulatedUserManagementService : IUserManagementService
     private readonly IAdminLogService? logService;
     private readonly SemaphoreSlim accountGate = new(1);
     private readonly List<ManagedAccountSummary> accounts;
-    private readonly Dictionary<string, string> statusBeforeBlock = new(StringComparer.OrdinalIgnoreCase);
 
     public SimulatedUserManagementService(IAdminLogService? logService = null)
     {
@@ -440,12 +439,10 @@ public sealed class SimulatedUserManagementService : IUserManagementService
                 return new(false, "Không thể thay đổi trạng thái tài khoản quản trị.");
             if (block)
             {
-                if (current.Status == "BLOCKED")
-                    return new(false, $"Tài khoản {current.StaffId} đã ở trạng thái bị chặn.");
+                if (current.Status != "ACTIVE")
+                    return new(false, "Chỉ có thể chặn tài khoản đang hoạt động.");
 
-                statusBeforeBlock[current.StaffId] = current.Status;
                 string note = string.IsNullOrWhiteSpace(reason) ? "Đã bị quản trị viên chặn" : reason.Trim();
-                accounts[idx] = current with { Status = "BLOCKED", StatusNote = note };
 
                 if (logService is not null)
                 {
@@ -466,17 +463,12 @@ public sealed class SimulatedUserManagementService : IUserManagementService
                         $"Đã chuyển tài khoản mẫu {current.StaffId} sang trạng thái bị chặn.");
                 }
 
+                accounts[idx] = current with { Status = "BLOCKED", StatusNote = note };
                 return new(true, $"Đã chặn tài khoản {current.StaffId} ({current.FullName}) thành công.");
             }
 
             if (current.Status != "BLOCKED")
                 return new(false, $"Tài khoản {current.StaffId} hiện không bị chặn.");
-
-            string restoredStatus = statusBeforeBlock.TryGetValue(current.StaffId, out var prev) && prev is "ACTIVE" or "PENDING"
-                ? prev
-                : "ACTIVE";
-            statusBeforeBlock.Remove(current.StaffId);
-            accounts[idx] = current with { Status = restoredStatus, StatusNote = "Đã mở khóa bởi quản trị viên" };
 
             if (logService is not null)
             {
@@ -492,11 +484,12 @@ public sealed class SimulatedUserManagementService : IUserManagementService
                         targetStaffId = current.StaffId,
                         targetName = current.FullName,
                         previousStatus = "BLOCKED",
-                        restoredStatus
+                        restoredStatus = "ACTIVE"
                     }),
-                    $"Đã khôi phục trạng thái {(restoredStatus == "PENDING" ? "Chờ duyệt" : "Hoạt động")} cho tài khoản {current.StaffId}.");
+                    $"Đã khôi phục trạng thái hoạt động cho tài khoản mẫu {current.StaffId}.");
             }
 
+            accounts[idx] = current with { Status = "ACTIVE", StatusNote = "Đã mở khóa bởi quản trị viên" };
             return new(true, $"Đã bỏ chặn tài khoản {current.StaffId} ({current.FullName}) thành công.");
         }
         finally
@@ -530,8 +523,6 @@ public sealed class SimulatedUserManagementService : IUserManagementService
             var removed = accounts[idx];
             if (removed.IsAdmin)
                 return new(false, "Không thể xóa tài khoản quản trị.");
-            accounts.RemoveAt(idx);
-            statusBeforeBlock.Remove(removed.StaffId);
 
             if (logService is not null)
             {
@@ -555,6 +546,7 @@ public sealed class SimulatedUserManagementService : IUserManagementService
                     $"Đã xóa tài khoản {removed.StaffId} và ghi nhận vào nhật ký kiểm toán.");
             }
 
+            accounts.RemoveAt(idx);
             return new(true, $"Đã xóa tài khoản {removed.StaffId} ({removed.FullName}) khỏi hệ thống.");
         }
         finally
@@ -597,6 +589,21 @@ public sealed class SimulatedUserManagementService : IUserManagementService
             var target = accounts[index];
             if (decision == "APPROVED" && role != target.Role)
                 return (false, "Chỉ được duyệt đúng vai trò nhân viên đã đề nghị.");
+
+            if (logService is not null)
+                await logService.RecordActionAsync(admin,
+                    decision == "APPROVED" ? "Phê duyệt tài khoản nhân sự" : "Từ chối hồ sơ đăng ký",
+                    "INFO", "SUCCESS", $"POST /api/admin/users/{target.UserId}/decision",
+                    $"Quản trị viên {admin.StaffId} xử lý {decision} cho {target.StaffId} ({target.FullName}).",
+                    System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        targetUserId = target.UserId,
+                        targetStaffId = target.StaffId,
+                        targetName = target.FullName,
+                        decision,
+                        approvedRole = decision == "APPROVED" ? role : null
+                    }),
+                    "Đã cập nhật trạng thái tài khoản mẫu.");
 
             accounts[index] = target with { Status = decision == "APPROVED" ? "ACTIVE" : "REJECTED", StatusNote = null };
             return (true, decision == "APPROVED" ? "Đã duyệt vai trò (chế độ xem thử)." : "Đã từ chối yêu cầu (chế độ xem thử).");

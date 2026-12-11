@@ -57,19 +57,20 @@ public partial class AccountManagementForm : AppForm
     // Tai lai danh sach toan bo tai khoan tu dich vu quan ly tai khoan.
     private async Task ReloadAccountsAsync(string? selectStaffId = null)
     {
+        const string loadError = "Không thể tải danh sách tài khoản. Vui lòng thử lại.";
         SetBusy(true);
         try
         {
             var accounts = await userManagementService.GetAllAccountsAsync(admin);
             allAccounts = accounts.Select(account => account with { Status = account.Status.ToUpperInvariant() }).ToArray();
             ApplyFilter(selectStaffId);
+            if (lblThongBao.Text == loadError)
+                ShowStatus("", isError: false);
         }
         catch (Exception ex)
         {
-            allAccounts = [];
-            ApplyFilter();
             System.Diagnostics.Trace.TraceError("Admin account list refresh failed: {0}", ex);
-            ShowStatus("Không thể tải danh sách tài khoản. Vui lòng thử lại.", isError: true);
+            ShowStatus(loadError, isError: true);
         }
         finally
         {

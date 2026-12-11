@@ -135,7 +135,7 @@ partial class AccountManagementForm
         lblSummary.Name = "lblSummary";
         lblSummary.Size = new Size(768, 22);
         lblSummary.TabStop = false;
-        lblSummary.Text = "Tổng tài khoản: 0";
+        lblSummary.Text = "Đang tải danh sách tài khoản…";
 
         tblFilters.ColumnCount = 3;
         tblFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54F));

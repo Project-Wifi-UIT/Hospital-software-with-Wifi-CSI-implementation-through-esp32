@@ -213,9 +213,17 @@ public partial class MainForm : AppForm
                 lblGreeting.Location = new Point(padX, lblPageTitle.Bottom + ScalePx(4));
                 lblGreeting.Size = new Size(leftHeaderW, MeasureTextHeight(lblGreeting, leftHeaderW, ScalePx(36)));
 
-                int statusW = Math.Max(ScalePx(240), Math.Min(ScalePx(360), availW - leftHeaderW - ScalePx(12)));
+                int statusW = Math.Clamp(availW - leftHeaderW - ScalePx(12), 1, ScalePx(360));
                 lblReloadStatus.TextAlign = ContentAlignment.TopRight;
-                lblReloadStatus.Location = new Point(Content.ClientSize.Width - padX - statusW, btnTaiLai.Bottom + ScalePx(4));
+                if (statusW < ScalePx(240))
+                {
+                    statusW = availW;
+                    lblReloadStatus.Location = new Point(padX, Math.Max(lblGreeting.Bottom, btnTaiLai.Bottom) + ScalePx(4));
+                }
+                else
+                {
+                    lblReloadStatus.Location = new Point(Content.ClientSize.Width - padX - statusW, btnTaiLai.Bottom + ScalePx(4));
+                }
                 lblReloadStatus.Size = new Size(statusW, MeasureTextHeight(lblReloadStatus, statusW, ScalePx(22), multiLine: true));
 
                 int subtitleY = Math.Max(lblGreeting.Bottom, lblReloadStatus.Bottom) + ScalePx(4);

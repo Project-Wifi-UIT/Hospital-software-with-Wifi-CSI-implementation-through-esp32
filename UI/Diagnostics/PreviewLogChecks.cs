@@ -9,6 +9,7 @@ internal static class PreviewLogChecks
     {
         internal TaskCompletionSource<IReadOnlyList<AdminSystemLogEntry>> FirstLoad { get; } = new();
         internal int Loads { get; private set; }
+        internal bool RejectWrites { get; set; }
 
         public Task<IReadOnlyList<AdminSystemLogEntry>> GetLogsAsync(User admin, string? keyword = null,
             string? severity = null, string? status = null) =>
@@ -19,7 +20,9 @@ internal static class PreviewLogChecks
 
         public Task RecordActionAsync(User admin, string action, string severity, string status,
             string endpoint, string summary, string detailPayload, string executionResult,
-            System.Net.IPAddress? clientAddress = null) => Task.CompletedTask;
+            System.Net.IPAddress? clientAddress = null) => RejectWrites
+                ? Task.FromException(new IOException("Test audit write failure"))
+                : Task.CompletedTask;
     }
 
     internal static async Task Run(User admin)
@@ -55,6 +58,15 @@ internal static class PreviewLogChecks
             (await accounts.GetAllAccountsAsync(admin)).Single(account => account.UserId == request.UserId).Status != "ACTIVE" ||
             (await pending.LoadPendingAsync(admin)).Users!.Any(account => account.UserId == request.UserId))
             throw new InvalidOperationException("Approval and account management must share the same preview account.");
+        var approvalLog = (await service.GetLogsAsync(admin, $"POST /api/admin/users/{request.UserId}/decision")).Single();
+        using var payload = System.Text.Json.JsonDocument.Parse(approvalLog.DetailPayload);
+        if (payload.RootElement.GetProperty("targetUserId").GetInt32() != request.UserId)
+            throw new InvalidOperationException("The preview approval log must identify the account it changed.");
+        var rejected = (await pending.LoadPendingAsync(admin)).Users!.First();
+        if (!(await pending.DecideAsync(admin, rejected.UserId, "REJECTED", null)).Success ||
+            (await accounts.SetBlockedAsync(admin, rejected.StaffId, true)).Success ||
+            (await accounts.SetBlockedAsync(admin, rejected.StaffId, false)).Success)
+            throw new InvalidOperationException("Preview suspension must not reactivate a rejected application.");
         if ((await pending.SuspendUserAsync(admin, admin.StaffId)).Success ||
             (await pending.UnsuspendUserAsync(admin, admin.StaffId)).Success ||
             (await pending.RevokeSessionsAsync(admin, admin.StaffId)).Success)
@@ -80,5 +92,17 @@ internal static class PreviewLogChecks
         if (concurrentDeletes.Count(result => result.Success) != 1 ||
             (await accounts.GetAllAccountsAsync(admin)).Any(account => account.StaffId == target))
             throw new InvalidOperationException("Concurrent preview account actions must delete a target only once.");
+
+        var failingAudit = new DelayedLogService { RejectWrites = true };
+        var retryableAccounts = new SimulatedUserManagementService(failingAudit);
+        var retryTarget = (await retryableAccounts.GetAllAccountsAsync(admin)).First(account => account.Status == "ACTIVE" && !account.IsAdmin);
+        bool writeFailed = false;
+        try { await retryableAccounts.SetBlockedAsync(admin, retryTarget.StaffId, true); }
+        catch (IOException) { writeFailed = true; }
+        if (!writeFailed || (await retryableAccounts.GetAllAccountsAsync(admin)).Single(account => account.UserId == retryTarget.UserId).Status != "ACTIVE")
+            throw new InvalidOperationException("A failed preview audit write must preserve the account state.");
+        failingAudit.RejectWrites = false;
+        if (!(await retryableAccounts.SetBlockedAsync(admin, retryTarget.StaffId, true)).Success)
+            throw new InvalidOperationException("A preview account action must be retryable after its audit write fails.");
     }
 }

@@ -17,6 +17,7 @@ public partial class AdminDashboardForm : AppForm
     private bool applyingLayout;
     private bool loadingLogs;
     private bool reloadLogsRequested;
+    private const string LogDetailsUnavailable = "Không thể tải chi tiết nhật ký. Vui lòng thử lại.";
     private IReadOnlyList<AdminSystemLogEntry> allLogs = [];
     private IReadOnlyList<AdminSystemLogEntry> displayedLogs = [];
 
@@ -157,7 +158,7 @@ public partial class AdminDashboardForm : AppForm
                     if (IsDisposed) return;
                     allLogs = logs;
                     ApplyFilter();
-                    if (lblThongBao.Text == refreshFailure)
+                    if (lblThongBao.Text is refreshFailure or LogDetailsUnavailable)
                         ShowStatus("", isError: false);
                 }
                 catch (Exception ex)
@@ -298,7 +299,7 @@ public partial class AdminDashboardForm : AppForm
         {
             System.Diagnostics.Trace.TraceError("Admin log lookup failed: {0}", ex);
             if (!IsDisposed)
-                ShowStatus("Không thể tải chi tiết nhật ký. Vui lòng thử lại.", isError: true);
+                ShowStatus(LogDetailsUnavailable, isError: true);
             return;
         }
         if (IsDisposed) return;
@@ -315,46 +316,9 @@ public partial class AdminDashboardForm : AppForm
             return;
         }
 
-        var decisions = new List<ApprovalSessionLog>();
-        using var approvalForm = new AdminForm(admin, adminService, standaloneSession: false);
-        if (logService is not null)
-            approvalForm.DecisionRecorded += decisions.Add;
+        // The approval queue is a child dialog. The dashboard owns the session.
+        using var approvalForm = new AdminForm(admin, adminService);
         approvalForm.ShowDialog(this);
-
-        if (logService is not null)
-        {
-            bool logWriteFailed = false;
-            foreach (var decisionLog in decisions)
-            {
-                try
-                {
-                    await logService.RecordActionAsync(
-                        admin,
-                        decisionLog.Decision == "APPROVED" ? "Phê duyệt tài khoản nhân sự" : "Từ chối hồ sơ đăng ký",
-                        "INFO",
-                        "SUCCESS",
-                        $"POST /api/admin/users/{decisionLog.TargetUserId}/decision",
-                        $"Quản trị viên {decisionLog.AdminStaffId} xử lý {decisionLog.Decision} cho {decisionLog.TargetStaffId} ({decisionLog.TargetName}).",
-                        System.Text.Json.JsonSerializer.Serialize(new
-                        {
-                            targetUserId = decisionLog.TargetUserId,
-                            targetStaffId = decisionLog.TargetStaffId,
-                            targetName = decisionLog.TargetName,
-                            decision = decisionLog.Decision,
-                            approvedRole = string.IsNullOrWhiteSpace(decisionLog.ApprovedRole) ? "N/A" : decisionLog.ApprovedRole
-                        }),
-                        "Đã cập nhật trạng thái phê duyệt qua AdminForm.");
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Trace.TraceError("Admin approval log write failed: {0}", ex);
-                    logWriteFailed = true;
-                }
-            }
-            if (logWriteFailed && !IsDisposed)
-                ShowStatus("Không thể ghi nhật ký phê duyệt.", isError: true);
-        }
-
         await LoadLogsAsync();
 
     }

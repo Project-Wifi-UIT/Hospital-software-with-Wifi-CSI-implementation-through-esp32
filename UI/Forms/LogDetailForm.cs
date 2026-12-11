@@ -243,8 +243,11 @@ public partial class LogDetailForm : AppForm
         sb.AppendLine($"Endpoint: {entry.Endpoint}");
         sb.AppendLine($"Tóm tắt: {entry.Summary}");
         sb.AppendLine($"Kết quả thực thi: {entry.ExecutionResult}");
-        sb.AppendLine("Payload:");
-        sb.AppendLine(txtPayload.Text);
+        if (!string.IsNullOrWhiteSpace(entry.DetailPayload))
+        {
+            sb.AppendLine("Payload:");
+            sb.AppendLine(txtPayload.Text);
+        }
 
         try
         {
