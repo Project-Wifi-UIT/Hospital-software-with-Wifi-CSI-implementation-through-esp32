@@ -11,6 +11,10 @@ artifacts/
 hospital-client.json
 *.pfx
 *.p12
+*.abe.key
+clinical-access.local.json
+orthanc-users.local.json
+workflow.local.json
 tmp/
 
 # Visual Studio
