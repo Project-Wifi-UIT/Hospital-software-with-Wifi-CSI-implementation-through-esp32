@@ -36,9 +36,7 @@ public partial class MainForm : AppForm
         btnTaiLai.Click += async (_, _) => await ReloadProfileAsync();
         btnGuiQuanSat.Click += (_, _) => OpenPatientObservation();
         btnImagingStudies.Click += (_, _) => OpenImagingStudies();
-        handoffs.Size = btnGuiQuanSat.Size;
-        handoffs.Location = btnGuiQuanSat.Location;
-        handoffs.Anchor = btnGuiQuanSat.Anchor;
+        handoffs.Anchor = AnchorStyles.Top | AnchorStyles.Left;
         pnlBottom.Controls.Add(handoffs);
         handoffs.Click += (_, _) =>
         {
@@ -307,6 +305,7 @@ public partial class MainForm : AppForm
             SizeButtonToText(btnDangXuat, 144, 42);
             SizeButtonToText(btnQuanTri, 192, 42);
             SizeButtonToText(btnGuiQuanSat, 260, 42);
+            SizeButtonToText(handoffs, 144, 42);
 
             btnDangXuat.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             btnQuanTri.Anchor = AnchorStyles.Top | AnchorStyles.Left;
@@ -346,6 +345,18 @@ public partial class MainForm : AppForm
                     btnGuiQuanSat.Location = new Point(padX, btnY);
                 }
                 maxBottom = Math.Max(maxBottom, btnGuiQuanSat.Bottom);
+            }
+
+            if (handoffs.Visible)
+            {
+                int handoffX = btnGuiQuanSat.Visible ? btnGuiQuanSat.Right + btnGap : cursorX;
+                if (handoffX + handoffs.Width > padX + availW)
+                {
+                    handoffX = padX;
+                    btnY = maxBottom + ScalePx(8);
+                }
+                handoffs.Location = new Point(handoffX, btnY);
+                maxBottom = Math.Max(maxBottom, handoffs.Bottom);
             }
 
             pnlBottom.Height = maxBottom + ScalePx(14);

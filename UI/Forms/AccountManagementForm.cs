@@ -63,11 +63,13 @@ public partial class AccountManagementForm : AppForm
             allAccounts = await userManagementService.GetAllAccountsAsync(admin);
             ApplyFilter(selectStaffId);
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex)
         {
             allAccounts = [];
             ApplyFilter();
-            ShowStatus(ex.Message, isError: true);
+            System.Diagnostics.Trace.TraceError("Admin account list refresh failed: {0}", ex);
+            ShowStatus(ex is InvalidOperationException ? ex.Message :
+                "Không thể tải danh sách tài khoản. Vui lòng thử lại.", isError: true);
         }
         finally
         {

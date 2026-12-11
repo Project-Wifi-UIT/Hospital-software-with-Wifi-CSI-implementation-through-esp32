@@ -376,10 +376,10 @@ public sealed class SimulatedUserManagementService : IUserManagementService
         if (admin is not { IsAdmin: true })
             return Task.FromResult<IReadOnlyList<ManagedAccountSummary>>([]);
 
-        EnsureCurrentAdminPresent(admin);
-
         string search = (keyword ?? "").Trim();
         IEnumerable<ManagedAccountSummary> query = accounts;
+        if (!accounts.Any(account => IsSelf(admin, account.StaffId)))
+            query = query.Prepend(CurrentAdminSummary(admin));
 
         if (!string.IsNullOrEmpty(search))
         {
@@ -424,6 +424,8 @@ public sealed class SimulatedUserManagementService : IUserManagementService
             return new(false, $"Không tìm thấy tài khoản {target} trong hệ thống.");
 
         var current = accounts[idx];
+        if (current.IsAdmin)
+            return new(false, "Không thể thay đổi trạng thái tài khoản quản trị.");
         if (block)
         {
             if (current.Status == "BLOCKED")
@@ -507,6 +509,8 @@ public sealed class SimulatedUserManagementService : IUserManagementService
             return new(false, $"Không tìm thấy tài khoản {target} trong hệ thống.");
 
         var removed = accounts[idx];
+        if (removed.IsAdmin)
+            return new(false, "Không thể xóa tài khoản quản trị.");
         accounts.RemoveAt(idx);
         statusBeforeBlock.Remove(removed.StaffId);
 
@@ -535,12 +539,8 @@ public sealed class SimulatedUserManagementService : IUserManagementService
         return new(true, $"Đã xóa tài khoản {removed.StaffId} ({removed.FullName}) khỏi hệ thống.");
     }
 
-    private void EnsureCurrentAdminPresent(User admin)
-    {
-        if (accounts.Any(a => IsSelf(admin, a.StaffId)))
-            return;
-
-        accounts.Insert(0, new ManagedAccountSummary(
+    private static ManagedAccountSummary CurrentAdminSummary(User admin) =>
+        new(
             admin.UserId > 0 ? admin.UserId : 1,
             admin.StaffId,
             admin.FullName,
@@ -552,8 +552,7 @@ public sealed class SimulatedUserManagementService : IUserManagementService
             true,
             admin.CreatedAt,
             admin.LastLogin,
-            "Tài khoản quản trị đang đăng nhập"));
-    }
+            "Tài khoản quản trị đang đăng nhập", CanSuspend: false, CanDelete: false);
 
     private static bool IsSelf(User admin, string targetStaffId) =>
         string.Equals(admin.StaffId.Trim(), targetStaffId.Trim(), StringComparison.OrdinalIgnoreCase);
@@ -600,19 +599,23 @@ public sealed class SimulatedPendingAdminService : IAdminService
     }
 
     public Task<(bool Success, string Message)> RevokeSessionsAsync(User admin, string targetStaffId) =>
-        admin is { IsAdmin: true }
-            ? Task.FromResult((true, $"Đã thu hồi phiên JWT của {targetStaffId} (chế độ xem thử)."))
-            : Task.FromResult((false, "Tài khoản này không có quyền quản trị."));
+        PreviewAccountAction(admin, targetStaffId, $"Đã thu hồi phiên JWT của {targetStaffId} (chế độ xem thử).");
 
     public Task<(bool Success, string Message)> SuspendUserAsync(User admin, string targetStaffId) =>
-        admin is { IsAdmin: true }
-            ? Task.FromResult((true, $"Đã khóa tài khoản {targetStaffId} (chế độ xem thử)."))
-            : Task.FromResult((false, "Tài khoản này không có quyền quản trị."));
+        PreviewAccountAction(admin, targetStaffId, $"Đã khóa tài khoản {targetStaffId} (chế độ xem thử).");
 
     public Task<(bool Success, string Message)> UnsuspendUserAsync(User admin, string targetStaffId) =>
-        admin is { IsAdmin: true }
-            ? Task.FromResult((true, $"Đã mở khóa tài khoản {targetStaffId} (chế độ xem thử)."))
-            : Task.FromResult((false, "Tài khoản này không có quyền quản trị."));
+        PreviewAccountAction(admin, targetStaffId, $"Đã mở khóa tài khoản {targetStaffId} (chế độ xem thử).");
+
+    private static Task<(bool Success, string Message)> PreviewAccountAction(User admin, string targetStaffId, string message)
+    {
+        if (admin is not { IsAdmin: true })
+            return Task.FromResult((false, "Tài khoản này không có quyền quản trị."));
+        if (string.IsNullOrWhiteSpace(targetStaffId) ||
+            string.Equals(admin.StaffId.Trim(), targetStaffId.Trim(), StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult((false, "Vui lòng chọn tài khoản nhân sự khác."));
+        return Task.FromResult((true, message));
+    }
 
     public Task<(bool Success, string Message)> AssignNurseRoomAsync(User admin, string nurseStaffId, string roomNumber) =>
         admin is { IsAdmin: true }

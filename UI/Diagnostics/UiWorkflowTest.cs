@@ -49,6 +49,19 @@ internal static class UiWorkflowTest
         if (failedRow.Cells["colStatus"].Style.Font?.Bold != true)
             throw new InvalidOperationException("Log status highlighting must be case-insensitive.");
 
+        var delayed = new PreviewLogChecks.DelayedLogService();
+        using var refreshing = new AdminDashboardForm(admin, logService: delayed)
+            { ShowInTaskbar = false, Opacity = 0 };
+        refreshing.Show();
+        Application.DoEvents();
+        refreshing.LoadLogsAsync().GetAwaiter().GetResult();
+        if (delayed.Loads != 1 || C<Button>(refreshing, "btnLamMoiLog").Enabled)
+            throw new InvalidOperationException("A pending log refresh should finish before a queued refresh starts.");
+        delayed.FirstLoad.SetException(new HttpRequestException("Test log load failure"));
+        Application.DoEvents();
+        if (delayed.Loads != 2 || !C<Button>(refreshing, "btnLamMoiLog").Enabled)
+            throw new InvalidOperationException("A queued log refresh should run after a failed load.");
+
         using var accounts = new AccountManagementForm(admin, new SimulatedUserManagementService())
             { ShowInTaskbar = false, Opacity = 0 };
         accounts.Show();

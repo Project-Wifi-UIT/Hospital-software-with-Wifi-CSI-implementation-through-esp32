@@ -299,14 +299,27 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
             clock.GetUtcNow() < grant.ValidUntil && grant.SamePerson(target.UserId, target.StaffId)) == true;
 
     // Recovery must retire the recorded predecessor even while its holder is ineligible.
-    public AuthorityGrant? RecordedOwner(AuthorityLedger? ledger) =>
-        ledger?.Grants.Values.FirstOrDefault(grant => grant.Role == AuthorityRole.Owner &&
-            grant.Revocation is null && VerifyOwnerContinuity(grant, ledger)) ??
-        roots.Values.FirstOrDefault(root => root.Role == AuthorityRole.Owner &&
-            ledger?.RevokedRoots.Contains(root.Id) != true);
+    public AuthorityGrant? RecordedOwner(AuthorityLedger? ledger) => RecordedOwners(ledger).FirstOrDefault();
 
-    public async Task<AuthorityGrant?> ActiveOwnerAsync(AuthorityLedger? ledger) =>
-        RecordedOwner(ledger) is { } owner ? await ResolveAsync(owner.Id, ledger) : null;
+    public IEnumerable<AuthorityGrant> RecordedOwners(AuthorityLedger? ledger)
+    {
+        if (ledger is not null)
+            foreach (var grant in ledger.Grants.Values)
+                if (grant.Role == AuthorityRole.Owner && grant.Revocation is null && VerifyOwnerContinuity(grant, ledger))
+                    yield return grant;
+
+        foreach (var root in roots.Values)
+            if (root.Role == AuthorityRole.Owner && ledger?.RevokedRoots.Contains(root.Id) != true)
+                yield return root;
+    }
+
+    public async Task<AuthorityGrant?> ActiveOwnerAsync(AuthorityLedger? ledger)
+    {
+        foreach (var candidate in RecordedOwners(ledger))
+            if (await ResolveAsync(candidate.Id, ledger) is { } active)
+                return active;
+        return null;
+    }
 
     public static bool VerifyOwnerContinuity(AuthorityGrant row, AuthorityLedger ledger)
     {
@@ -368,7 +381,9 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
                 await IsPendingVerificationAsync(row.StaffId, default) ||
                 await users.FindAsync(row.StaffId) is not { ApprovalStatus: "APPROVED" } person ||
                 person.UserId != row.AccountId || person.StaffId != row.StaffId ||
-                !Eligible(row, person)) return null;
+                !Eligible(row, person, ownerRecovery: row.Role == AuthorityRole.Owner &&
+                    ledger?.OwnerRecoveries.Any(recovery => recovery.Id == row.ContinuityId &&
+                        recovery.ReplacementAppointmentId == key && recovery.SecondApproval is not null) == true)) return null;
 
             if (roots.ContainsKey(key))
                 return ledger?.RevokedRoots.Contains(key) == true ? null : (row.IsRootRole ? row : null);
@@ -398,15 +413,16 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
     /// <summary>Đối chiếu điều kiện tài khoản và đơn vị trước khi cho nhận bổ nhiệm.</summary>
     /// <param name="row">Vai trò và đơn vị định cấp hoặc đang được xác minh.</param>
     /// <param name="person">Tài khoản do kho người dùng trả về.</param>
-    public bool Eligible(AuthorityGrant row, User person)
+    public bool Eligible(AuthorityGrant row, User person, bool ownerRecovery = false)
     {
         if (person.ApprovalStatus != "APPROVED") return false;
-        var personScopes = Scopes(person);
-        // Preserve configured root Owners from 0.9.1 whose verified units are named.
-        if (row.Role == AuthorityRole.Owner && personScopes.Length > 0 &&
-            roots.TryGetValue(row.Id, out var configured) && configured == row &&
-            row.AccountId == person.UserId && row.StaffId == person.StaffId)
+        // Trusted root configuration and two-person recovery can establish Owner authority.
+        // ResolveAsync still verifies the completed recovery record before using a grant.
+        if (row.Role == AuthorityRole.Owner && row.Scope == "*" &&
+            row.AccountId == person.UserId && row.StaffId == person.StaffId &&
+            (ownerRecovery || (roots.TryGetValue(row.Id, out var configured) && configured == row)))
             return true;
+        var personScopes = Scopes(person);
         bool scopeMatch = personScopes.Contains("*", StringComparer.Ordinal) || personScopes.Contains(row.Scope, StringComparer.Ordinal);
         if (!scopeMatch) return false;
         if (row.IsClinical) return !person.IsAdmin && person.ApprovedRole == "Doctor";

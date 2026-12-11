@@ -5,6 +5,23 @@ namespace HospitalUsers.Diagnostics;
 
 internal static class PreviewLogChecks
 {
+    internal sealed class DelayedLogService : IAdminLogService
+    {
+        internal TaskCompletionSource<IReadOnlyList<AdminSystemLogEntry>> FirstLoad { get; } = new();
+        internal int Loads { get; private set; }
+
+        public Task<IReadOnlyList<AdminSystemLogEntry>> GetLogsAsync(User admin, string? keyword = null,
+            string? severity = null, string? status = null) =>
+            ++Loads == 1 ? FirstLoad.Task : Task.FromResult<IReadOnlyList<AdminSystemLogEntry>>([]);
+
+        public Task<AdminSystemLogEntry?> GetLogByIdAsync(User admin, string logId) =>
+            Task.FromResult<AdminSystemLogEntry?>(null);
+
+        public Task RecordActionAsync(User admin, string action, string severity, string status,
+            string endpoint, string summary, string detailPayload, string executionResult,
+            System.Net.IPAddress? clientAddress = null) => Task.CompletedTask;
+    }
+
     internal static async Task Run(User admin)
     {
         IAdminLogService service = new SimulatedAdminLogService();
@@ -30,5 +47,18 @@ internal static class PreviewLogChecks
         await service.RecordActionAsync(admin, "Request preview", "INFO", "SUCCESS", "/preview", "", "{}", "", address);
         if ((await service.GetLogsAsync(admin, address.ToString())).Single().IpAddress != address.ToString())
             throw new InvalidOperationException("The supplied request address must be preserved and searchable.");
+
+        var pending = new SimulatedPendingAdminService();
+        if ((await pending.SuspendUserAsync(admin, admin.StaffId)).Success ||
+            (await pending.UnsuspendUserAsync(admin, admin.StaffId)).Success ||
+            (await pending.RevokeSessionsAsync(admin, admin.StaffId)).Success)
+            throw new InvalidOperationException("Preview actions must reject self-targeting.");
+
+        var accounts = new SimulatedUserManagementService(service);
+        var otherAdmin = admin with { UserId = 2, StaffId = "TEST-02" };
+        await accounts.GetAllAccountsAsync(admin);
+        if ((await accounts.GetAllAccountsAsync(otherAdmin)).Any(account => account.StaffId == admin.StaffId) ||
+            (await accounts.DeleteAccountAsync(otherAdmin, admin.StaffId)).Success)
+            throw new InvalidOperationException("Preview sessions must not add the viewer to the shared account list.");
     }
 }

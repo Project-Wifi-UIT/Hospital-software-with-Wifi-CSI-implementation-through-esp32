@@ -236,7 +236,7 @@ public partial class LogDetailForm : AppForm
         var sb = new StringBuilder();
         sb.AppendLine($"Mã Log: {entry.LogId}");
         sb.AppendLine($"Thời gian: {entry.Timestamp.LocalDateTime:dd/MM/yyyy HH:mm:ss.fff}");
-        sb.AppendLine($"Người thực hiện: {entry.ActorName} ({entry.ActorStaffId}) - {entry.ActorRole}");
+        sb.AppendLine($"Người thực hiện: {entry.ActorName} ({entry.ActorStaffId}) - {FormatActorRole(entry.ActorRole)}");
         sb.AppendLine($"Hành động: {entry.Action}");
         sb.AppendLine($"Mức độ: {FormatSeverity(entry.Severity)} | Trạng thái: {FormatStatus(entry.Status)}");
         sb.AppendLine($"Địa chỉ IP: {entry.IpAddress ?? "Chưa ghi nhận"}");

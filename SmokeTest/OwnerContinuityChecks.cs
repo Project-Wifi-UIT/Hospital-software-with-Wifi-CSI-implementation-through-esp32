@@ -187,6 +187,8 @@ internal static class OwnerContinuityChecks
         }
         foreach (var (id, user) in users.Users)
         {
+            // The two-person recovery decision establishes Owner authority without a unit entry.
+            if (id == 8) continue;
             string prefix = $"--ScopedAuthority:People:{user.StaffId}:";
             settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=*"]);
         }

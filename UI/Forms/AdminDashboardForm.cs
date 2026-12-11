@@ -16,6 +16,7 @@ public partial class AdminDashboardForm : AppForm
     private readonly bool initialized;
     private bool applyingLayout;
     private bool loadingLogs;
+    private bool reloadLogsRequested;
     private IReadOnlyList<AdminSystemLogEntry> allLogs = [];
     private IReadOnlyList<AdminSystemLogEntry> displayedLogs = [];
 
@@ -51,6 +52,13 @@ public partial class AdminDashboardForm : AppForm
             MessageBox.Show(parent, ex.Message, "Quản lý tài khoản");
             return false;
         }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("Admin appointment lookup failed: {0}", ex);
+            if (!parent.IsDisposed)
+                MessageBox.Show(parent, "Không thể tải bổ nhiệm quản lý tài khoản. Vui lòng thử lại.", "Quản lý tài khoản");
+            return false;
+        }
     }
 
     protected override bool StretchContent => true;
@@ -72,7 +80,9 @@ public partial class AdminDashboardForm : AppForm
         InitializeComponent();
         initialized = true;
 
-        txtTimKiemLog.Enabled = cboLocMucDo.Enabled = cboLocTrangThai.Enabled = btnLamMoiLog.Enabled = logService is not null;
+        // An account-management appointment does not grant access to system audit logs.
+        tblLogFilters.Visible = grdLogs.Visible = btnKiemTraLog.Visible = logService is not null;
+        btnLamMoiLog.Enabled = logService is not null;
         btnQuanLyTaiKhoan.Enabled = this.userManagementService is not null;
         BindAdminProfile();
 
@@ -118,10 +128,15 @@ public partial class AdminDashboardForm : AppForm
     }
 
     // Tai danh sach log he thong tu dich vu (hien dang dung SimulatedAdminLogService, san sang thay bang HTTP API).
-    private async Task LoadLogsAsync()
+    internal async Task LoadLogsAsync()
     {
         const string refreshFailure = "Không thể tải nhật ký. Vui lòng thử lại.";
-        if (loadingLogs || IsDisposed) return;
+        if (IsDisposed) return;
+        if (loadingLogs)
+        {
+            reloadLogsRequested = true;
+            return;
+        }
         if (logService is null)
         {
             lblLogSummary.ForeColor = Navy;
@@ -133,20 +148,25 @@ public partial class AdminDashboardForm : AppForm
         UseWaitCursor = true;
         try
         {
-            var logs = await logService.GetLogsAsync(admin);
-            if (!IsDisposed)
+            do
             {
-                allLogs = logs;
-                ApplyFilter();
-                if (lblThongBao.Text == refreshFailure)
-                    ShowStatus("", isError: false);
-            }
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Trace.TraceError("Admin log refresh failed: {0}", ex);
-            if (!IsDisposed)
-                ShowStatus(refreshFailure, isError: true);
+                reloadLogsRequested = false;
+                try
+                {
+                    var logs = await logService.GetLogsAsync(admin);
+                    if (IsDisposed) return;
+                    allLogs = logs;
+                    ApplyFilter();
+                    if (lblThongBao.Text == refreshFailure)
+                        ShowStatus("", isError: false);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceError("Admin log refresh failed: {0}", ex);
+                    if (!IsDisposed)
+                        ShowStatus(refreshFailure, isError: true);
+                }
+            } while (reloadLogsRequested && !IsDisposed);
         }
         finally
         {
@@ -518,7 +538,7 @@ public partial class AdminDashboardForm : AppForm
                 tblLogFilters.Size = new Size(availW, filterRowH);
             }
 
-            pnlHeader.Height = tblLogFilters.Bottom + ScalePx(10);
+            pnlHeader.Height = (logService is null ? pnlAdminInfoCard.Bottom : tblLogFilters.Bottom) + ScalePx(10);
             pnlBody.Padding = ScalePadding(narrow ? 14 : 36, 6, narrow ? 14 : 36, 6);
             lblLogSummary.Height = MeasureTextHeight(lblLogSummary, availW, ScalePx(26));
 
