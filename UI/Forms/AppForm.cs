@@ -17,6 +17,9 @@ public partial class AppForm : Form
     // Cho phep man hinh con (AdminForm/MainForm) gian rong het vung san khau thay vi can giua co dinh.
     protected virtual bool StretchContent => false;
 
+    // Nguong chieu rong logic (96 DPI) de an sidebar khi cua so thu hep.
+    protected virtual int SidebarCollapseWidth96 => 780;
+
     // Khoi tao bo cuc khung co so va gan su kien ve vien mem cho sidebar va card noi dung.
     public AppForm()
     {
@@ -118,7 +121,7 @@ public partial class AppForm : Form
     protected void UpdateResponsiveLayout()
     {
         float scale = Math.Max(1f, DeviceDpi / 96f);
-        bool showSidebar = ClientSize.Width >= (int)Math.Round(780 * scale);
+        bool showSidebar = ClientSize.Width >= LogicalToDeviceUnits(SidebarCollapseWidth96);
         if (pnlSidebar.Visible != showSidebar)
             pnlSidebar.Visible = showSidebar;
 

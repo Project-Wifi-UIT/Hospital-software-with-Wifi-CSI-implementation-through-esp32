@@ -194,10 +194,10 @@ partial class PatientLoginForm
         {
             Name = "lblHintDemo",
             Location = new Point(100, 548),
-            Size = new Size(606, 32),
+            Size = new Size(606, 38),
             Font = new Font("Segoe UI", 9F, FontStyle.Italic),
             ForeColor = Color.FromArgb(104, 123, 150),
-            Text = "Tài khoản tra cứu mẫu (minh họa): BN-202601 (hoặc 0912345678) • Mật khẩu: BenhNhan@2026",
+            Text = "Tài khoản mẫu: BN-202601 (0912345678) hoặc BN-202602 (0987654321) • Mật khẩu: BenhNhan@2026",
             AutoSize = false,
             TabStop = false
         };

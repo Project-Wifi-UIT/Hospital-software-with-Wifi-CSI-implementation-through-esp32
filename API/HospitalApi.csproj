@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>0.9.2</Version>
+    <Version>0.9.3</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
@@ -23,6 +23,7 @@
     <Compile Include="..\UI\Services\ServiceContracts.cs" Link="Shared\ServiceContracts.cs" />
     <Compile Include="..\UI\Services\Validation.cs" Link="Shared\Validation.cs" />
     <Compile Include="..\FHIR_R4\FhirObservationContracts.cs" Link="Shared\FhirObservationContracts.cs" />
+    <Compile Include="..\FHIR_R4\FhirPatientContracts.cs" Link="Shared\FhirPatientContracts.cs" />
     <Compile Include="..\FHIR_R4\FhirObservationResult.cs" Link="Shared\FhirObservationResult.cs" />
     <Compile Include="..\FHIR_R4\IFhirObservationService.cs" Link="Shared\IFhirObservationService.cs" />
     <Compile Include="..\FHIR_R4\FhirObservationService.cs" Link="Shared\FhirObservationService.cs" />
