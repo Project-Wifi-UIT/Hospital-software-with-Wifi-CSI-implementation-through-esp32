@@ -24,6 +24,52 @@ internal sealed record AuthorityRequest(string? TargetStaffId, string Role, stri
 
 internal static class ScopedAuthorityEndpoints
 {
+    private static bool CanManageTarget(ScopedAuthority authority, AuthorityLedger? ledger, AuthorityGrant actor, User target, bool delete)
+    {
+        var scopes = authority.Scopes(target);
+        return scopes.Length > 0 && scopes.All(actor.Covers) && !actor.SamePerson(target.UserId, target.StaffId)
+            && !authority.IsRootPerson(target, ledger)
+            && (actor.Role == AuthorityRole.Owner || !authority.IsProtectedTarget(target, ledger))
+            && (!delete || !authority.HasProtectedAppointment(target, ledger));
+    }
+
+    public static async Task<IResult> ListAccounts(HttpContext ctx, IUserRepository users, bool scoped)
+    {
+        var authority = ctx.RequestServices.GetRequiredService<ScopedAuthority>();
+        var ledger = scoped ? await authority.ReadAsync(ctx.RequestAborted) : null;
+        var actor = scoped ? await authority.ActorAsync(ctx, ledger) : null;
+        if (scoped && actor?.Has(AuthorityPower.ManageAccounts) != true) return Forbidden();
+        var rows = new List<ManagedAccountSummary>();
+        foreach (var u in await users.GetAccountsAsync())
+        {
+            if (scoped && !CanManageTarget(authority, ledger, actor!, u, false)) continue;
+            rows.Add(new(u.UserId, u.StaffId, u.FullName, u.Email, u.Phone ?? "", u.Department ?? "",
+                u.IsAdmin ? "Admin" : u.ApprovedRole ?? u.RequestedRole ?? "",
+                u.ApprovalStatus switch { "APPROVED" => "ACTIVE", "SUSPENDED" => "BLOCKED", _ => u.ApprovalStatus },
+                u.IsAdmin, u.CreatedAt, u.LastLogin, CanSuspend: scoped || !u.IsAdmin,
+                CanDelete: scoped && CanManageTarget(authority, ledger, actor!, u, true)));
+        }
+        return Results.Ok(rows);
+    }
+
+    public static async Task<IResult> ListAccountActivity(HttpContext context, IOperationsRepository repository,
+        ScopedAuthority authority, bool scoped, long? id)
+    {
+        if (id is <= 0) return Results.BadRequest();
+        if (repository is not IScopedAccountRepository accounts || context.Items["AuthenticatedUser"] is not User user)
+            return Results.StatusCode(503);
+
+        var cancellationToken = context.RequestAborted;
+        if (!scoped)
+            return Results.Ok(await accounts.ReadOwnAccountActivity(user, null, id, cancellationToken));
+
+        // The authenticated admin group already holds the scoped authority lock.
+        var ledger = await authority.ReadAsync(cancellationToken);
+        var actor = await authority.ActorAsync(context, ledger);
+        if (actor?.Has(AuthorityPower.ManageAccounts) != true) return Forbidden();
+        return Results.Ok(await accounts.ReadOwnAccountActivity(user, actor.Id, id, cancellationToken));
+    }
+
     private static IResult Forbidden() => Results.StatusCode(403);
 
     public static void Map(RouteGroupBuilder admin)
@@ -202,16 +248,13 @@ internal static class ScopedAuthorityEndpoints
         var actor = await authority.ActorAsync(context, ledger);
         if (actor is null || !actor.Has(AuthorityPower.ManageAccounts) ||
             await context.RequestServices.GetRequiredService<IUserRepository>().FindAsync(staffId) is not { } target ||
-            target.StaffId != staffId || actor.SamePerson(target.UserId, target.StaffId) || authority.IsRootPerson(target, ledger) ||
-            actor.Role != AuthorityRole.Owner && authority.IsProtectedTarget(target, ledger))
+            target.StaffId != staffId || !CanManageTarget(authority, ledger, actor, target, action == "delete"))
             return Forbidden();
-        var scopes = authority.Scopes(target);
-        if (scopes.Length == 0 || !scopes.All(actor.Covers)) return Forbidden();
         if (repository is not IScopedAccountRepository accounts) return Results.StatusCode(503);
         if (!actor.Current(context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow())) return Forbidden();
         var user = (User)context.Items["AuthenticatedUser"]!;
         bool changed = await accounts.ChangeScopedAccount(user, target, action, actor.Id);
-        return changed ? Results.Ok(new ApiResult(true, "Đã cập nhật tài khoản.")) :
+        return changed ? Results.Ok(new ApiResult(true, action == "delete" ? "Đã xóa tài khoản." : "Đã cập nhật tài khoản.")) :
             Results.Conflict(new ApiResult(false, "Không thể thực hiện thay đổi này."));
     }
 

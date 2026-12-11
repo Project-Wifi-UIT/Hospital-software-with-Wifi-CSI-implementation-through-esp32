@@ -22,12 +22,13 @@ internal static class ScopedAppointmentChecks
         {
             await RunMode(false, directory.FullName);
             await RunMode(true, directory.FullName);
+            await RunMode(true, Path.Combine(directory.FullName, "accounts"), accountChecksOnly: true);
             await RunActingAndHardeningChecks(directory.FullName);
         }
         finally { directory.Delete(recursive: true); }
     }
 
-    private static async Task RunMode(bool scoped, string directory)
+    private static async Task RunMode(bool scoped, string directory, bool accountChecksOnly = false)
     {
         var clock = new MutableClock();
         var users = new MemoryRepository();
@@ -76,6 +77,7 @@ internal static class ScopedAppointmentChecks
         {
             string prefix = $"--ScopedAuthority:People:{user.StaffId}:";
             settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=" + (id == 8 ? "Surgery" : "Imaging")]);
+            // A 0.9.1 configured root Owner can have only a named unit in People.
             if (id is 9 or 10) settings.Add(prefix + "Scopes:1=Surgery");
         }
         foreach (var (id, account, role, power) in configured)
@@ -190,6 +192,40 @@ internal static class ScopedAppointmentChecks
         await Issue(1, owner, 2, "Administrator", "AppointOfficer, ManageAccounts", "None", 409);
         var surgeryAdmin = await Issue(1, owner, 9, "Administrator", "ManageAccounts", "None", scope: "Surgery");
         var imagingAdmin = await Issue(1, owner, 9, "Administrator", "ManageAccounts", "None");
+        if (accountChecksOnly)
+        {
+            var choices = await Send(HttpMethod.Get, "api/admin/account-access", 9, 200);
+            if (choices.GetProperty("appointments").GetArrayLength() != 2)
+                throw new Exception("Expected both valid management appointments");
+            await Send(HttpMethod.Get, "api/admin/users", 2, 403);
+            var visible = await Send(HttpMethod.Get, "api/admin/users", 2, 200, appointment: admin);
+            if (!visible.EnumerateArray().Any(row => row.GetProperty("userId").GetInt32() == 6) ||
+                visible.EnumerateArray().Any(row => row.GetProperty("userId").GetInt32() is 8 or 9 or 10))
+                throw new Exception("Account list must respect selected appointment and protected targets");
+            await Send(HttpMethod.Delete, "api/admin/users/BV-D002", 1, 403, appointment: owner);
+            await Send(HttpMethod.Delete, "api/admin/users/BV-D001", 1, 403, appointment: owner);
+            await Send(HttpMethod.Delete, "api/admin/users/BV-D008", 2, 403, appointment: admin);
+            await Send(HttpMethod.Delete, "api/admin/users/BV-D006", 2, 200, appointment: admin);
+            if (await users.FindAsync("BV-D006") is not null || users.Users[6].ApprovalStatus != "DELETED")
+                throw new Exception("Successful deletion must persist on the server");
+            await Send(HttpMethod.Delete, "api/admin/users/BV-D006", 2, 403, appointment: admin);
+            await Send(HttpMethod.Get, "api/admin/users/activity", 2, 403);
+            await Send(HttpMethod.Get, "api/admin/users/activity", 9, 403, appointment: admin);
+            var activity = await Send(HttpMethod.Get, "api/admin/users/activity", 2, 200, appointment: admin);
+            var deletion = activity.EnumerateArray().Single();
+            if (deletion.GetProperty("action").GetString() != "delete")
+                throw new Exception("Account activity must include the committed server deletion.");
+            var logId = deletion.GetProperty("logId").GetString();
+            var detail = await Send(HttpMethod.Get, $"api/admin/users/activity?id={logId}", 2, 200, appointment: admin);
+            var other = await Send(HttpMethod.Get, $"api/admin/users/activity?id={logId}", 9, 200, appointment: imagingAdmin);
+            if (detail.GetArrayLength() != 1 || other.GetArrayLength() != 0)
+                throw new Exception("Account activity details must be limited to their recorded actor and appointment.");
+            await Decide(admin, "revoke", 1, owner, 200);
+            await Send(HttpMethod.Get, "api/admin/users/activity", 2, 403, appointment: admin);
+            await Send(HttpMethod.Delete, "api/admin/users/BV-D002", 1, 200, appointment: owner);
+            Console.WriteLine($"Scoped account management: {count} HTTP checks passed.");
+            return;
+        }
         await Issue(2, admin, 8, "Officer", "Activate", "None", 403, scope: "Surgery");
         await Issue(2, admin, 8, "Officer", "Activate", "None", 403);
         await Issue(2, admin, 3, "Officer", "Activate", "ManageAccounts", 403);
@@ -370,6 +406,7 @@ internal static class ScopedAppointmentChecks
         {
             string prefix = $"--ScopedAuthority:People:{user.StaffId}:";
             settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=Imaging"]);
+            if (id == 1) settings.Add(prefix + "Scopes:1=*");
         }
         var repository = new MemoryOperations(users);
         await using var app = ApiHost.Build([.. settings], users, clock, credentials, new MfaSecretProtector(RandomNumberGenerator.GetBytes(32)), services =>

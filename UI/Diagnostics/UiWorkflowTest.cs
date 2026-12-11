@@ -24,6 +24,68 @@ internal static class UiWorkflowTest
         };
         Application.Run(host);
     }
+    internal static void CheckDashboardLogs()
+    {
+        var admin = new Models.User(1, "TEST", "Test administrator", "", null, null, null,
+            true, DateTime.UtcNow, null, "", "", IsAdmin: true);
+        Task.Run(() => PreviewLogChecks.Run(admin)).GetAwaiter().GetResult();
+        using var live = new AdminDashboardForm(admin) { ShowInTaskbar = false, Opacity = 0 };
+        live.Show();
+        Application.DoEvents();
+        if (C<DataGridView>(live, "grdLogs").Rows.Count != 0 || C<Button>(live, "btnLamMoiLog").Enabled)
+            throw new InvalidOperationException("A dashboard without a server log source must show logs as unavailable.");
+
+        var logs = new SimulatedAdminLogService();
+        logs.RecordActionAsync(admin, "Test failure", "INFO", "failed", "/preview", "", "{}", "")
+            .GetAwaiter().GetResult();
+        logs.RecordActionAsync(admin, "Test critical success", "CRITICAL", "SUCCESS", "/preview", "", "{}", "")
+            .GetAwaiter().GetResult();
+        using var preview = new AdminDashboardForm(admin, logService: logs)
+            { ShowInTaskbar = false, Opacity = 0 };
+        preview.Show();
+        Application.DoEvents();
+        var logRows = C<DataGridView>(preview, "grdLogs").Rows;
+        if (logRows.Count == 0)
+            throw new InvalidOperationException("Explicit preview mode should display its sample activity.");
+        var failedRow = logRows.Cast<DataGridViewRow>().Single(row => row.Tag is Models.AdminSystemLogEntry { Status: "failed" });
+        if (failedRow.Cells["colStatus"].Style.Font?.Bold != true)
+            throw new InvalidOperationException("Log status highlighting must be case-insensitive.");
+        var criticalRow = logRows.Cast<DataGridViewRow>().Single(row =>
+            row.Tag is Models.AdminSystemLogEntry { Action: "Test critical success" });
+        if (criticalRow.Cells["colStatus"].Style.ForeColor != criticalRow.DefaultCellStyle.ForeColor)
+            throw new InvalidOperationException("A critical entry's status should use the row's warning color.");
+        if (LogDetailForm.FormatSeverity(null) != "Chưa ghi nhận" || LogDetailForm.FormatStatus(null) != "Chưa ghi nhận")
+            throw new InvalidOperationException("Log details must label missing severity and status values.");
+
+        var delayed = new PreviewLogChecks.DelayedLogService();
+        using var refreshing = new AdminDashboardForm(admin, logService: delayed)
+            { ShowInTaskbar = false, Opacity = 0 };
+        refreshing.Show();
+        Application.DoEvents();
+        refreshing.LoadLogsAsync().GetAwaiter().GetResult();
+        if (delayed.Loads != 1 || C<Button>(refreshing, "btnLamMoiLog").Enabled)
+            throw new InvalidOperationException("A pending log refresh should finish before a queued refresh starts.");
+        delayed.FirstLoad.SetException(new HttpRequestException("Test log load failure"));
+        Application.DoEvents();
+        if (delayed.Loads != 2 || !C<Button>(refreshing, "btnLamMoiLog").Enabled)
+            throw new InvalidOperationException("A queued log refresh should run after a failed load.");
+
+        using var accounts = new AccountManagementForm(admin, new SimulatedUserManagementService())
+            { ShowInTaskbar = false, Opacity = 0 };
+        accounts.Show();
+        Application.DoEvents();
+        var grid = C<DataGridView>(accounts, "grdAccounts");
+        var blockedRow = grid.Rows.Cast<DataGridViewRow>().First(row => row.Tag is Models.ManagedAccountSummary { Status: "BLOCKED" });
+        grid.CurrentCell = blockedRow.Cells[0];
+        blockedRow.Selected = true;
+        var toggle = C<Button>(accounts, "btnChanBoChan");
+        if (!toggle.Enabled || toggle.BackColor != Color.FromArgb(24, 114, 76))
+            throw new InvalidOperationException("A blocked selection should show the unblock action.");
+        grid.ClearSelection();
+        if (toggle.Enabled || toggle.BackColor != Color.FromArgb(0, 108, 239))
+            throw new InvalidOperationException("Clearing account selection must reset and disable the block action.");
+    }
+
     // Helpers tim control theo ten, mo phong phim tat dialog, cho trang thai va chup anh
     private static T C<T>(Control form, string name) where T : Control => form.Controls.Find(name, true).SingleOrDefault() as T ?? throw new InvalidOperationException("Missing control " + name + "; disposed=" + form.IsDisposed);
     private static void Key(Form form, Keys key) => typeof(Form).GetMethod("ProcessDialogKey", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(form, [key]);

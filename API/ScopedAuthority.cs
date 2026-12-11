@@ -243,6 +243,16 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
         return false;
     }
 
+    public async Task<AccountAppointment[]> ManagementAppointmentsAsync(User user, AuthorityLedger? ledger)
+    {
+        var result = new List<AccountAppointment>();
+        foreach (var grant in roots.Values.Concat(ledger?.Grants.Values.AsEnumerable() ?? []))
+            if (grant.AccountId == user.UserId && grant.StaffId == user.StaffId && grant.Has(AuthorityPower.ManageAccounts)
+                && await ResolveAsync(grant.Id, ledger) is not null)
+                result.Add(new(grant.Id, grant.Role.ToString(), grant.Scope));
+        return result.ToArray();
+    }
+
     public AuthorityGrant? Find(Guid id, AuthorityLedger? state)
     {
         if (roots.TryGetValue(id, out var root))
@@ -273,7 +283,9 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
     }
 
     public bool IsProtectedTarget(User target, AuthorityLedger? ledger) =>
-        target.IsAdmin || roots.Values.Any(root => ledger?.RevokedRoots.Contains(root.Id) != true && root.SamePerson(target.UserId, target.StaffId)) ||
+        target.IsAdmin || IsRootPerson(target, ledger) || HasProtectedAppointment(target, ledger);
+
+    public bool HasProtectedAppointment(User target, AuthorityLedger? ledger) =>
         ledger?.Grants.Values.Any(grant =>
             grant.Role is AuthorityRole.Owner or AuthorityRole.Administrator or AuthorityRole.TransferVerifier
                 or AuthorityRole.RecoveryAuthority or AuthorityRole.PrivacyOfficer or AuthorityRole.PrivacyAlternate
@@ -286,15 +298,27 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
         ledger?.Grants.Values.Any(grant => grant.Role == AuthorityRole.Owner && grant.Revocation is null &&
             clock.GetUtcNow() < grant.ValidUntil && grant.SamePerson(target.UserId, target.StaffId)) == true;
 
-    public AuthorityGrant? ActiveOwner(AuthorityLedger? ledger)
+    // Recovery must retire the recorded predecessor even while its holder is ineligible.
+    public AuthorityGrant? RecordedOwner(AuthorityLedger? ledger) => RecordedOwners(ledger).FirstOrDefault();
+
+    public IEnumerable<AuthorityGrant> RecordedOwners(AuthorityLedger? ledger)
     {
-        var now = clock.GetUtcNow();
-        var ledgerOwner = ledger?.Grants.Values.FirstOrDefault(grant =>
-            grant.Role == AuthorityRole.Owner && grant.Current(now) &&
-            ledger is not null && VerifyOwnerContinuity(grant, ledger));
-        if (ledgerOwner is not null) return ledgerOwner;
-        return roots.Values.FirstOrDefault(root =>
-            root.Role == AuthorityRole.Owner && ledger?.RevokedRoots.Contains(root.Id) != true && root.Current(now));
+        if (ledger is not null)
+            foreach (var grant in ledger.Grants.Values)
+                if (grant.Role == AuthorityRole.Owner && grant.Revocation is null && VerifyOwnerContinuity(grant, ledger))
+                    yield return grant;
+
+        foreach (var root in roots.Values)
+            if (root.Role == AuthorityRole.Owner && ledger?.RevokedRoots.Contains(root.Id) != true)
+                yield return root;
+    }
+
+    public async Task<AuthorityGrant?> ActiveOwnerAsync(AuthorityLedger? ledger)
+    {
+        foreach (var candidate in RecordedOwners(ledger))
+            if (await ResolveAsync(candidate.Id, ledger) is { } active)
+                return active;
+        return null;
     }
 
     public static bool VerifyOwnerContinuity(AuthorityGrant row, AuthorityLedger ledger)
@@ -356,13 +380,15 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
             if (row is null || row.Id != key || !row.Current(now) || !ValidTerms(row) ||
                 await IsPendingVerificationAsync(row.StaffId, default) ||
                 await users.FindAsync(row.StaffId) is not { ApprovalStatus: "APPROVED" } person ||
-                person.UserId != row.AccountId || person.StaffId != row.StaffId ||
-                !Eligible(row, person)) return null;
+                person.UserId != row.AccountId || person.StaffId != row.StaffId) return null;
+
+            bool verifiedOwner = ledger is not null && VerifyOwnerContinuity(row, ledger);
+            if (!Eligible(row, person, ownerContinuity: verifiedOwner)) return null;
 
             if (roots.ContainsKey(key))
                 return ledger?.RevokedRoots.Contains(key) == true ? null : (row.IsRootRole ? row : null);
             if (row.Role == AuthorityRole.Owner)
-                return ledger is not null && VerifyOwnerContinuity(row, ledger) ? row : null;
+                return verifiedOwner ? row : null;
             if (row.Issued is not { } issuance ||
                 await Resolve(issuance.AppointmentId) is not { } issuer ||
                 !Matches(issuance, issuer) ||
@@ -387,13 +413,19 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
     /// <summary>Đối chiếu điều kiện tài khoản và đơn vị trước khi cho nhận bổ nhiệm.</summary>
     /// <param name="row">Vai trò và đơn vị định cấp hoặc đang được xác minh.</param>
     /// <param name="person">Tài khoản do kho người dùng trả về.</param>
-    public bool Eligible(AuthorityGrant row, User person)
+    public bool Eligible(AuthorityGrant row, User person, bool ownerContinuity = false)
     {
         if (person.ApprovalStatus != "APPROVED") return false;
+        // Trusted root configuration or a verified continuity record establishes existing Owner authority.
+        // New bootstrap requests still require an explicit hospital-wide directory scope.
+        if (row.Role == AuthorityRole.Owner && row.Scope == "*" &&
+            row.AccountId == person.UserId && row.StaffId == person.StaffId &&
+            (ownerContinuity || (roots.TryGetValue(row.Id, out var configured) && configured == row)))
+            return true;
         var personScopes = Scopes(person);
-        bool scopeMatch = row.Scope == "*" && row.IsHospitalWideRole
-            ? personScopes.Length > 0 || row.Role == AuthorityRole.Owner
-            : personScopes.Contains("*", StringComparer.Ordinal) || personScopes.Contains(row.Scope, StringComparer.Ordinal);
+        // A named unit cannot authorize a hospital-wide appointment. Upgrade its verified
+        // directory entry to "*" only after confirming hospital-wide authority.
+        bool scopeMatch = personScopes.Contains("*", StringComparer.Ordinal) || personScopes.Contains(row.Scope, StringComparer.Ordinal);
         if (!scopeMatch) return false;
         if (row.IsClinical) return !person.IsAdmin && person.ApprovedRole == "Doctor";
         if (row.IsNursing) return !person.IsAdmin && person.ApprovedRole == "Nurse";

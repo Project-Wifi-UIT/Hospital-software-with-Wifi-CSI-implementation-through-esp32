@@ -93,10 +93,16 @@ All 23 accounts start `APPROVED`, `IsAdmin = 0`, `TokenVersion = 1`, with PBKDF2
 
 ## 3. Provisioning & Verification Steps (Dev / Staging)
 
-1. **Apply schema migrations & seed all 23 accounts**:
+1. **Prepare the test database and seed the 23 accounts.** Apply migrations 002–009. As the database owner, verify the server and database in the connection, then set the database-level environment marker once during provisioning. Use `Development` for a local development database or `Staging` for an isolated staging database.
+
+   ```sql
+   EXEC sys.sp_addextendedproperty @name = N'HospitalEnvironment', @value = N'Development';
+   ```
+
+   Run the seed against that database. SQL Server refuses the seed when the marker is missing or has any other value.
+
    ```powershell
-   # Ensure migrations 002..009 are applied to QuanLyNguoiDung, then run:
-   sqlcmd -S 127.0.0.1,1433 -d QuanLyNguoiDung -i .\Database\seed-role-accounts.sql
+   sqlcmd -b -S 127.0.0.1,1433 -d QuanLyNguoiDung -i .\Database\seed-role-accounts.sql
    ```
    The seed script prints `(UserId, TenDangNhap, HoTen, Email, ApprovedRole, ApprovalStatus)` at the end.
 
@@ -127,5 +133,5 @@ All 23 accounts start `APPROVED`, `IsAdmin = 0`, `TokenVersion = 1`, with PBKDF2
 
 5. **Verify SQL seed + passwords + config locally (LocalDB)**:
    ```powershell
-   dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release -- --verify-role-seed .
+   dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --verify-role-seed .
    ```

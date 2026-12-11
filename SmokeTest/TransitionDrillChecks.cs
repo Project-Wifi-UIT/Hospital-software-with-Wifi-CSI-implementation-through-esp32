@@ -260,6 +260,7 @@ internal static class TransitionDrillChecks
             {
                 var p = $"--ScopedAuthority:People:{user.StaffId}:";
                 list.AddRange([p + "AccountId=" + id, p + "Scopes:0=Imaging", p + "Scopes:1=WardA"]);
+                if (id == 1) list.Add(p + "Scopes:2=*");
             }
             return [.. list];
         }
@@ -411,6 +412,7 @@ internal static class TransitionDrillChecks
             {
                 var p = $"--ScopedAuthority:People:{user.StaffId}:";
                 list.AddRange([p + "AccountId=" + id, p + "Scopes:0=Imaging"]);
+                if (id == 1) list.Add(p + "Scopes:1=*");
             }
             return [.. list];
         }

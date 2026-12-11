@@ -1,5 +1,5 @@
 <Solution>
   <Project Path="HospitalUsers.csproj" />
-  <Project Path="../HospitalApi/HospitalApi.csproj" />
-  <Project Path="../HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj" />
+  <Project Path="../API/HospitalApi.csproj" />
+  <Project Path="../SmokeTest/HospitalApi.SmokeTests.csproj" />
 </Solution>

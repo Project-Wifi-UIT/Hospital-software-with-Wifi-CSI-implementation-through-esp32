@@ -511,7 +511,7 @@ partial class MainForm
         btnQuanTri.Size = new Size(196, 42);
         btnQuanTri.TabIndex = 1;
         btnQuanTri.TabStop = false;
-        btnQuanTri.Text = "Quản trị yêu cầu";
+        btnQuanTri.Text = "Quản trị hệ thống";
         btnQuanTri.UseVisualStyleBackColor = false;
         btnQuanTri.Visible = false;
 

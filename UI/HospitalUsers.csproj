@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <Version>0.8.3</Version>
+    <Version>0.9.2</Version>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -27,7 +27,7 @@
     <Compile Update="Forms\ConfidentialityForm.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Update="Forms\AppForm.cs;Forms\LoginForm.cs;Forms\RegisterForm.cs;Forms\MainForm.cs;Forms\AdminForm.cs;Forms\OtpDeliveryForm.cs;Forms\OtpForm.cs;Forms\ForgotPasswordForm.cs;Forms\PatientObservationForm.cs;Forms\PatientLoginForm.cs">
+    <Compile Update="Forms\AppForm.cs;Forms\LoginForm.cs;Forms\RegisterForm.cs;Forms\MainForm.cs;Forms\AdminForm.cs;Forms\AdminDashboardForm.cs;Forms\LogDetailForm.cs;Forms\AccountManagementForm.cs;Forms\OtpDeliveryForm.cs;Forms\OtpForm.cs;Forms\ForgotPasswordForm.cs;Forms\PatientObservationForm.cs;Forms\PatientLoginForm.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Update="Forms\*.Designer.cs">

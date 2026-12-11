@@ -16,6 +16,7 @@ public interface IUserRepository
     Task<User?> FindAsync(string identifier);
     Task<DateTime> UpdateLastLoginAsync(int userId);
     Task<IReadOnlyList<User>> GetPendingUsersAsync();
+    Task<IReadOnlyList<User>> GetAccountsAsync();
     Task<bool> DecideRequestAsync(int staffUserId, int adminUserId, string decision, string? approvedRole);
     Task<bool> ResetPasswordAsync(int userId, string expectedHash, string salt, string hash);
     Task<bool> RevokeSessionsAsync(string targetStaffId, string actorStaffId);
@@ -104,7 +105,7 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
             SELECT UserId, TenDangNhap, HoTen, Email, KhoaPhong, VaiTroDeNghi,
                    SoDienThoai, DongYBaoMat, NgayTao, LanDangNhapCuoi, Salt, MatKhauBam,
                    IsAdmin, ApprovalStatus, ApprovedRole, ISNULL(ManagedRoom, N''), ISNULL(TokenVersion, 1)
-            FROM dbo.Users WHERE TenDangNhap=@identifier OR Email=@identifier
+            FROM dbo.Users WHERE (TenDangNhap=@identifier OR Email=@identifier) AND ApprovalStatus <> 'DELETED'
             """);
         cmd.Parameters.Add("@identifier", SqlDbType.NVarChar, 100).Value = identifier;
         await connection.OpenAsync();
@@ -132,16 +133,21 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
     }
 
     // Doc danh sach tai khoan dang cho duyet (khong tra ve salt va mat khau bam).
-    public async Task<IReadOnlyList<User>> GetPendingUsersAsync()
+    public Task<IReadOnlyList<User>> GetPendingUsersAsync() => ReadAccountsAsync(pendingOnly: true);
+
+    public Task<IReadOnlyList<User>> GetAccountsAsync() => ReadAccountsAsync(pendingOnly: false);
+
+    private async Task<IReadOnlyList<User>> ReadAccountsAsync(bool pendingOnly)
     {
         await using var connection = Connection();
         using var cmd = Command(connection, """
             SELECT UserId, TenDangNhap, HoTen, Email, KhoaPhong, VaiTroDeNghi,
-                   SoDienThoai, DongYBaoMat, NgayTao, LanDangNhapCuoi, Salt,
-                   MatKhauBam, IsAdmin, ApprovalStatus, ApprovedRole, ISNULL(ManagedRoom, N''), ISNULL(TokenVersion, 1)
-            FROM dbo.Users WHERE ApprovalStatus='PENDING' AND IsAdmin=0
+                   SoDienThoai, DongYBaoMat, NgayTao, LanDangNhapCuoi,
+                   IsAdmin, ApprovalStatus, ApprovedRole, ISNULL(ManagedRoom, N''), ISNULL(TokenVersion, 1)
+            FROM dbo.Users WHERE ApprovalStatus <> 'DELETED' AND (@pendingOnly=0 OR (ApprovalStatus='PENDING' AND IsAdmin=0))
             ORDER BY NgayTao, UserId
             """);
+        cmd.Parameters.Add("@pendingOnly", SqlDbType.Bit).Value = pendingOnly;
         await connection.OpenAsync();
         var users = new List<User>();
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -150,7 +156,7 @@ public sealed class UserRepository(Func<string> connectionString) : IUserReposit
                 reader.IsDBNull(3) ? "" : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4),
                 reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6),
                 reader.GetBoolean(7), reader.GetDateTime(8), reader.IsDBNull(9) ? null : reader.GetDateTime(9),
-                "", "", reader.GetBoolean(12), reader.GetString(13), reader.IsDBNull(14) ? null : reader.GetString(14), reader.GetString(15), reader.GetInt32(16)));
+                "", "", reader.GetBoolean(10), reader.GetString(11), reader.IsDBNull(12) ? null : reader.GetString(12), reader.GetString(13), reader.GetInt32(14)));
         return users;
     }
 
