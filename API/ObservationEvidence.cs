@@ -90,7 +90,8 @@ internal sealed class SqlAuditJournal(IConfiguration config, IDataProtectionProv
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             INSERT dbo.ClinicalRecordAccessEvents(EventId,RequestId,RecordedAtUtc,EventJson,ReplayProof)
-            VALUES(@id,@request,@recorded,@json,@proof);
+            SELECT @id,@request,@recorded,@json,@proof
+            WHERE NOT EXISTS (SELECT 1 FROM dbo.ClinicalRecordAccessEvents WITH (UPDLOCK, HOLDLOCK) WHERE EventId=@id);
             """;
         cmd.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = item.EventId;
         cmd.Parameters.Add("@request", SqlDbType.UniqueIdentifier).Value = item.RequestId;
@@ -141,7 +142,7 @@ internal sealed class SqlAuditJournal(IConfiguration config, IDataProtectionProv
 }
 
 internal sealed class AuditDelivery(IReceiptService receipts, IAuditJournal journal, ILogger<AuditDelivery> logger,
-    TimeProvider clock, OpsAlertQueue? alerts = null)
+    TimeProvider clock, OpsAlertQueue? alerts = null, TimeSpan? alertObserveTimeout = null)
 {
     public static void Register(IServiceCollection services, IConfiguration config)
     {
@@ -155,7 +156,27 @@ internal sealed class AuditDelivery(IReceiptService receipts, IAuditJournal jour
         }).ConfigurePrimaryHttpMessageHandler(() => ImagingTransport.CreateHandler(
             ImagingTransport.LoadCertificate(config["Audit:CertificatePath"], config["Audit:CertificatePassword"], true),
             useProxy: false, trustedCaPath: config["Audit:TrustedCaPath"]));
-        services.AddTransient<AuditDelivery>();
+        var options = RateLimitAuditOptions.From(config);
+        if (options.SpoolPath is { } spool && !string.IsNullOrWhiteSpace(config["Audit:Alerts:SpoolPath"]) &&
+            string.Equals(spool, Path.GetFullPath(config["Audit:Alerts:SpoolPath"]!), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Rate-limit audit and operations alerts require separate spool files.");
+        services.AddSingleton(options);
+        services.AddSingleton<AuditReplayProof>();
+        services.AddSingleton<EvidenceTrafficCoordinator>();
+        services.AddSingleton<IEvidenceTrafficCoordinator>(sp => sp.GetRequiredService<EvidenceTrafficCoordinator>());
+        if (options.SpoolPath is null)
+            services.AddSingleton<IRateLimitAuditStore, SqlRateLimitAuditStore>();
+        else
+            services.AddSingleton<IRateLimitAuditStore, FileRateLimitAuditStore>();
+        services.AddSingleton<RateLimitAuditBuffer>();
+        services.AddSingleton<IRateLimitAuditBuffer>(sp => sp.GetRequiredService<RateLimitAuditBuffer>());
+        services.AddSingleton<RateLimitAuditWorker>();
+        services.AddHostedService(sp => sp.GetRequiredService<RateLimitAuditWorker>());
+        int alertTimeoutMs = config.GetValue("Audit:Alerts:ObserveTimeoutMs", 250);
+        if (alertTimeoutMs <= 0) throw new InvalidOperationException("Alert observation timeout must be positive.");
+        services.AddTransient(sp => new AuditDelivery(sp.GetRequiredService<IReceiptService>(),
+            sp.GetRequiredService<IAuditJournal>(), sp.GetRequiredService<ILogger<AuditDelivery>>(),
+            sp.GetRequiredService<TimeProvider>(), sp.GetService<OpsAlertQueue>(), TimeSpan.FromMilliseconds(alertTimeoutMs)));
         services.AddHostedService<AuditReplayWorker>();
         if (config.GetValue<bool>("Audit:Alerts:Enabled"))
         {
@@ -181,7 +202,7 @@ internal sealed class AuditDelivery(IReceiptService receipts, IAuditJournal jour
         return accepted;
     }
 
-    private async Task<bool> JournalAsync(Guid requestId, string operation, Func<CancellationToken, Task> write, CancellationToken deadline)
+    internal async Task<bool> JournalAsync(Guid requestId, string operation, Func<CancellationToken, Task> write, CancellationToken deadline)
     {
         try { await write(deadline); }
         catch (Exception ex)
@@ -194,10 +215,18 @@ internal sealed class AuditDelivery(IReceiptService receipts, IAuditJournal jour
         return true;
     }
 
-    private async Task Observe(string operation, string? failure, Guid request)
+    internal async Task Observe(string operation, string? failure, Guid request)
     {
         if (alerts is null) return;
-        try { await alerts.Observe(operation, failure, request, clock.GetUtcNow(), CancellationToken.None); }
+        using var timeout = new CancellationTokenSource(alertObserveTimeout ?? TimeSpan.FromMilliseconds(250));
+        try
+        {
+            var observedAt = clock.GetUtcNow();
+            var token = timeout.Token;
+            var task = Task.Run(() => alerts.Observe(operation, failure, request, observedAt, token), token);
+            _ = task.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            await task.WaitAsync(token);
+        }
         catch (Exception ex)
         { logger.LogError("Operations alert outbox failure ({Failure})", ex.GetType().Name); }
     }
@@ -206,7 +235,12 @@ internal sealed class AuditDelivery(IReceiptService receipts, IAuditJournal jour
     {
         // A successful outcome submission cannot close an incident affecting the decision operation.
         using var payload = JsonDocument.Parse(item.EventJson);
-        var operation = payload.RootElement.GetProperty("eventType").GetString() == "outcome" ? "outcome" : "decision";
+        var operation = payload.RootElement.GetProperty("eventType").GetString() switch
+        {
+            "outcome" => "outcome",
+            "rate_limit_summary" => "rate_limit_summary",
+            _ => "decision"
+        };
         while (!window.Token.IsCancellationRequested)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(window.Token);

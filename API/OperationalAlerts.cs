@@ -48,34 +48,56 @@ internal sealed class OpsAlertQueue : IDisposable
     private const string Bucket = "operations/evidence";
     private const int MaxTrackedRequests = 4096;
     private readonly IWorkflowStore store;
-    private readonly FileStream owner;
+    private readonly FileStream? owner;
+    private volatile bool hasOpenIncidents = true;
     private readonly TimeProvider clock;
     private readonly string environment;
 
-    public OpsAlertQueue(string path, string environment, TimeProvider clock)
+    internal OpsAlertQueue(IWorkflowStore store, string environment, TimeProvider clock)
     {
         if (environment is not ("production" or "staging" or "development" or "test"))
             throw new InvalidOperationException("Invalid operations alert environment label.");
+        this.store = store;
+        this.environment = environment;
+        this.clock = clock;
+    }
+
+    public OpsAlertQueue(string path, string environment, TimeProvider clock)
+        : this(new FileWorkflowStore(Path.GetFullPath(path)), environment, clock)
+    {
         path = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // FileWorkflowStore serializes changes within a process. Prevent two processes claiming the same outbox.
         owner = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        store = new FileWorkflowStore(path);
-        this.environment = environment;
-        this.clock = clock;
     }
 
     public Task Observe(string operation, string? failure, Guid request, DateTimeOffset observedAt, CancellationToken token)
     {
         if (failure is not null && !Descriptions.ContainsKey(failure)) throw new ArgumentException("Unknown alert code.");
-        return store.ChangeAsync<OpsState, bool>(Bucket, current =>
+        if (failure is null && !hasOpenIncidents) return Task.CompletedTask;
+        if (failure is not null) hasOpenIncidents = true;
+        return ChangeIncident(operation, failure, request, observedAt, token);
+    }
+
+    private async Task ChangeIncident(string operation, string? failure, Guid request, DateTimeOffset observedAt,
+        CancellationToken token)
+    {
+        try { await store.ChangeAsync<OpsState, bool>(Bucket, Update, token); }
+        catch { hasOpenIncidents = true; throw; }
+
+        (OpsState?, bool) Update(OpsState? current)
         {
+            token.ThrowIfCancellationRequested();
             var state = current ?? new();
             if (failure is null)
             {
                 var affected = state.Incidents.Where(i => i.Recovered is null &&
                     i.FailedOperations.TryGetValue(operation, out var last) && observedAt >= last).ToArray();
-                if (affected.Length == 0) return (null, false);
+                if (affected.Length == 0)
+                {
+                    hasOpenIncidents = state.Incidents.Any(i => i.Recovered is null);
+                    return (null, false);
+                }
                 foreach (var incident in affected)
                 {
                     incident.FailedOperations.Remove(operation);
@@ -90,9 +112,11 @@ internal sealed class OpsAlertQueue : IDisposable
                     }
                     state.Notices.Add(NewNotice(incident.Id, kind, observedAt));
                 }
+                hasOpenIncidents = state.Incidents.Any(i => i.Recovered is null);
             }
             else
             {
+                hasOpenIncidents = true;
                 var incident = state.Incidents.Find(i => i.Recovered is null && i.Code == failure);
                 if (incident is null)
                 {
@@ -110,7 +134,7 @@ internal sealed class OpsAlertQueue : IDisposable
                     incident.FailedOperations[operation] = observedAt;
             }
             return (state, true);
-        }, token);
+        }
     }
 
     private static OpsNotice NewNotice(Guid id, string kind, DateTimeOffset now) =>
@@ -177,7 +201,7 @@ internal sealed class OpsAlertQueue : IDisposable
             return (state, true);
         }, token);
 
-    public void Dispose() { (store as IDisposable)?.Dispose(); owner.Dispose(); }
+    public void Dispose() { (store as IDisposable)?.Dispose(); owner?.Dispose(); }
 }
 
 internal interface IOperationsReview

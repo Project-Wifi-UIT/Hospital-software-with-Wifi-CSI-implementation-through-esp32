@@ -103,7 +103,7 @@ IF OBJECT_ID('dbo.Users','U') IS NULL
 GRANT SELECT,INSERT ON dbo.Users TO hospital_app;
 GRANT UPDATE ON dbo.Users(LanDangNhapCuoi) TO hospital_app;
 '@
-$migrations = @('002-profile.sql','003-password-reset.sql','004-authenticator.sql','005-account-csi.sql','006-hospital-workflow.sql','007-dicom-release-audit.sql','008-scoped-account-audit.sql','009-authority-audit.sql','010-clinical-record-access-events.sql')
+$migrations = @('002-profile.sql','003-password-reset.sql','004-authenticator.sql','005-account-csi.sql','006-hospital-workflow.sql','007-dicom-release-audit.sql','008-scoped-account-audit.sql','009-authority-audit.sql','010-clinical-record-access-events.sql','011-rate-limit-rejection-audit.sql')
 foreach ($migration in $migrations) {
     $sql = Get-Content -LiteralPath (Join-Path $PSScriptRoot $migration) -Raw
     Invoke-FixtureSql $hospitalPort $hospitalAdmin $hospitalDb ($sql.Replace('[QuanLyNguoiDung]', "[$hospitalDb]"))
