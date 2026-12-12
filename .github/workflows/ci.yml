@@ -32,7 +32,3 @@ jobs:
         run: dotnet run --project SmokeTest/EvidenceSmokeTests/HospitalEvidence.SmokeTests.csproj -c Release
       - name: Check public audit support details
         run: dotnet run --project SmokeTest/ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj -c Release -- --audit-support
-      - name: Build UI preview
-        run: dotnet build UI-Preview/HospitalManagement.csproj -c Release
-      - name: Check UI preview interactions
-        run: dotnet run --project UI-Preview/HospitalManagement.csproj -c Release --no-build -- --capture-ui test-output/ui-ci

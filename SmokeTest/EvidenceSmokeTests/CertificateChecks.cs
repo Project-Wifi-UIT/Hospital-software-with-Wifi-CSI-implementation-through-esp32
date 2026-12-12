@@ -28,7 +28,7 @@ internal static class CertificateChecks
             var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
             start.ArgumentList.Add(typeof(ReceiptAuthority).Assembly.Location);
             start.Environment.Clear();
-            foreach (var name in new[] { "PATH", "SystemRoot", "WINDIR", "TEMP", "TMP", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "DOTNET_ROOT" })
+            foreach (var name in new[] { "PATH", "SystemRoot", "WINDIR", "TEMP", "TMP", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "DOTNET_ROOT", "DOTNET_ROLL_FORWARD" })
                 if (Environment.GetEnvironmentVariable(name) is { } value) start.Environment[name] = value;
             start.Environment["ASPNETCORE_URLS"] = "https://127.0.0.1:0";
             start.Environment["Kestrel__Certificates__Default__Path"] = serverPath;

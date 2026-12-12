@@ -2,8 +2,9 @@
 
 [Cấu hình và thử hồ sơ bảo mật với ABAC, CP-ABE, Azure FHIR và Orthanc](../docs/CLINICAL-ABAC-CPABE.md).
 
-Current branch integration: see [JWT, account management and CSI](../docs/FRIEND-INTEGRATION.md)
-for migration 005, required JWT configuration, device keys and the new routes.
+Current integration notes: see `Database/005-account-csi.sql` for CSI schema and
+session versioning, and [local Observation audit guide](../docs/OBSERVATION-AUDIT-LOCAL.md)
+for Observation audit and `HospitalEvidence` verification.
 The integration is locally tested with synthetic storage; SQL and deployment
 validation remain separate. The historical deployment instructions below are not
 sufficient for this branch without those additions.
@@ -53,7 +54,7 @@ On Windows, install the .NET 10 SDK and run these commands from the repository r
 
 ```powershell
 curl.exe --fail --show-error https://api.uitenglishclub.link/health
-.\Start-InternetApp.ps1 -ApiUrl 'https://api.uitenglishclub.link'
+.\Launcher\Start-InternetApp.ps1 -ApiUrl 'https://api.uitenglishclub.link'
 ```
 
 The launcher builds and runs `HospitalUsers`. It selects the HTTPS base URL in this order: `-ApiUrl`, `HOSPITAL_API_URL`, the ignored `api-url.local.txt`, then `https://api.uitenglishclub.link`. If a stale override points to a different hostname, update or remove it. For the packaged Windows client, follow [Client quickstart](../docs/CLIENT-QUICKSTART.txt).
@@ -103,7 +104,7 @@ DB_PASSWORD=<application SQL password>
 From the repository root on the build machine, publish a self-contained Linux x64 release.
 
 ```powershell
-dotnet publish .\HospitalApi\HospitalApi.csproj -c Release -r linux-x64 --self-contained true -o .\test-output\api-linux
+dotnet publish .\API\HospitalApi.csproj -c Release -r linux-x64 --self-contained true -o .\test-output\api-linux
 ```
 
 Transfer the entire publish directory to Ubuntu over SSH as a new directory under `~/hospital-api/releases/`, for example `~/hospital-api/releases/build-001`. Have a checkout of the same source revision on Ubuntu for the launcher, unit and migration files. From that checkout, run the following as the API account. Substitute the directory you uploaded.
@@ -111,9 +112,9 @@ Transfer the entire publish directory to Ubuntu over SSH as a new directory unde
 ```bash
 release="$HOME/hospital-api/releases/build-001"
 test -f "$release/HospitalApi" && chmod 755 "$release/HospitalApi"
-install -m 700 HospitalApi/deployment/start-api.py "$HOME/hospital-api/start-api.py"
+install -m 700 Server/start-api.py "$HOME/hospital-api/start-api.py"
 install -d -m 700 "$HOME/.config/systemd/user"
-sed "s|/home/khim|$HOME|g" HospitalApi/deployment/hospital-api.service \
+sed "s|/home/khim|$HOME|g" Server/hospital-api.service \
   > "$HOME/.config/systemd/user/hospital-api.service"
 ```
 
@@ -124,7 +125,7 @@ The launcher runs `~/hospital-api/current/HospitalApi`. On a new host, create `c
 Run the Gmail helper locally on Ubuntu with a Gmail account that supports app passwords. The helper prompts for the app password and sends a test message to the sender before saving the configuration.
 
 ```bash
-python3 HospitalApi/deployment/configure-smtp.py --sender 'your-sender@gmail.com'
+python3 Server/configure-smtp.py --sender 'your-sender@gmail.com'
 python3 "$HOME/hospital-api/start-api.py" --check-otp-config
 sudo loginctl enable-linger "$(id -un)"
 systemctl --user daemon-reload
@@ -141,7 +142,7 @@ For the existing tunnel, check its connector is healthy and its published applic
 
 For a new remotely managed tunnel, add your domain to Cloudflare, then go to **Networking → Tunnels**. Create a tunnel, install `cloudflared` on the Ubuntu host, and run the Linux service installation command provided by the dashboard. Add a **Published application** route for your hostname with service type **HTTP** and origin `127.0.0.1:18081`. Confirm that Cloudflare created the corresponding DNS record. Use your new public HTTPS URL in the Windows launcher and package command. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/).
 
-The dashboard's service installation typically creates `cloudflared.service`. For that installation, check it with `sudo systemctl status cloudflared` and `sudo journalctl -u cloudflared -n 50 --no-pager`. If the named connector uses another unit, use its actual name and systemd scope. Keep its tunnel token on the server. The checked-in `deployment/hospital-bootstrap-tunnel.service` starts the historical Quick Tunnel. See [bootstrap history](../server-bootstrap/README.md).
+The dashboard's service installation typically creates `cloudflared.service`. For that installation, check it with `sudo systemctl status cloudflared` and `sudo journalctl -u cloudflared -n 50 --no-pager`. If the named connector uses another unit, use its actual name and systemd scope. Keep its tunnel token on the server. The checked-in `Tunnel/hospital-bootstrap-tunnel.service` starts the historical Quick Tunnel. See [bootstrap history](../Tunnel/server-bootstrap/README.md).
 
 The desktop client uses the hospital API's bearer token after OTP. A Cloudflare Access browser sign-in or interstitial on the API routes prevents the unmodified desktop client from reaching the API.
 
@@ -151,10 +152,10 @@ The desktop client uses the hospital API's bearer token after OTP. A Cloudflare 
 $api = 'https://api.uitenglishclub.link'
 curl.exe --fail --show-error "$api/health"
 curl.exe -sS -o NUL -w '%{http_code}' "$api/api/me"
-.\Start-InternetApp.ps1 -ApiUrl $api
+.\Launcher\Start-InternetApp.ps1 -ApiUrl $api
 ```
 
-Expect HTTP 200 and JSON with `"status":"ok"` from `/health`, and HTTP 401 from `/api/me` without a token. Open the public root in a browser to confirm it displays the API status page. Using approved test accounts and a mailbox you control, verify registration OTP, sign-in OTP, profile retrieval, admin approval, and password recovery. An authorized administrator can promote an existing test account from Ubuntu with `sudo bash database/promote-admin.sh BV-1024` after replacing the example ID with the exact registered staff ID.
+Expect HTTP 200 and JSON with `"status":"ok"` from `/health`, and HTTP 401 from `/api/me` without a token. Open the public root in a browser to confirm it displays the API status page. Using approved test accounts and a mailbox you control, verify registration OTP, sign-in OTP, profile retrieval, admin approval, and password recovery. An authorized administrator can promote an existing test account from Ubuntu with `sudo bash Database/promote-admin.sh BV-1024` after replacing the example ID with the exact registered staff ID.
 
 | Symptom | Check |
 | --- | --- |
@@ -216,10 +217,12 @@ Protected calls use `Authorization: Bearer <accessToken>`, and scoped administra
 Run isolated API/OTP, hierarchy, LocalDB SQL, and role-seed checks without contacting live staging/production servers:
 
 ```powershell
-dotnet run --project .\HospitalApi.SmokeTests\HospitalApi.SmokeTests.csproj -c Release
-dotnet run --project .\HospitalApi.SmokeTests\HospitalApi.SmokeTests.csproj -c Release -- --all-hierarchy
-dotnet run --project .\HospitalApi.SmokeTests\HospitalApi.SmokeTests.csproj -c Release -- --dicom-release-sql database
-dotnet run --project .\HospitalApi.SmokeTests\HospitalApi.SmokeTests.csproj -c Release -- --verify-role-seed .
+dotnet run --project .\SmokeTest\HospitalApi.SmokeTests.csproj -c Release
+dotnet run --project .\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --all-hierarchy
+dotnet run --project .\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --audit-only
+dotnet run --project .\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --rate-limit-sql Database
+dotnet run --project .\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --dicom-release-sql Database
+dotnet run --project .\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --verify-role-seed .
 ```
 
 [Historical SQL and UI test evidence](../reports/evidence/2026-10-13/README.md).

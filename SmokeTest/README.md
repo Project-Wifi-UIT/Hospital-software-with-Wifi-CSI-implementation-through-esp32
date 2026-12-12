@@ -2,21 +2,21 @@
 
 The current branch also runs `OperationsChecks` (JWT validation, session revocation,
 account management, bounded CSI uploads/reads), `--all-hierarchy` (22-role `ScopedAuthority`
-suites), `--clinical-assignment`, `--verify-role-seed`, `--audit-only` (`ObservationAuditChecks`
-+ `OperationsAlertChecks`), `EvidenceSmokeTests/HospitalEvidence.SmokeTests.csproj`, and
+suites), `--clinical-assignment`, `--verify-role-seed`, `--audit-only` (`ObservationAuditChecks`,
+`OperationsAlertChecks`, `VersionReceiptChecks`, `RateLimitSummaryChecks`), `--rate-limit-sql Database`,
+`EvidenceSmokeTests/HospitalEvidence.SmokeTests.csproj`, and
 `ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj -- --audit-support`. `OperationsSqlChecks`
 is part of the explicit `--sql-integration` mode and requires migrations 002–005 on matching
 disposable databases; `Run-AuditMilestone.ps1` runs live synthetic Observation audit verification.
-See [integration contract](../docs/FRIEND-INTEGRATION.md) and
-[local Observation audit guide](../docs/OBSERVATION-AUDIT-LOCAL.md).
-
-Task `ADMIN-SMOKE-01`: repair the admin-route smoke baseline without changing
-authentication or authorization policy. Owner: Codex; handoff to Agy/Copilot.
+See [local Observation audit guide](../docs/OBSERVATION-AUDIT-LOCAL.md) and
+[API deployment guide](../API/README.md).
 
 Run from the repository root with .NET 10:
 
 ```powershell
-dotnet run --project HospitalApi.SmokeTests/HospitalApi.SmokeTests.csproj -c Release
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --audit-only
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --rate-limit-sql Database
 git diff --check
 ```
 
@@ -64,10 +64,9 @@ Log permissions. The normal-pipeline check host disables Event Log via
 `--Logging:EventLog:LogLevel:Default=None`, without installing test middleware
 or passing a service-composition callback. Production logging is unchanged.
 
-Validation after Agy's logout review on 2026-11-14: the rebuilt command exited 0
-with 61 authenticator/API checks, 17 boundary cases and 2 normal-pipeline spoofing
-checks passing (80 total). This supersedes the prior 77-check run, whose logout
-assertion could pass solely because the admin route was inaccessible.
+Validation after the November 2026 logout review exited 0 with 61 authenticator/API checks,
+17 boundary cases and 2 normal-pipeline spoofing checks passing (80 total), superseding the
+prior 77-check run whose logout assertion could pass solely because the admin route was inaccessible.
 <!-- v0.9.0 - Cap nhat so luong check tren nhanh release/0.9.0: 63+17+2+79 = 161 -->
 A 2026-11-21 run on `release/0.9.0-legacy-desktop-jwt-cleanup` (after removing the
 legacy desktop self-test path) exited 0 with 63 JWT/account/CSI checks, 17 boundary

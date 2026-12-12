@@ -93,6 +93,6 @@ Closed `rate_limit_summary` events reconcile count and UTC interval across both 
 with no individual response outcomes and no individual support IDs.
 Open overflow windows carry `OpenProof` and live in-process high-water count tracking;
 offline whole-storage snapshot rollback prior to window closure is outside local detection
-without external synchronous attestation, which ADR 0004 intentionally excludes.
+without external synchronous attestation, which is outside the receipt model defined by ADR 0004.
 An integrity mismatch or missing hospital copy alone does not identify who
 changed or deleted a row.
