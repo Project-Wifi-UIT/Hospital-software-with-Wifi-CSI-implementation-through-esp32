@@ -85,8 +85,15 @@ internal static class VerifierChecks
         await Expect("changed count", [changed], [summary], "integrity_mismatch");
         await Expect("changed interval start", [SummaryFixtures.Edit(summary, "intervalStartUtc", now.AddMinutes(-2))],
             [summary], "integrity_mismatch");
-        await Expect("changed interval end", [SummaryFixtures.Edit(summary, "intervalEndUtc", now.AddSeconds(1))],
+        await Expect("changed interval end", [SummaryFixtures.Edit(summary, "intervalEndUtc", now.AddSeconds(-1))],
             [summary], "integrity_mismatch");
+        var premature = SummaryFixtures.Edit(summary, "intervalEndUtc", now.AddSeconds(1));
+        await Expect("prematurely closed hospital summary", [premature], [summary],
+            "malformed_hospital_event", "integrity_mismatch");
+        await Expect("prematurely closed independent summary", [summary], [premature],
+            "malformed_independent_event", "independent_receipt_invalid", "integrity_mismatch");
+        await Expect("both sides prematurely closed", [premature], [premature],
+            "malformed_hospital_event", "malformed_independent_event", "independent_receipt_invalid");
         await Expect("missing hospital summary", [], [summary], "sql_copy_missing");
         await Expect("missing independent summary", [summary], [], "independent_copy_missing");
         await Expect("changed timestamp offset", [summary with { RecordedAtUtc = now.ToOffset(TimeSpan.FromHours(7)) }],

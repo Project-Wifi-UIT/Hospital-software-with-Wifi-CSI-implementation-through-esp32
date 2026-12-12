@@ -44,7 +44,7 @@ internal sealed record SubmittedEvent(Guid EventId, Guid RequestId, DateTimeOffs
             eventType = type.GetString();
             if (eventType is "decision" or "outcome") return true;
             if (eventType != "rate_limit_summary" || RequestId != EventId ||
-                !ReadUtc("intervalStartUtc", out var start) || !ReadUtc("intervalEndUtc", out var end) || start >= end ||
+                !ReadUtc("intervalStartUtc", out var start) || !ReadUtc("intervalEndUtc", out var end) || start >= end || end > recorded ||
                 !fields.TryGetValue("rejectedCount", out var count) || !count.TryGetInt64(out var rejected) || rejected < 1)
                 return false;
 

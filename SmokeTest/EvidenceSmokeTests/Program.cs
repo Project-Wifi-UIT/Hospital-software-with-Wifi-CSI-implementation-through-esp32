@@ -60,6 +60,7 @@ try
     Check(!SummaryFixtures.Edit(summary, "intervalEndUtc", shifted).IsValid(), "reject non-UTC interval end");
     Check(!SummaryFixtures.Edit(summary, "intervalStartUtc", now).IsValid(), "reject empty interval");
     Check(!SummaryFixtures.Edit(summary, "intervalStartUtc", now.AddTicks(1)).IsValid(), "reject reversed interval");
+    Check(!SummaryFixtures.Edit(summary, "intervalEndUtc", now.AddTicks(1)).IsValid(), "reject prematurely closed summary");
     foreach (var count in new JsonNode[] { 0, -1, 1.5, "123" })
         Check(!SummaryFixtures.Edit(summary, "rejectedCount", count).IsValid(), "reject invalid summary count " + count.ToJsonString());
     var otherId = Guid.NewGuid();
