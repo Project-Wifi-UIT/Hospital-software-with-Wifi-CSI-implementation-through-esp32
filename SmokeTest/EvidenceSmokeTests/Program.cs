@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HospitalEvidence;
 using Microsoft.Extensions.Configuration;
 
@@ -33,6 +34,41 @@ try
     Check(rotated.Verify(new(input, receipt)), "verify old receipt after routine key rotation");
     var latest = rotated.Issue(input, now.AddMinutes(2));
     Check(latest.KeyId == secondKey && rotated.Verify(new(input, latest)), "issue with new active key");
+    var outcomeId = Guid.NewGuid();
+    var outcome = SummaryFixtures.Edit(input, "eventId", outcomeId) with { EventId = outcomeId };
+    outcome = SummaryFixtures.Edit(outcome, "eventType", "outcome");
+    var summary = SummaryFixtures.Create(Guid.NewGuid(), now);
+    Check(outcome.HasType("outcome"), "historical minimal outcome");
+    Check(summary.TryParseSummary(out var metadata) && metadata == new RateLimitSummaryInfo(now.AddMinutes(-1), now, 123),
+        "closed summary exposes count and interval");
+    foreach (var item in new[] { input, outcome, summary })
+    {
+        var original = authority.Issue(item, now);
+        var retry = EvidenceStore.VerifyRetry(new(item, original), item, rotated);
+        Check(retry == (200, original), "retry returns original verified receipt after rotation for " +
+            JsonNode.Parse(item.EventJson)!["eventType"]);
+    }
+    var shifted = now.ToOffset(TimeSpan.FromHours(7));
+    var shiftedEvent = input with { RecordedAtUtc = shifted };
+    var shiftedReceipt = receipt with { AcknowledgedAtUtc = shifted };
+    Check(shiftedEvent != input && !shiftedEvent.IsValid(), "reject same event instant with a non-UTC offset");
+    Check(shiftedReceipt != receipt && !authority.Verify(new(input, shiftedReceipt)), "reject same receipt instant with a non-UTC offset");
+    Check(!SummaryFixtures.Edit(input, "eventType", null).IsValid(), "reject missing event type");
+    Check(!SummaryFixtures.Edit(input, "eventType", "unknown").IsValid(), "reject unknown event type");
+    Check(!SummaryFixtures.Edit(input, "recordedAtUtc", shifted).IsValid(), "reject non-UTC payload timestamp");
+    Check(!SummaryFixtures.Edit(summary, "intervalStartUtc", shifted.AddMinutes(-1)).IsValid(), "reject non-UTC interval start");
+    Check(!SummaryFixtures.Edit(summary, "intervalEndUtc", shifted).IsValid(), "reject non-UTC interval end");
+    Check(!SummaryFixtures.Edit(summary, "intervalStartUtc", now).IsValid(), "reject empty interval");
+    Check(!SummaryFixtures.Edit(summary, "intervalStartUtc", now.AddTicks(1)).IsValid(), "reject reversed interval");
+    foreach (var count in new JsonNode[] { 0, -1, 1.5, "123" })
+        Check(!SummaryFixtures.Edit(summary, "rejectedCount", count).IsValid(), "reject invalid summary count " + count.ToJsonString());
+    var otherId = Guid.NewGuid();
+    Check(!(SummaryFixtures.Edit(summary, "requestId", otherId) with { RequestId = otherId }).IsValid(), "reject individual request ID on summary");
+    foreach (var field in new[] { "requestIds", "supportIds", "items", "individualIds" })
+        Check(!SummaryFixtures.Edit(summary, field, new JsonArray()).IsValid(), "reject summary collection " + field);
+    Check(!(summary with { EventJson = summary.EventJson.Insert(1, "\"REJECTEDCOUNT\":1,") }).IsValid(), "reject case-insensitive duplicate field");
+
+    await VerifierChecks.Run(authority, now, input, outcome, summary);
     bool rejected = false;
     try { authority.Issue(input, now.AddMinutes(3)); }
     catch (InvalidOperationException) { rejected = true; }

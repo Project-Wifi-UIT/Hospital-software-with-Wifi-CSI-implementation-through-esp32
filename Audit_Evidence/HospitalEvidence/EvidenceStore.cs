@@ -15,11 +15,7 @@ internal sealed class EvidenceStore(IConfiguration config, ReceiptAuthority auth
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable, token);
         var existing = await Find(connection, transaction, input.EventId, token);
         if (existing is not null)
-        {
-            if (!authority.Verify(existing)) return (StatusCodes.Status422UnprocessableEntity, null);
-            if (existing.Event != input) return (StatusCodes.Status409Conflict, null);
-            return (StatusCodes.Status200OK, existing.Receipt);
-        }
+            return VerifyRetry(existing, input, authority);
         var receipt = authority.Issue(input, clock.GetUtcNow());
         using var insert = new SqlCommand($"INSERT dbo.EvidenceEvents ({Columns}) VALUES (@id,@request,@recorded,@json,@hash,@ack,@key,@tag)", connection, transaction);
         insert.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = input.EventId;
@@ -33,6 +29,13 @@ internal sealed class EvidenceStore(IConfiguration config, ReceiptAuthority auth
         await insert.ExecuteNonQueryAsync(token);
         await transaction.CommitAsync(token);
         return (StatusCodes.Status200OK, receipt);
+    }
+
+    internal static (int Status, Receipt? Receipt) VerifyRetry(StoredEvidence existing, SubmittedEvent input, ReceiptAuthority authority)
+    {
+        if (!authority.Verify(existing)) return (StatusCodes.Status422UnprocessableEntity, null);
+        if (existing.Event != input) return (StatusCodes.Status409Conflict, null);
+        return (StatusCodes.Status200OK, existing.Receipt);
     }
 
     public async Task<StoredEvidence?> Find(Guid id, CancellationToken token)
@@ -90,7 +93,7 @@ internal sealed class EvidenceStore(IConfiguration config, ReceiptAuthority auth
         await connection.OpenAsync(token);
         using var command = new SqlCommand($"""
             SELECT {Columns} FROM dbo.EvidenceEvents
-            WHERE RequestId=@request AND JSON_VALUE(EventJson,'$.eventType')='outcome'
+            WHERE RequestId=@request
             """, connection);
         command.Parameters.Add("@request", SqlDbType.UniqueIdentifier).Value = requestId;
         using var reader = await command.ExecuteReaderAsync(token);
@@ -98,7 +101,7 @@ internal sealed class EvidenceStore(IConfiguration config, ReceiptAuthority auth
         while (await reader.ReadAsync(token))
         {
             var row = Read(reader);
-            rows.Add(new(row.Event, row.Receipt, authority.Verify(row)));
+            if (row.Event.HasType("outcome")) rows.Add(new(row.Event, row.Receipt, authority.Verify(row)));
         }
         return rows;
     }

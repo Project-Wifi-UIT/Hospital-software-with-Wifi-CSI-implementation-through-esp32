@@ -6,39 +6,82 @@ using System.Text.RegularExpressions;
 
 namespace HospitalEvidence;
 
+internal sealed record RateLimitSummaryInfo(DateTimeOffset IntervalStartUtc, DateTimeOffset IntervalEndUtc, long RejectedCount);
+
 internal sealed record SubmittedEvent(Guid EventId, Guid RequestId, DateTimeOffset RecordedAtUtc, string EventJson)
 {
-    public bool IsValid()
+    public bool Equals(SubmittedEvent? other) => other is not null && EventId == other.EventId &&
+        RequestId == other.RequestId && RecordedAtUtc.EqualsExact(other.RecordedAtUtc) &&
+        string.Equals(EventJson, other.EventJson, StringComparison.Ordinal);
+
+    public override int GetHashCode() => HashCode.Combine(EventId, RequestId, RecordedAtUtc.Ticks, RecordedAtUtc.Offset, EventJson);
+    public string Hash() => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(EventJson)));
+
+    public bool IsValid() => TryRead(out _, out _);
+    public bool HasType(string type) => TryRead(out var eventType, out _) && type == eventType;
+    public bool TryParseSummary(out RateLimitSummaryInfo? summary) => TryRead(out _, out summary) && summary is not null;
+
+    private bool TryRead(out string? eventType, out RateLimitSummaryInfo? summary)
     {
+        eventType = null;
+        summary = null;
         if (EventId == Guid.Empty || RequestId == Guid.Empty || RecordedAtUtc.Offset != TimeSpan.Zero ||
             string.IsNullOrWhiteSpace(EventJson) || Encoding.UTF8.GetByteCount(EventJson) > 32768) return false;
         try
         {
             using var document = JsonDocument.Parse(EventJson);
-            if (document.RootElement.ValueKind != JsonValueKind.Object) return false;
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
             var fields = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
-            foreach (var field in document.RootElement.EnumerateObject())
+            foreach (var field in root.EnumerateObject())
                 if (!fields.TryAdd(field.Name, field.Value)) return false;
-            return fields.TryGetValue("eventId", out var id) && id.TryGetGuid(out var parsedId) && parsedId == EventId &&
-                fields.TryGetValue("requestId", out var request) && request.TryGetGuid(out var parsedRequest) && parsedRequest == RequestId &&
-                fields.TryGetValue("recordedAtUtc", out var time) && time.TryGetDateTimeOffset(out var parsedTime) &&
-                parsedTime.EqualsExact(RecordedAtUtc);
+
+            if (!fields.TryGetValue("eventId", out var id) || !id.TryGetGuid(out var parsedId) || parsedId != EventId ||
+                !fields.TryGetValue("requestId", out var request) || !request.TryGetGuid(out var parsedRequest) || parsedRequest != RequestId ||
+                !ReadUtc("recordedAtUtc", out var recorded) || !recorded.EqualsExact(RecordedAtUtc) ||
+                !root.TryGetProperty("eventType", out var type) || type.ValueKind != JsonValueKind.String) return false;
+
+            eventType = type.GetString();
+            if (eventType is "decision" or "outcome") return true;
+            if (eventType != "rate_limit_summary" || RequestId != EventId ||
+                !ReadUtc("intervalStartUtc", out var start) || !ReadUtc("intervalEndUtc", out var end) || start >= end ||
+                !fields.TryGetValue("rejectedCount", out var count) || !count.TryGetInt64(out var rejected) || rejected < 1)
+                return false;
+
+            // A closed summary carries only aggregate metadata, including no per-request collections.
+            foreach (var field in root.EnumerateObject())
+                if (field.Name is not ("eventId" or "requestId" or "recordedAtUtc" or "eventType" or
+                    "intervalStartUtc" or "intervalEndUtc" or "rejectedCount" or "stage" or "reason")) return false;
+            if (fields.TryGetValue("stage", out var stage) && stage.GetString() != "rate_limited" ||
+                fields.TryGetValue("reason", out var reason) && reason.GetString() != "rate_limited_overflow") return false;
+
+            summary = new(start, end, rejected);
+            return true;
+
+            bool ReadUtc(string name, out DateTimeOffset value)
+            {
+                value = default;
+                if (!fields.TryGetValue(name, out var field) || !field.TryGetDateTimeOffset(out value) ||
+                    value.Offset != TimeSpan.Zero) return false;
+                // An unspecified offset would otherwise depend on the verifier machine's local timezone.
+                var timestamp = field.GetString()!;
+                return timestamp.EndsWith('Z') || timestamp.EndsWith("+00:00", StringComparison.Ordinal) ||
+                    timestamp.EndsWith("-00:00", StringComparison.Ordinal);
+            }
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { return false; }
     }
-
-    public string Hash() => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(EventJson)));
-
-    public bool HasType(string type)
-    {
-        if (!IsValid()) return false;
-        using var doc = JsonDocument.Parse(EventJson);
-        return doc.RootElement.TryGetProperty("eventType", out var value) &&
-            value.ValueKind == JsonValueKind.String && value.GetString() == type;
-    }
 }
 
-internal sealed record Receipt(Guid EventId, string EventHash, DateTimeOffset AcknowledgedAtUtc, string KeyId, string Tag);
+internal sealed record Receipt(Guid EventId, string EventHash, DateTimeOffset AcknowledgedAtUtc, string KeyId, string Tag)
+{
+    public bool Equals(Receipt? other) => other is not null && EventId == other.EventId &&
+        AcknowledgedAtUtc.EqualsExact(other.AcknowledgedAtUtc) && EventHash == other.EventHash &&
+        KeyId == other.KeyId && Tag == other.Tag;
+
+    public override int GetHashCode() =>
+        HashCode.Combine(EventId, EventHash, AcknowledgedAtUtc.Ticks, AcknowledgedAtUtc.Offset, KeyId, Tag);
+}
 internal sealed record VerifyRequest(Guid EventId, string EventHash, Receipt Receipt);
 internal sealed record StoredEvidence(SubmittedEvent Event, Receipt Receipt);
 internal sealed record AuditEvidence(SubmittedEvent Event, Receipt Receipt, bool Verified);
@@ -81,7 +124,7 @@ internal sealed class ReceiptAuthority : IDisposable
     public bool Verify(StoredEvidence stored)
     {
         var r = stored.Receipt;
-        if (!stored.Event.IsValid() || r.EventId != stored.Event.EventId || r.EventHash != stored.Event.Hash() ||
+        if (r.AcknowledgedAtUtc.Offset != TimeSpan.Zero || !stored.Event.IsValid() || r.EventId != stored.Event.EventId || r.EventHash != stored.Event.Hash() ||
             !keys.TryGetValue(r.KeyId, out var key) || !key.Covers(r.AcknowledgedAtUtc)) return false;
         Span<byte> tag = stackalloc byte[32];
         return Convert.TryFromBase64String(r.Tag, tag, out var length) && length == tag.Length &&

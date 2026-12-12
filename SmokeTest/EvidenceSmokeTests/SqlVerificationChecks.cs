@@ -52,6 +52,19 @@ internal static class SqlVerificationChecks
         await Mirror(outcome);
         await ExpectReport(outcome.RecordedAtUtc, 0);
 
+        var summary = SummaryFixtures.Create(Guid.NewGuid(), time.AddTicks(20));
+        var summaryReceipt = await Submit(summary);
+        if (await Submit(summary) != summaryReceipt) throw new InvalidOperationException("Summary retry receipt changed.");
+        Console.WriteLine("PASS summary retry returns original verified receipt");
+        await Mirror(summary);
+        await ExpectReport(summary.RecordedAtUtc, 0);
+
+        var secondSummary = SummaryFixtures.Create(Guid.NewGuid(), time.AddTicks(30));
+        await Submit(secondSummary);
+        // Insert a divergent mirror so the fixture can exercise tampering with append-only permissions.
+        await Mirror(SummaryFixtures.Edit(secondSummary, "rejectedCount", 124));
+        await ExpectReport(secondSummary.RecordedAtUtc, 1, "integrity_mismatch", secondSummary.EventId);
+
         SubmittedEvent Create(string type, DateTimeOffset recordedAtUtc)
         {
             var eventId = Guid.NewGuid();
