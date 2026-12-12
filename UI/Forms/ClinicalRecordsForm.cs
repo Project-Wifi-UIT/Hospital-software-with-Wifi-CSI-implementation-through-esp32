@@ -194,7 +194,7 @@ internal sealed class ClinicalRecordsForm : Form
         list.SelectedIndex = versions.Length - 1;
         using var dialog = VersionDialog("Lịch sử hồ sơ", list, "Mở bản đã chọn");
         if (dialog.ShowDialog(this) != DialogResult.OK) { status.Text = "Đã đóng lịch sử."; return; }
-        var chosen = await api.GetClinicalVersionAsync(id, versions[list.SelectedIndex].Number);
+        var chosen = await api.GetClinicalVersionAsync(id, versions[list.SelectedIndex].Number, ShowSupport);
         if (chosen.Value is not { } envelope) { status.Text = chosen.Error; return; }
         var data = await OpenWithKeyAsync(envelope);
         if (data is null) return;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Mail;
 using System.Text.Json;
 using HospitalApi;
@@ -12,8 +13,70 @@ internal static class OperationsAlertChecks
         {
             await CheckOutbox(Path.Combine(temp.FullName, "ops.json"));
             await CheckRequestTrackingCap(Path.Combine(temp.FullName, "ops-cap.json"));
+            await CheckObserveTimeout(Path.Combine(temp.FullName, "ops-slow.json"));
         }
         finally { temp.Delete(recursive: true); }
+    }
+
+    // A stalled alert store must never stall the audited request path: Observe is bounded by the 250ms timeout.
+    private static async Task CheckObserveTimeout(string path)
+    {
+        var now = new MutableClock();
+        using var queue = new OpsAlertQueue(new SlowWorkflowStore(new FileWorkflowStore(path)), "test", now);
+        var delivery = new AuditDelivery(new NoopReceipts(), new StubJournal(), NullLogger<AuditDelivery>.Instance,
+            now, queue, TimeSpan.FromMilliseconds(250));
+        var elapsed = Stopwatch.StartNew();
+        await delivery.Observe("journal_append", "hospital_journal_unavailable", Guid.NewGuid());
+        elapsed.Stop();
+        Check(elapsed.Elapsed < TimeSpan.FromSeconds(1.0),
+            "AuditDelivery.Observe stays bounded by the 250ms alert timeout when the alert store stalls for 5s");
+
+        var failing = new AuditDelivery(new FailingReceipts(), new StubJournal(), NullLogger<AuditDelivery>.Instance,
+            now, queue, TimeSpan.FromMilliseconds(250));
+        elapsed.Restart();
+        var accepted = await failing.DeliverAsync(
+            new EvidenceSubmission(Guid.NewGuid(), Guid.NewGuid(), now.Now, "{\"eventType\":\"decision\"}"), new ReceiptWindow());
+        elapsed.Stop();
+        Check(!accepted && elapsed.Elapsed < TimeSpan.FromSeconds(1.0),
+            "AuditDelivery.DeliverAsync reports the receipt fault within the bounded observe window instead of stalling");
+    }
+
+    private sealed class SlowWorkflowStore(IWorkflowStore inner) : IWorkflowStore
+    {
+        public Task<T> SerializeAuthorityAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken) =>
+            inner.SerializeAuthorityAsync(action, cancellationToken);
+        public Task RecordAuthorityAuditAsync(AuthorityAuditEvent entry, CancellationToken cancellationToken) =>
+            inner.RecordAuthorityAuditAsync(entry, cancellationToken);
+        public Task<IReadOnlyList<AuthorityAuditEvent>> ReadAuthorityAuditAsync(CancellationToken cancellationToken) =>
+            inner.ReadAuthorityAuditAsync(cancellationToken);
+        public Task<DicomReleaseDecision> DecideDicomReleaseAsync(int accountId, Guid patientScope, Guid studyRecordId,
+            string instanceUid, Func<ClinicalPatientState?, Task<DicomReleaseDecision>> decide, CancellationToken cancellationToken) =>
+            inner.DecideDicomReleaseAsync(accountId, patientScope, studyRecordId, instanceUid, decide, cancellationToken);
+        public Task<T?> ReadAsync<T>(string key, CancellationToken cancellationToken) where T : class =>
+            inner.ReadAsync<T>(key, cancellationToken);
+        public Task<IReadOnlyList<string>> KeysAsync(string prefix, CancellationToken cancellationToken) =>
+            inner.KeysAsync(prefix, cancellationToken);
+        public Task<TResult> ReadLockedAsync<T, TResult>(string key, Func<T?, Task<TResult>> read,
+            CancellationToken cancellationToken) where T : class =>
+            inner.ReadLockedAsync(key, read, cancellationToken);
+        public async Task<TResult> ChangeAndAuditAsync<T, TResult>(string key,
+            Func<T?, Task<(T? State, TResult Result, AuthorityAuditEvent? Audit)>> change,
+            CancellationToken cancellationToken) where T : class
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+            return await inner.ChangeAndAuditAsync(key, change, cancellationToken);
+        }
+    }
+
+    private sealed class NoopReceipts : IReceiptService
+    {
+        public Task SubmitAndVerifyAsync(EvidenceSubmission item, CancellationToken token) => Task.CompletedTask;
+    }
+
+    private sealed class FailingReceipts : IReceiptService
+    {
+        public Task SubmitAndVerifyAsync(EvidenceSubmission item, CancellationToken token) =>
+            throw new HttpRequestException("Synthetic evidence outage");
     }
 
     private static async Task CheckRequestTrackingCap(string path)

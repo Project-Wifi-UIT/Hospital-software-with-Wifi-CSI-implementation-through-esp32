@@ -29,7 +29,12 @@ internal static class ObservationAuditChecks
         try
         {
             await RunCore(directory.FullName, live, abeTool);
-            if (!live) await RunScopedAuthorityAuditChecks(directory.FullName);
+            if (!live)
+            {
+                await RunScopedAuthorityAuditChecks(directory.FullName);
+                await VersionReceiptChecks.Run(directory.FullName);
+                await RateLimitSummaryChecks.Run(directory.FullName);
+            }
         }
         finally { directory.Delete(recursive: true); }
     }

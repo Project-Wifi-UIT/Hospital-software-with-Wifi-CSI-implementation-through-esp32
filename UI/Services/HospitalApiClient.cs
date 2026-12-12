@@ -352,6 +352,10 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
     public Task<(ClinicalEnvelope? Value, string? Error)> GetClinicalVersionAsync(Guid id, int version) =>
         ClinicalRequestAsync<ClinicalEnvelope>(HttpMethod.Get, $"api/clinical/records/{id:N}/versions/{version}");
 
+    internal Task<(ClinicalEnvelope? Value, string? Error)> GetClinicalVersionAsync(Guid id, int version,
+        Action<ClinicalSupportDetails> onFailure) =>
+        ClinicalRequestAsync<ClinicalEnvelope>(HttpMethod.Get, $"api/clinical/records/{id:N}/versions/{version}", onFailure: onFailure);
+
     public Task<(ClinicalVersion? Value, string? Error)> CorrectClinicalRecordAsync(Guid id, ClinicalCorrection correction) =>
         ClinicalRequestAsync<ClinicalVersion>(HttpMethod.Post, $"api/clinical/records/{id:N}/versions", correction);
 
