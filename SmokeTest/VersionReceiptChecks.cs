@@ -346,6 +346,46 @@ internal static class VersionReceiptChecks
                 $"Scenario 3: {route} records the record_or_policy_changed decision");
         }
 
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            probe.OnDecision = async item =>
+            {
+                if (Field(JsonSerializer.Deserialize<JsonElement>(item.EventJson), "stage") != "initial_read") return;
+                entered.TrySetResult();
+                await release.Task;
+            };
+            var pending = Get(recordPath + "/versions/2");
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                var history = await workflow.ReadAsync<TestRecordHistory>(RecordKey(recordId), default);
+                var blob = history!.Versions.Single(v => v.Description.Number == 2).Blob;
+                File.Delete(Path.Combine(work, "clinical", $"{blob:N}.json"));
+            }
+            finally
+            {
+                probe.OnDecision = null;
+                release.TrySetResult();
+            }
+            using var response = await pending;
+            var body = await response.Content.ReadAsStringAsync();
+            var error = JsonSerializer.Deserialize<JsonElement>(body);
+            Check(response.StatusCode == HttpStatusCode.NotFound && Field(error, "code") == "ACCESS_UNVERIFIED" &&
+                !body.Contains("ciphertext", StringComparison.OrdinalIgnoreCase) &&
+                !body.Contains(Convert.ToBase64String(cipher2), StringComparison.Ordinal),
+                "A version disappearing during receipt verification returns 404 without ciphertext");
+            var events = await Events(response);
+            var initial = events.Single(e => Field(e, "stage") == "initial_read");
+            var final = events.Single(e => Field(e, "stage") == "final_read");
+            var outcomeEvent = events.Single(e => Field(e, "eventType") == "outcome");
+            Check(Num(initial, "clinicalVersion") == 2 && Field(final, "reason") == "version_not_found" &&
+                final.GetProperty("clinicalVersion").ValueKind == JsonValueKind.Null &&
+                outcomeEvent.GetProperty("clinicalVersion").ValueKind == JsonValueKind.Null &&
+                Num(outcomeEvent, "requestedVersion") == 2,
+                "Final decision and outcome clear the missing clinical version and retain the requested number");
+        }
+
         // ---- Review regression: missing vs inaccessible ImagingStudy deny identically, with zero Observation events ----
         await store.SaveAsync(new(new ClinicalEnvelope(imagingId, scope, "ImagingStudy", cipherImaging,
             RandomNumberGenerator.GetBytes(12), RandomNumberGenerator.GetBytes(16), RandomNumberGenerator.GetBytes(64), 0),
@@ -664,6 +704,8 @@ internal sealed class StubJournal : IAuditJournal
     }
     public Task AcknowledgeAsync(Guid eventId, CancellationToken token)
     {
+        if (!Items.ContainsKey(eventId))
+            throw new InvalidOperationException("Missing journal event for acknowledgment.");
         Acknowledged[eventId] = true;
         return Task.CompletedTask;
     }
