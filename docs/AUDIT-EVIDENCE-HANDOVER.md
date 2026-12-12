@@ -69,6 +69,44 @@ dotnet run --no-build --project SmokeTest/ImagingSmokeTests/HospitalUsers.Imagin
 dotnet run --no-build --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --verify-role-seed .
 ```
 
+## PR #20 merge requirements
+
+Both policies below require implementation and passing regression tests in PR #20
+before merge. Production provisioning and rollout are separate milestones.
+
+### [Receipts for every encrypted version](adr/0003-require-a-receipt-for-every-observation-version.md)
+
+At `57d0fea`, the record and head routes verify receipts when auditing is enabled.
+The numbered route still needs the same protection.
+
+- [ ] Read `/records/{id}/versions/1` before and after a correction, then open version 2.
+  For each read, verify that a missing or invalid receipt, or loss of either `Read`
+  or `ReadHistory` during the wait, results in zero ciphertext bytes.
+- [ ] Check that the decision and outcome identify the logical Observation and resolved
+  clinical version, including when two versions share an encryption policy. A failed
+  lookup may record the requested number but must leave the resolved version absent.
+- [ ] Save version 3 while a receipt for version 2 is pending. Expect a numbered read
+  to return version 2 if its identity, policy and access checks still pass. A latest-version
+  read must stop when the head changes.
+- [ ] List `/records/{id}/versions` with `Read` and `ReadHistory` while receipts are unavailable.
+  Check that the list returns metadata alone and that losing either permission blocks it.
+
+### [Rate-limit summaries](adr/0004-summarize-overflow-rate-limit-rejections.md)
+
+At `57d0fea`, the rejection handler waits for independent evidence on each audited
+rejection. The operational alert counter tracks incidents and has different counting rules.
+
+- [ ] Fill the bounded queue for individual rejections. While independent delivery is
+  delayed, expect `429 RATE_LIMITED` after a durable queue write or summary increment
+  and `503 TEMPORARY_SERVICE_ERROR` if neither succeeds. Each response must have its
+  own support ID. Overflow storage must omit individual support IDs.
+- [ ] Confirm that authorized reads can still obtain receipts during a burst of rejections.
+  After a restart, reconcile individual records and summary counts with the total
+  captured. Count each captured rejection exactly once.
+- [ ] Verify one independent receipt per closed summary, including after delivery retries.
+  The verifier must compare the count and interval across both stores, report a mismatch
+  if either changes, and expect no individual response outcome for a summary.
+
 ## Decisions to preserve
 
 - Audit current protected Observation reads on both `/records/{id}` and `/records/{id}/head`.
@@ -80,9 +118,10 @@ dotnet run --no-build --project SmokeTest/HospitalApi.SmokeTests.csproj -c Relea
 - Under `ScopedAuthority:Enabled=true`, `/records/{id}` and `/records/{id}/head` carry
   `ScopedAuthority.LockAtRelease` so `initial_read` and `final_read` HTTPS evidence waits
   never hold `ScopedAuthority.SerializeAsync` and never deadlock concurrent revocations.
-- Store separate immutable `decision` and `outcome` events under one `X-Request-ID`, preserving
-  both API recording time and independent HMAC acknowledgment time. Retry transient evidence
-  errors at most once within the 2-second budget for the same immutable `EventId`.
+- For individually audited requests, store separate immutable `decision` and `outcome`
+  events under one `X-Request-ID`. Preserve both API recording time and independent
+  HMAC acknowledgment time. Retry transient evidence errors at most once within the
+  2-second budget for the same immutable `EventId`.
 - A valid independent receipt can permit release during a hospital SQL journal outage if the
   final session/grant/policy check succeeds; missing receipts, TLS/pin rejection, verification
   failure, or failed final access checks block release with zero ciphertext bytes.
