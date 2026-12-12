@@ -131,14 +131,18 @@ internal sealed class ClinicalAccess(IConfiguration configuration, TimeProvider 
             return new("permission_missing", true, null, false);
         if (!Consents(patient))
             return new("consent_absent", true, false);
-        var effective = await authority.EffectiveGrantAsync(patient, state, doctor);
+        var status = await authority.EvaluatePermissionAsync(patient, state, doctor, permission);
         int scopedRevision = state is null ? 0 :
             state.Audit.Count(entry => entry.Target == doctor.StaffId) +
             state.Assignments.Values.Count(a => a.Terms.StaffId == doctor.StaffId) +
             state.Assignments.Values.Count(a => a.Terms.StaffId == doctor.StaffId && a.Revoked is not null) +
             state.Assignments.Values.Count(a => a.Terms.StaffId == doctor.StaffId && a.HandoverEndsAt is not null);
-        if (!effective.Allows(permission)) return new("permission_missing", true, true, false, null, scopedRevision);
-        return new("allowed", true, true, true, true, scopedRevision);
+        return status switch
+        {
+            AssignmentPermissionStatus.Allowed => new("allowed", true, true, true, true, scopedRevision),
+            AssignmentPermissionStatus.Expired => new("grant_expired", true, true, true, false, scopedRevision),
+            _ => new("permission_missing", true, true, false, null, scopedRevision)
+        };
     }
 
     private bool Consents(ClinicalPatient patient) =>
