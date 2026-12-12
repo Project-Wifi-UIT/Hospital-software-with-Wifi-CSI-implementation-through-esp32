@@ -124,15 +124,37 @@ internal sealed class AuditReplayProof(IDataProtectionProvider protection)
     }
 }
 
+internal static class AuditSqlConnection
+{
+    internal static async Task<SqlConnection> OpenAsync(IConfiguration config, CancellationToken token)
+    {
+        var connection = new SqlConnection(config["HOSPITAL_DB_CONNECTION"]);
+        try
+        {
+            await connection.OpenAsync(token);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
+}
+
+[method: ActivatorUtilitiesConstructor]
 internal sealed class SqlAuditJournal(IConfiguration config, IDataProtectionProvider protection, ILogger<SqlAuditJournal> logger) : IAuditJournal
 {
     private readonly AuditReplayProof replay = new(protection);
-    private SqlConnection Connect() => new(config["HOSPITAL_DB_CONNECTION"]);
+    private readonly Func<CancellationToken, Task<SqlConnection>> connect = ct => AuditSqlConnection.OpenAsync(config, ct);
+
+    internal SqlAuditJournal(IConfiguration config, IDataProtectionProvider protection, ILogger<SqlAuditJournal> logger,
+        Func<CancellationToken, Task<SqlConnection>> connectionFactory) : this(config, protection, logger)
+        => connect = connectionFactory;
 
     public async Task AppendAsync(EvidenceSubmission item, CancellationToken token)
     {
-        await using var connection = Connect();
-        await connection.OpenAsync(token);
+        await using var connection = await connect(token);
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             INSERT dbo.ClinicalRecordAccessEvents(EventId,RequestId,RecordedAtUtc,EventJson,ReplayProof)
@@ -149,8 +171,7 @@ internal sealed class SqlAuditJournal(IConfiguration config, IDataProtectionProv
 
     public async Task AcknowledgeAsync(Guid eventId, CancellationToken token)
     {
-        await using var connection = Connect();
-        await connection.OpenAsync(token);
+        await using var connection = await connect(token);
         using var cmd = connection.CreateCommand();
         cmd.CommandText = "UPDATE dbo.ClinicalRecordAccessEvents SET EvidenceAcknowledged=1 WHERE EventId=@id";
         cmd.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = eventId;
@@ -160,8 +181,7 @@ internal sealed class SqlAuditJournal(IConfiguration config, IDataProtectionProv
 
     public async Task<PendingBatch> PendingAsync(Guid? after, CancellationToken token)
     {
-        await using var connection = Connect();
-        await connection.OpenAsync(token);
+        await using var connection = await connect(token);
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             SELECT TOP (100) EventId,RequestId,RecordedAtUtc,EventJson,ReplayProof
@@ -205,7 +225,10 @@ internal sealed class AuditDelivery(IReceiptService receipts, IAuditJournal jour
             useProxy: false, trustedCaPath: config["Audit:TrustedCaPath"]));
         var options = RateLimitAuditOptions.From(config);
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in new[] { config["Workflow:LocalPath"], options.SpoolPath, config["Audit:Alerts:SpoolPath"] })
+        string? alertsPath = config["Audit:Alerts:SpoolPath"];
+        static string? LockPath(string? path) => string.IsNullOrWhiteSpace(path) ? null : path + ".lock";
+        foreach (var path in new[] { config["Workflow:LocalPath"], options.SpoolPath, LockPath(options.SpoolPath),
+            alertsPath, LockPath(alertsPath) })
             if (!string.IsNullOrWhiteSpace(path) && !paths.Add(Path.GetFullPath(path)))
                 throw new InvalidOperationException("Workflow, rate-limit audit and operations alerts require separate files.");
         services.AddSingleton(options);

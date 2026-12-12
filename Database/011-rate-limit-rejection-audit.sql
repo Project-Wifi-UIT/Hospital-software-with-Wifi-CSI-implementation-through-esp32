@@ -61,8 +61,27 @@ BEGIN
     CREATE UNIQUE INDEX IX_RateLimitOverflowSummaries_Open
         ON dbo.RateLimitOverflowSummaries(IntervalStartUtc, IntervalEndUtc) WHERE Status = 'open';
 END;
+IF OBJECT_ID('dbo.RateLimitAuditOwners', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.RateLimitAuditOwners (
+        ProcessInstanceId uniqueidentifier NOT NULL PRIMARY KEY,
+        LeaseExpiresUtc datetimeoffset(7) NOT NULL
+    );
+END;
+IF OBJECT_ID('dbo.RateLimitCommitSlots', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.RateLimitCommitSlots (
+        Slot smallint NOT NULL PRIMARY KEY CHECK (Slot >= 0 AND Slot < 1024),
+        Sequence bigint NOT NULL UNIQUE,
+        CommitToken uniqueidentifier NOT NULL,
+        RecordedAtUtc datetimeoffset(7) NOT NULL
+    );
+    CREATE INDEX IX_RateLimitCommitSlots_Token ON dbo.RateLimitCommitSlots(CommitToken);
+END;
 IF DATABASE_PRINCIPAL_ID('hospital_app') IS NOT NULL
 BEGIN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.RateLimitAuditOwners TO hospital_app;
+    GRANT SELECT, INSERT, UPDATE ON dbo.RateLimitCommitSlots TO hospital_app;
     GRANT SELECT, INSERT, DELETE ON dbo.RateLimitRejectionQueue TO hospital_app;
     GRANT SELECT, INSERT, DELETE ON dbo.RateLimitOverflowSummaries TO hospital_app;
     REVOKE UPDATE ON dbo.RateLimitRejectionQueue FROM hospital_app;

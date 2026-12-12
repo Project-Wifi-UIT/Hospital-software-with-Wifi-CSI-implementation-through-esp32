@@ -177,7 +177,7 @@ internal static class RateLimitSummaryChecks
             var spoolJson = await File.ReadAllTextAsync(spool);
             using (var doc = JsonDocument.Parse(spoolJson))
             {
-                var snapshot = doc.RootElement.GetProperty("rate-limit-audit");
+                var snapshot = doc.RootElement.GetProperty("rate-limit-audit-v2");
                 var individuals = snapshot.GetProperty("individuals");
                 var summaries = snapshot.GetProperty("summaries");
                 Check(individuals.GetArrayLength() == 3,
@@ -282,7 +282,7 @@ internal static class RateLimitSummaryChecks
         var persisted = await File.ReadAllTextAsync(spool);
         using (var doc = JsonDocument.Parse(persisted))
         {
-            var snapshot = doc.RootElement.GetProperty("rate-limit-audit");
+            var snapshot = doc.RootElement.GetProperty("rate-limit-audit-v2");
             Check(snapshot.GetProperty("individuals").GetArrayLength() == 3 &&
                 snapshot.GetProperty("summaries").GetArrayLength() == 1 &&
                 Field(snapshot.GetProperty("summaries")[0], "status") == "open" &&
@@ -326,7 +326,7 @@ internal static class RateLimitSummaryChecks
 
             var drained = await File.ReadAllTextAsync(spool);
             using var doc = JsonDocument.Parse(drained);
-            var snapshot = doc.RootElement.GetProperty("rate-limit-audit");
+            var snapshot = doc.RootElement.GetProperty("rate-limit-audit-v2");
             Check(snapshot.GetProperty("individuals").GetArrayLength() == 0 &&
                 snapshot.GetProperty("summaries").GetArrayLength() == 0,
                 "Scenario 6: completed individuals and the acknowledged summary are removed from the spool after reconciliation");
@@ -478,7 +478,7 @@ internal static class RateLimitSummaryChecks
             await first.StopAsync();
         }
         var document = await SpoolDocument(f);
-        var summaries = document["rate-limit-audit"]!["summaries"]!.AsArray();
+        var summaries = document["rate-limit-audit-v2"]!["summaries"]!.AsArray();
         var row = summaries.Single()!;
         var window = row["window"]!;
         Check((long)window["rejectedCount"]! == 2, "Initial window contains two rejections");
@@ -495,7 +495,7 @@ internal static class RateLimitSummaryChecks
         var authentic = (await Capture(second, f.Clock)).SummaryEventId!.Value;
         f.Clock.Now = f.Clock.Now.AddSeconds(61);
         await Drain(second);
-        var remaining = (await SpoolDocument(f))["rate-limit-audit"]!["summaries"]!.AsArray();
+        var remaining = (await SpoolDocument(f))["rate-limit-audit-v2"]!["summaries"]!.AsArray();
         Check(remaining.Count == 2 && remaining.All(s => (string?)s!["status"] == "tampered") &&
             remaining.Select(s => s!["window"]!["eventId"]!.GetValue<Guid>()).ToHashSet().SetEquals([original, future]),
             "Spool quarantines both corrupt windows, including the future interval");
@@ -527,7 +527,7 @@ internal static class RateLimitSummaryChecks
             await first.StopAsync();
         }
         var document = await SpoolDocument(f);
-        var state = document["rate-limit-audit"]!;
+        var state = document["rate-limit-audit-v2"]!;
         var row = state["individuals"]![0]!;
         foreach (var part in new[] { row["decision"]!, row["outcome"]!, state["summaries"]![0]!["delivery"]! })
         {
@@ -1060,7 +1060,8 @@ internal static class RateLimitSummaryChecks
             if (Fail || Inner is null) throw new IOException("Synthetic durable capture failure");
             return Inner.CaptureAsync(rejection, ct);
         }
-        public Task RecordOutcomeAsync(Guid decisionEventId, EvidenceSubmission outcome, CancellationToken ct) =>
+        public Task RenewOwnerLeaseAsync(DateTimeOffset nowUtc, CancellationToken ct) => Inner!.RenewOwnerLeaseAsync(nowUtc, ct);
+        public Task<OutcomeRecordStatus> RecordOutcomeAsync(Guid decisionEventId, EvidenceSubmission outcome, CancellationToken ct) =>
             Inner!.RecordOutcomeAsync(decisionEventId, outcome, ct);
         public Task CloseElapsedSummariesAsync(DateTimeOffset nowUtc, CancellationToken ct) => Inner!.CloseElapsedSummariesAsync(nowUtc, ct);
         public Task<RateLimitAuditSnapshot> ReadSnapshotAsync(CancellationToken ct) => Inner!.ReadSnapshotAsync(ct);
