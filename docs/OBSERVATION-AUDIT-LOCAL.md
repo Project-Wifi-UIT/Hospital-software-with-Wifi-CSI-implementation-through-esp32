@@ -53,9 +53,11 @@ dotnet run -c Release --project SmokeTest/EvidenceSmokeTests/HospitalEvidence.Sm
 ```
 
 `--rate-limit-sql Database` exercises migrations `010` and `011`, column-scoped `UPDATE`
-grants for `hospital_app`, concurrent `SqlRateLimitAuditStore` writers, open-summary and
-checkpoint proofs, and crash-recovery reconciliation against a disposable `(localdb)\MSSQLLocalDB`
-database.
+grants for `hospital_app`, runtime execution strictly as `hospital_app`, concurrent
+`SqlRateLimitAuditStore` writers, `dbo.RateLimitAuditOwners` renewable owner leases,
+`dbo.RateLimitCommitSlots` fixed-size privacy-preserving commit reconciliation,
+open-summary and checkpoint proofs, live open-window rollback detection, and crash-recovery
+reconciliation against a disposable `(localdb)\MSSQLLocalDB` database.
 
 For the standalone SQL evidence checks, explicitly set `AUDIT_TEST_EVIDENCE_SQL`,
 `AUDIT_TEST_HMAC`, `AUDIT_TEST_HOSPITAL_WRITER_SQL`, and `AUDIT_TEST_HOSPITAL_READER_SQL`
@@ -89,5 +91,8 @@ Code 1 indicates findings. Code 2 means verification could not complete.
 Request IDs in **Sao chép thông tin hỗ trợ** refer to individual attempts.
 Closed `rate_limit_summary` events reconcile count and UTC interval across both stores
 with no individual response outcomes and no individual support IDs.
+Open overflow windows carry `OpenProof` and live in-process high-water count tracking;
+offline whole-storage snapshot rollback prior to window closure is outside local detection
+without external synchronous attestation, which ADR 0004 intentionally excludes.
 An integrity mismatch or missing hospital copy alone does not identify who
 changed or deleted a row.
