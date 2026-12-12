@@ -32,16 +32,14 @@ internal sealed record RateLimitSummaryWindow(
 internal interface IRateLimitAuditBuffer
 {
     Task<RateLimitCaptureResult> CaptureAsync(RateLimitRejectionRequest rejection, CancellationToken cancellationToken);
-    Task RecordOutcomeAsync(Guid decisionEventId, EvidenceSubmission outcome, CancellationToken cancellationToken) =>
-        Task.CompletedTask;
+    Task RecordOutcomeAsync(Guid decisionEventId, EvidenceSubmission outcome, CancellationToken cancellationToken);
 }
 
 internal interface IEvidenceTrafficCoordinator
 {
     IDisposable BeginForegroundRead();
     bool HasForegroundActivity { get; }
-    Task<IDisposable> AcquireBackgroundSlotAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IDisposable>(NoopLease.Instance);
+    Task<IDisposable> AcquireBackgroundSlotAsync(CancellationToken cancellationToken);
 }
 
 internal static class AuditEventFactory
@@ -162,10 +160,4 @@ internal static class AuditEventFactory
         };
         return new(eventId, eventId, utc, JsonSerializer.Serialize(payload, JsonSerializerOptions.Web));
     }
-}
-
-file sealed class NoopLease : IDisposable
-{
-    public static readonly NoopLease Instance = new();
-    public void Dispose() { }
 }

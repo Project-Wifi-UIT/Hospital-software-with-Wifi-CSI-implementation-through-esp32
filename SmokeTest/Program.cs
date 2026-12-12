@@ -89,6 +89,12 @@ if (args is ["--dicom-release-sql", var migrationDirectory])
     return;
 }
 
+if (args is ["--rate-limit-sql", var rateLimitMigrationDirectory])
+{
+    await RateLimitSummaryChecks.RunSql(Path.GetFullPath(rateLimitMigrationDirectory));
+    return;
+}
+
 if (args is ["--verify-role-seed", var repoRoot])
 {
     await RoleSeedChecks.Run(repoRoot);

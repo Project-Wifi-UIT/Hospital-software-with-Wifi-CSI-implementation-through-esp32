@@ -28,6 +28,8 @@ internal static class RateLimitSummaryChecks
         await Scenario7(Path.Combine(work, "rate-limit-7"));
     }
 
+    public static Task RunSql(string migrationDirectory) => Task.CompletedTask;
+
     // ------------------------------------------------------------------
     private static WebApplication BuildApp(string dir, MutableClock clock, Guid scope, MemoryRepository users,
         MemoryAuthenticators credentials, IReceiptService receipts, IAuditJournal journal,
