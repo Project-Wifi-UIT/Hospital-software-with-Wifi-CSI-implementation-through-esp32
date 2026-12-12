@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -69,6 +70,51 @@ internal sealed class AuditReplayProof(IDataProtectionProvider protection)
     private static byte[] Fingerprint(EvidenceSubmission item) =>
         SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(item, JsonSerializerOptions.Web));
 
+    private readonly IDataProtector openSummaryProtector = protection.CreateProtector("HospitalApi.ObservationAudit.OpenSummary.v1");
+    private readonly IDataProtector checkpointProtector = protection.CreateProtector("HospitalApi.ObservationAudit.Checkpoint.v1");
+
+    private static byte[]? OpenSummaryFingerprint(RateLimitSummaryWindow window)
+    {
+        if (window.EventId == Guid.Empty || window.IntervalStartUtc.Offset != TimeSpan.Zero ||
+            window.IntervalEndUtc.Offset != TimeSpan.Zero || window.IntervalStartUtc >= window.IntervalEndUtc ||
+            window.RejectedCount < 1) return null;
+        string canonical = string.Join('\n', "open-summary-v1", window.EventId.ToString("D"),
+            window.IntervalStartUtc.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+            window.IntervalEndUtc.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+            window.RejectedCount.ToString(CultureInfo.InvariantCulture));
+        return SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
+    }
+
+    public byte[] SealOpenSummary(RateLimitSummaryWindow window) =>
+        openSummaryProtector.Protect(OpenSummaryFingerprint(window)
+            ?? throw new InvalidOperationException("Cannot seal invalid open summary window."));
+
+    public bool MatchesOpenSummary(RateLimitSummaryWindow window, byte[]? proof)
+    {
+        if (proof is null || OpenSummaryFingerprint(window) is not { } expected) return false;
+        try { return CryptographicOperations.FixedTimeEquals(expected, openSummaryProtector.Unprotect(proof)); }
+        catch (CryptographicException) { return false; }
+    }
+
+    private static byte[] CheckpointFingerprint(EvidenceSubmission item, string checkpoint)
+    {
+        if (checkpoint is not ("journaled" or "evidence-acknowledged"))
+            throw new ArgumentOutOfRangeException(nameof(checkpoint));
+        byte[] itemHash = Fingerprint(item);
+        byte[] tag = Encoding.UTF8.GetBytes($"checkpoint-v1\n{checkpoint}\n");
+        return SHA256.HashData([.. tag, .. itemHash]);
+    }
+
+    public byte[] SealCheckpoint(EvidenceSubmission item, string checkpoint) =>
+        checkpointProtector.Protect(CheckpointFingerprint(item, checkpoint));
+
+    public bool MatchesCheckpoint(EvidenceSubmission item, string checkpoint, byte[]? proof)
+    {
+        if (proof is null || checkpoint is not ("journaled" or "evidence-acknowledged")) return false;
+        try { return CryptographicOperations.FixedTimeEquals(CheckpointFingerprint(item, checkpoint), checkpointProtector.Unprotect(proof)); }
+        catch (CryptographicException) { return false; }
+    }
+
     public byte[] Seal(EvidenceSubmission item) => protector.Protect(Fingerprint(item));
 
     public bool Matches(EvidenceSubmission item, byte[] proof)
@@ -108,7 +154,8 @@ internal sealed class SqlAuditJournal(IConfiguration config, IDataProtectionProv
         using var cmd = connection.CreateCommand();
         cmd.CommandText = "UPDATE dbo.ClinicalRecordAccessEvents SET EvidenceAcknowledged=1 WHERE EventId=@id";
         cmd.Parameters.Add("@id", SqlDbType.UniqueIdentifier).Value = eventId;
-        await cmd.ExecuteNonQueryAsync(token);
+        if (await cmd.ExecuteNonQueryAsync(token) != 1)
+            throw new InvalidOperationException("Hospital audit journal event was not found for acknowledgment.");
     }
 
     public async Task<PendingBatch> PendingAsync(Guid? after, CancellationToken token)
@@ -157,9 +204,10 @@ internal sealed class AuditDelivery(IReceiptService receipts, IAuditJournal jour
             ImagingTransport.LoadCertificate(config["Audit:CertificatePath"], config["Audit:CertificatePassword"], true),
             useProxy: false, trustedCaPath: config["Audit:TrustedCaPath"]));
         var options = RateLimitAuditOptions.From(config);
-        if (options.SpoolPath is { } spool && !string.IsNullOrWhiteSpace(config["Audit:Alerts:SpoolPath"]) &&
-            string.Equals(spool, Path.GetFullPath(config["Audit:Alerts:SpoolPath"]!), StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Rate-limit audit and operations alerts require separate spool files.");
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in new[] { config["Workflow:LocalPath"], options.SpoolPath, config["Audit:Alerts:SpoolPath"] })
+            if (!string.IsNullOrWhiteSpace(path) && !paths.Add(Path.GetFullPath(path)))
+                throw new InvalidOperationException("Workflow, rate-limit audit and operations alerts require separate files.");
         services.AddSingleton(options);
         services.AddSingleton<AuditReplayProof>();
         services.AddSingleton<EvidenceTrafficCoordinator>();
@@ -177,7 +225,8 @@ internal sealed class AuditDelivery(IReceiptService receipts, IAuditJournal jour
         services.AddTransient(sp => new AuditDelivery(sp.GetRequiredService<IReceiptService>(),
             sp.GetRequiredService<IAuditJournal>(), sp.GetRequiredService<ILogger<AuditDelivery>>(),
             sp.GetRequiredService<TimeProvider>(), sp.GetService<OpsAlertQueue>(), TimeSpan.FromMilliseconds(alertTimeoutMs)));
-        services.AddHostedService<AuditReplayWorker>();
+        services.AddSingleton<AuditReplayWorker>();
+        services.AddHostedService(sp => sp.GetRequiredService<AuditReplayWorker>());
         if (config.GetValue<bool>("Audit:Alerts:Enabled"))
         {
             services.AddSingleton(sp => new OpsAlertQueue(
@@ -291,21 +340,28 @@ internal sealed class AuditReplayWorker(IServiceProvider services, ILogger<Audit
             try
             {
                 if (!await timer.WaitForNextTickAsync(stoppingToken)) break;
-                using var scope = services.CreateScope();
-                var journal = scope.ServiceProvider.GetRequiredService<IAuditJournal>();
-                var delivery = scope.ServiceProvider.GetRequiredService<AuditDelivery>();
-                var batch = await journal.PendingAsync(after, stoppingToken);
-                after = batch.NextCursor;
-                foreach (var item in batch.Items)
-                {
-                    using var deadline = new ReceiptWindow(stoppingToken);
-                    if (await delivery.SendAsync(item, deadline))
-                        await journal.AcknowledgeAsync(item.EventId, stoppingToken);
-                }
+                after = await ReplayOnceAsync(after, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             { logger.LogError("Evidence reconciliation failed. Failure {Failure}", ex.GetType().Name); }
         }
+    }
+
+    internal async Task<Guid?> ReplayOnceAsync(Guid? after, CancellationToken ct)
+    {
+        using var scope = services.CreateScope();
+        var journal = scope.ServiceProvider.GetRequiredService<IAuditJournal>();
+        var delivery = scope.ServiceProvider.GetRequiredService<AuditDelivery>();
+        var traffic = scope.ServiceProvider.GetService<IEvidenceTrafficCoordinator>();
+        var batch = await journal.PendingAsync(after, ct);
+        foreach (var item in batch.Items)
+        {
+            using var slot = traffic is null ? null : await traffic.AcquireBackgroundSlotAsync(ct);
+            using var deadline = new ReceiptWindow(ct);
+            if (await delivery.SendAsync(item, deadline))
+                await journal.AcknowledgeAsync(item.EventId, ct);
+        }
+        return batch.NextCursor;
     }
 }

@@ -340,8 +340,11 @@ internal static class RateLimitSummaryChecks
         {
             var buffer = app.Services.GetRequiredService<IRateLimitAuditBuffer>();
             var captureTime = clock.Now;
-            var first = await buffer.CaptureAsync(
-                new RateLimitRejectionRequest(Guid.NewGuid(), captureTime, "read_record", recordId, null), default);
+            var request = new RateLimitRejectionRequest(Guid.NewGuid(), captureTime, "read_record", recordId, null);
+            var first = await buffer.CaptureAsync(request, default);
+            Guid o = Guid.NewGuid();
+            await buffer.RecordOutcomeAsync(first.DecisionEventId!.Value,
+                HospitalApi.AuditEventFactory.CreateRateLimitOutcome(request, o, clock.Now), default);
             Check(first.Status == RateLimitCaptureStatus.QueuedIndividual,
                 "Scenario 7: first rejection is queued individually (MaxQueueDepth=1)");
             var second = await buffer.CaptureAsync(
@@ -381,7 +384,7 @@ internal static class RateLimitSummaryChecks
                 !journal.Items.Values.Any(item => item.RequestId == summaryId && EventType(item) == "outcome"),
                 "Scenario 7: zero outcome events exist for the summary eventId");
 
-            Check(first.DecisionEventId is { } d && first.OutcomeEventId is { } o &&
+            Check(first.DecisionEventId is { } d &&
                 journal.Items.ContainsKey(d) && journal.Items.ContainsKey(o) &&
                 journal.Acknowledged.ContainsKey(d) && journal.Acknowledged.ContainsKey(o) &&
                 probe.Confirmed.Count(item => item.EventId == d) == 1 && probe.Confirmed.Count(item => item.EventId == o) == 1,
@@ -443,6 +446,8 @@ internal static class RateLimitSummaryChecks
             if (Fail || Inner is null) throw new IOException("Synthetic durable capture failure");
             return Inner.CaptureAsync(rejection, ct);
         }
+        public Task RecordOutcomeAsync(Guid decisionEventId, EvidenceSubmission outcome, CancellationToken ct) =>
+            Inner!.RecordOutcomeAsync(decisionEventId, outcome, ct);
         public Task CloseElapsedSummariesAsync(DateTimeOffset nowUtc, CancellationToken ct) => Inner!.CloseElapsedSummariesAsync(nowUtc, ct);
         public Task<RateLimitAuditSnapshot> ReadSnapshotAsync(CancellationToken ct) => Inner!.ReadSnapshotAsync(ct);
         public Task MarkAsync(Guid rowId, RateLimitPart part, bool acknowledged, CancellationToken ct) =>
