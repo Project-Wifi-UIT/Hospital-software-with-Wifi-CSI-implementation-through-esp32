@@ -32,12 +32,16 @@ internal sealed record RateLimitSummaryWindow(
 internal interface IRateLimitAuditBuffer
 {
     Task<RateLimitCaptureResult> CaptureAsync(RateLimitRejectionRequest rejection, CancellationToken cancellationToken);
+    Task RecordOutcomeAsync(Guid decisionEventId, EvidenceSubmission outcome, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
 }
 
 internal interface IEvidenceTrafficCoordinator
 {
     IDisposable BeginForegroundRead();
     bool HasForegroundActivity { get; }
+    Task<IDisposable> AcquireBackgroundSlotAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IDisposable>(NoopLease.Instance);
 }
 
 internal static class AuditEventFactory
@@ -108,7 +112,9 @@ internal static class AuditEventFactory
     public static EvidenceSubmission CreateRateLimitOutcome(
         RateLimitRejectionRequest rejection,
         Guid outcomeEventId,
-        DateTimeOffset outcomeRecordedAtUtc) =>
+        DateTimeOffset outcomeRecordedAtUtc,
+        string reason = "error_response_finished",
+        int httpStatus = 429) =>
         CreateIndividualEvent(
             eventId: outcomeEventId,
             requestId: rejection.RequestId,
@@ -121,12 +127,12 @@ internal static class AuditEventFactory
             staffId: null,
             action: rejection.Action,
             stage: "response",
-            reason: "error_response_finished",
+            reason: reason,
             policyDecision: null,
             checks: null,
             grantRevision: null,
             policyVersion: null,
-            httpStatus: 429);
+            httpStatus: httpStatus);
 
     public static EvidenceSubmission CreateRateLimitSummary(
         Guid eventId,
@@ -140,6 +146,7 @@ internal static class AuditEventFactory
         var start = intervalStartUtc.ToUniversalTime();
         var end = intervalEndUtc.ToUniversalTime();
         if (start >= end) throw new ArgumentException("Summary intervalStartUtc must precede intervalEndUtc.");
+        if (end > utc) throw new ArgumentException("Summary intervalEndUtc cannot exceed recordedAtUtc.");
         if (rejectedCount < 1) throw new ArgumentOutOfRangeException(nameof(rejectedCount));
         var payload = new
         {
@@ -155,4 +162,10 @@ internal static class AuditEventFactory
         };
         return new(eventId, eventId, utc, JsonSerializer.Serialize(payload, JsonSerializerOptions.Web));
     }
+}
+
+file sealed class NoopLease : IDisposable
+{
+    public static readonly NoopLease Instance = new();
+    public void Dispose() { }
 }

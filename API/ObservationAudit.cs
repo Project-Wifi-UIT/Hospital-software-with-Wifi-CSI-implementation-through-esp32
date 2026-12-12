@@ -25,6 +25,8 @@ internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, 
     private string outcome = "response_finished";
     private bool excluded;
     private bool suppressOutcome;
+    private Guid? queuedRateLimitDecisionId;
+    private RateLimitRejectionRequest? queuedRateLimitRequest;
 
     public int? RequestedVersion => requestedVersion;
     public int? ClinicalVersion => clinicalVersion;
@@ -90,13 +92,12 @@ internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, 
         int? resolvedClinicalVersion = null)
     {
         if (context.Items["AuthenticatedUser"] is User user) staffId = user.StaffId;
-        if (stage == "initial_read")
+        if (stage is "initial_read" or "final_read")
             clinicalVersion = resolvedClinicalVersion;
         else if (resolvedClinicalVersion.HasValue)
             clinicalVersion = resolvedClinicalVersion;
         receiptDeadline ??= new ReceiptWindow();
-        int? eventClinicalVersion = stage is "initial_read" or "final_read" ? resolvedClinicalVersion : clinicalVersion;
-        var item = Event("decision", stage, decision, evaluation.Reason, evaluation, policyVersion, null, eventClinicalVersion);
+        var item = Event("decision", stage, decision, evaluation.Reason, evaluation, policyVersion, null, clinicalVersion);
         using var foreground = traffic?.BeginForegroundRead();
         return await delivery.DeliverAsync(item, receiptDeadline);
     }
@@ -111,12 +112,16 @@ internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, 
     {
         if (rateLimitBuffer is null)
             return await StopAsync("rate_limited", 429);
+        var request = new RateLimitRejectionRequest(requestId, started, action, resourceId, requestedVersion);
+        var capture = await rateLimitBuffer.CaptureAsync(request, CancellationToken.None);
+        if (capture.Status == RateLimitCaptureStatus.QueuedIndividual && capture.DecisionEventId is { } decisionId)
+        {
+            queuedRateLimitDecisionId = decisionId;
+            queuedRateLimitRequest = request;
+            return Error(429);
+        }
         suppressOutcome = true;
-        var capture = await rateLimitBuffer.CaptureAsync(
-            new(requestId, started, action, resourceId, requestedVersion), CancellationToken.None);
-        return capture.Status is RateLimitCaptureStatus.QueuedIndividual or RateLimitCaptureStatus.AggregatedOverflow
-            ? Error(429)
-            : Error(503);
+        return capture.Status == RateLimitCaptureStatus.AggregatedOverflow ? Error(429) : Error(503);
     }
 
     public IResult Error(int status)
@@ -142,6 +147,13 @@ internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, 
 
     private async Task RecordOutcome(string result)
     {
+        if (queuedRateLimitDecisionId is { } decisionId && queuedRateLimitRequest is { } request && rateLimitBuffer is not null)
+        {
+            var item = AuditEventFactory.CreateRateLimitOutcome(
+                request, Guid.NewGuid(), clock.GetUtcNow(), result, context.Response.StatusCode);
+            await rateLimitBuffer.RecordOutcomeAsync(decisionId, item, CancellationToken.None);
+            return;
+        }
         using var deadline = new ReceiptWindow();
         using var foreground = traffic?.BeginForegroundRead();
         await delivery.DeliverAsync(

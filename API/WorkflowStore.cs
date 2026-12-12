@@ -250,6 +250,7 @@ internal sealed class FileWorkflowStore(string path) : IWorkflowStore, IDisposab
     private readonly SemaphoreSlim auditGate = new(1);
     private long auditSequence;
     internal bool FailAuthorityAudit { get; set; }
+    internal Func<Task>? OnCommitBoundaryForTests { get; set; }
 
     /// <inheritdoc />
     // Kho file dành cho một tiến trình. ScopedAuthority đã giữ khóa trong tiến trình này.
@@ -390,7 +391,9 @@ internal sealed class FileWorkflowStore(string path) : IWorkflowStore, IDisposab
                     await JsonSerializer.SerializeAsync(file, all, JsonSerializerOptions.Web, cancellationToken);
                     file.Flush(flushToDisk: true);
                 }
-                await MoveWithRetryAsync(temporary, path, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (OnCommitBoundaryForTests is { } hook) await hook();
+                await MoveWithRetryAsync(temporary, path, CancellationToken.None);
             }
             finally { File.Delete(temporary); }
             return result;
