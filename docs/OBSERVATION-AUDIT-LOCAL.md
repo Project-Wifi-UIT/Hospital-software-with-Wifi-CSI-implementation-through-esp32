@@ -1,13 +1,19 @@
 # Local Observation access audit
 
-The protected current-record and head GET routes use the audit service when
-`Clinical__Enabled=true` and `Audit__Enabled=true` (and cooperate safely with
+The protected current-record (`/records/{id}`), head (`/records/{id}/head`), and
+numbered version (`/records/{id}/versions/{number}`) GET routes use the audit service
+when `Clinical__Enabled=true` and `Audit__Enabled=true` (and cooperate safely with
 `ScopedAuthority__Enabled=true` via `ScopedAuthority.LockAtRelease`). A decision is
 acknowledged and verified by the independent store before a clinical response is
 released. The API checks the current session, patient grant/appointment, and emergency
 access again after the receipt wait. Each response outcome has its own event ID and shares
-the decision's request ID. An HTTP success describes the server response. Decryption
-happens in WinForms.
+the decision's request ID. Metadata-only version history (`/records/{id}/versions`)
+requires both `Read` and `ReadHistory` and remains outside the receipt requirement.
+Audited rate-limited rejections capture durably before returning `429 RATE_LIMITED`
+(or `503 TEMPORARY_SERVICE_ERROR` on capture failure), using a bounded individual queue
+and count-only overflow summaries per UTC interval delivered asynchronously under
+foreground-priority coordination. An HTTP success describes the server response.
+Decryption happens in WinForms.
 
 ## Reproduce the local milestone
 
@@ -16,9 +22,10 @@ happens in WinForms.
    The milestone requires the separate `HospitalAuditSynthetic` database on the local
    default instance or port `22433`. Use synthetic accounts and clinical content there
    for the deliberate missing-row test.
-2. Apply `Database/010-clinical-record-access-events.sql` to that synthetic
-   database (after `002`–`009`). Provision `HospitalEvidenceDev` on a separately
-   administered local SQL instance (`22434`), and apply
+2. Apply `Database/010-clinical-record-access-events.sql` and
+   `Database/011-rate-limit-rejection-audit.sql` (in order, after `002`–`009`) to that
+   synthetic database. Provision `HospitalEvidenceDev` on a separately administered local
+   SQL instance (`22434`), and apply
    `Audit_Evidence/HospitalEvidence/database/001-evidence.sql` there.
    The evidence service login needs the `evidence_writer` role in that database.
    (`Database/Initialize-AuditDevSql.ps1` automates both local Docker SQL fixtures.)
@@ -40,9 +47,15 @@ happens in WinForms.
 ```powershell
 dotnet run -c Release --project SmokeTest/ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj -- --audit-support
 dotnet run -c Release --project SmokeTest/HospitalApi.SmokeTests.csproj -- --audit-only
+dotnet run -c Release --project SmokeTest/HospitalApi.SmokeTests.csproj -- --rate-limit-sql Database
 dotnet run -c Release --project SmokeTest/EvidenceSmokeTests/HospitalEvidence.SmokeTests.csproj
 ./SmokeTest/Run-AuditMilestone.ps1
 ```
+
+`--rate-limit-sql Database` exercises migrations `010` and `011`, column-scoped `UPDATE`
+grants for `hospital_app`, concurrent `SqlRateLimitAuditStore` writers, open-summary and
+checkpoint proofs, and crash-recovery reconciliation against a disposable `(localdb)\MSSQLLocalDB`
+database.
 
 For the standalone SQL evidence checks, explicitly set `AUDIT_TEST_EVIDENCE_SQL`,
 `AUDIT_TEST_HMAC`, `AUDIT_TEST_HOSPITAL_WRITER_SQL`, and `AUDIT_TEST_HOSPITAL_READER_SQL`
@@ -74,5 +87,7 @@ dotnet Audit_Evidence/HospitalEvidence/bin/Release/net10.0/HospitalEvidence.dll 
 Exit code 0 means verification completed without findings for that interval.
 Code 1 indicates findings. Code 2 means verification could not complete.
 Request IDs in **Sao chép thông tin hỗ trợ** refer to individual attempts.
+Closed `rate_limit_summary` events reconcile count and UTC interval across both stores
+with no individual response outcomes and no individual support IDs.
 An integrity mismatch or missing hospital copy alone does not identify who
 changed or deleted a row.
