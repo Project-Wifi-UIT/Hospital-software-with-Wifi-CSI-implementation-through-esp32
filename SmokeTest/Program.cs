@@ -4,6 +4,15 @@ using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
 
+if (args.Contains("--audit-only") || args.Contains("--audit-live"))
+{
+    int toolArg = Array.IndexOf(args, "--clinical-tool");
+    await ObservationAuditChecks.Run(args.Contains("--audit-live"),
+        toolArg >= 0 ? Path.GetFullPath(args[toolArg + 1]) : null);
+    if (args.Contains("--audit-only")) await OperationsAlertChecks.Run();
+    return;
+}
+
 if (args is ["--scoped-appointments"])
 {
     await ScopedAppointmentChecks.Run();

@@ -26,6 +26,12 @@ jobs:
         run: dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release
       - name: Run authority hierarchy smoke suites
         run: dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build -- --all-hierarchy
+      - name: Run observation audit and operational alert smoke tests
+        run: dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build -- --audit-only
+      - name: Check independent evidence receipts
+        run: dotnet run --project SmokeTest/EvidenceSmokeTests/HospitalEvidence.SmokeTests.csproj -c Release
+      - name: Check public audit support details
+        run: dotnet run --project SmokeTest/ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj -c Release -- --audit-support
       - name: Build UI preview
         run: dotnet build UI-Preview/HospitalManagement.csproj -c Release
       - name: Check UI preview interactions

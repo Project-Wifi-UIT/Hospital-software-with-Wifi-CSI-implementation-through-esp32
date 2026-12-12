@@ -5,6 +5,9 @@
     <ProjectReference Include="..\DICOM\HospitalImagingImporter\HospitalImagingImporter.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="..\UI\Services\HospitalApiClient.cs" Link="HospitalApiClient.cs" />
+    <Compile Include="..\UI\Services\ClinicalSupportDetails.cs" Link="ClinicalSupportDetails.cs" />
+    <Compile Remove="EvidenceSmokeTests\**" />
+    <None Remove="EvidenceSmokeTests\**" />
     <Compile Remove="ImagingSmokeTests\**" />
     <None Remove="ImagingSmokeTests\**" />
   </ItemGroup>

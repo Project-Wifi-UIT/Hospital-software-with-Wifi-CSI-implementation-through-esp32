@@ -60,8 +60,10 @@ internal static class ClinicalEndpoints
         EmergencyAccessEndpoints.MapClinical(group);
         group.MapPost("/observations", WriteObservationAsync);
         group.MapPost("/imaging-studies", LinkImagingAsync);
-        group.MapGet("/records/{id:guid}", ReadRecordAsync);
-        group.MapGet("/records/{id:guid}/head", ReadHeadAsync);
+        group.MapGet("/records/{id:guid}", ReadRecordAsync)
+            .WithMetadata(new AuditedRoute("read_record"), ScopedAuthority.LockAtRelease);
+        group.MapGet("/records/{id:guid}/head", ReadHeadAsync)
+            .WithMetadata(new AuditedRoute("read_head"), ScopedAuthority.LockAtRelease);
         group.MapGet("/records/{id:guid}/versions", ReadHistoryAsync);
         group.MapGet("/records/{id:guid}/versions/{number:int}", ReadVersionAsync);
         group.MapPost("/records/{id:guid}/versions", UpdateObservationAsync);
@@ -359,70 +361,157 @@ internal static class ClinicalEndpoints
             .SelectMany(series => (series["instance"] as JsonArray ?? []).OfType<JsonObject>())
             .Select(instance => StudyText(instance, "uid")).OfType<string>().Where(ClinicalOrthanc.IsUid);
 
-    private static async Task<IResult> ReadRecordAsync(Guid id, HttpContext ctx, ClinicalAccess access,
-        IClinicalStore store, IWorkflowStore workflow, CancellationToken cancellationToken)
-    {
-        var (head, auditUnavailable) = await GetHeadCoreAsync(id, ctx, access, store, workflow, allowEmergency: true, cancellationToken);
-        if (auditUnavailable) return Results.Json(new ApiResult(false, EmergencyAccessEndpoints.DowntimeMessage), statusCode: 503);
-        return head is null ? Results.NotFound() : Results.Ok(head.Envelope);
-    }
+    private static Task<IResult> ReadRecordAsync(Guid id, HttpContext ctx, ClinicalAccess access,
+        IClinicalStore store, IWorkflowStore workflow, CancellationToken cancellationToken) =>
+        ReadCurrentAsync(id, ctx, access, store, workflow, includeHead: false, cancellationToken);
 
-    private static async Task<IResult> ReadHeadAsync(Guid id, HttpContext ctx, ClinicalAccess access,
-        IClinicalStore store, IWorkflowStore workflow, CancellationToken cancellationToken)
-    {
-        var (head, auditUnavailable) = await GetHeadCoreAsync(id, ctx, access, store, workflow, allowEmergency: true, cancellationToken);
-        if (auditUnavailable) return Results.Json(new ApiResult(false, EmergencyAccessEndpoints.DowntimeMessage), statusCode: 503);
-        return head is null ? Results.NotFound() : Results.Ok(head);
-    }
+    private static Task<IResult> ReadHeadAsync(Guid id, HttpContext ctx, ClinicalAccess access,
+        IClinicalStore store, IWorkflowStore workflow, CancellationToken cancellationToken) =>
+        ReadCurrentAsync(id, ctx, access, store, workflow, includeHead: true, cancellationToken);
 
     private sealed record RecordVersion(Guid Blob, ClinicalVersion Description);
     private sealed record RecordHistory(List<RecordVersion> Versions);
 
     private static string RecordKey(Guid id) => $"clinical/record/{id:N}";
 
+    private sealed record ReadDecision(string Kind, ClinicalRecordHead? Head, AccessEvaluation Evaluation,
+        int? PolicyVersion = null, EmergencyGrant? Emergency = null, bool AuditUnavailable = false)
+    {
+        public string PolicyDecision => Head is not null ? "allowed" : Evaluation.Doctor is null ? "not_evaluated" : "denied";
+    }
+
     private static async Task<ClinicalRecordHead?> GetHeadAsync(Guid id, HttpContext ctx, ClinicalAccess access,
         IClinicalStore store, IWorkflowStore workflow, CancellationToken cancellationToken) =>
-        (await GetHeadCoreAsync(id, ctx, access, store, workflow, allowEmergency: false, cancellationToken)).Head;
+        (await ReadDecisionAsync(id, ctx, access, store, workflow, allowEmergency: false, recordEmergencyAudit: false, cancellationToken)).Head;
 
-    private static async Task<(ClinicalRecordHead? Head, bool AuditUnavailable)> GetHeadCoreAsync(Guid id, HttpContext ctx,
-        ClinicalAccess access, IClinicalStore store, IWorkflowStore workflow, bool allowEmergency, CancellationToken cancellationToken)
+    private static async Task<IResult> ReadCurrentAsync(Guid id, HttpContext ctx, ClinicalAccess access,
+        IClinicalStore store, IWorkflowStore workflow, bool includeHead, CancellationToken token)
+    {
+        var audit = ObservationAudit.For(ctx);
+        var scoped = ctx.RequestServices.GetRequiredService<ScopedAuthority>();
+        var clock = ctx.RequestServices.GetRequiredService<TimeProvider>();
+
+        if (audit is null) return await ReadSerializedAsync();
+
+        var first = await ReadDecisionAsync(id, ctx, access, store, workflow, allowEmergency: true, recordEmergencyAudit: false, token);
+        audit.Identify(first.Kind);
+        if (first.Kind == "ImagingStudy") return await ReadSerializedAsync();
+        if (!await audit.DecideAsync("initial_read", first.PolicyDecision, first.Evaluation, first.PolicyVersion))
+            return audit.Error(503);
+        if (first.Head is null) return audit.Error(404);
+
+        // The receipt wait is a revocation window. Re-read the session, account, head, and patient grant under the authority lock.
+        async Task<(bool SessionInvalid, bool Changed, ReadDecision? Latest)> VerifyReleaseAsync()
+        {
+            var currentUser = await ApiHost.FindCurrentUserAsync(ctx);
+            if (currentUser is null) return (true, false, null);
+            ctx.Items["AuthenticatedUser"] = currentUser;
+            var latest = await ReadDecisionAsync(id, ctx, access, store, workflow, allowEmergency: true, recordEmergencyAudit: false, token);
+            if (latest.Head is null) return (false, false, latest);
+            bool changed = latest.Head.Envelope.Id != first.Head.Envelope.Id ||
+                latest.Kind != first.Kind ||
+                latest.Head.Envelope.Scope != first.Head.Envelope.Scope ||
+                latest.PolicyVersion != first.PolicyVersion ||
+                latest.Evaluation.GrantRevision != first.Evaluation.GrantRevision ||
+                latest.Emergency?.Id != first.Emergency?.Id;
+            if (!changed && latest.Emergency is { } emergency)
+            {
+                var patient = access.FindByScope(latest.Head.Envelope.Scope);
+                if (patient is null || !await EmergencyAccessEndpoints.TryRecordEmergencyReadAsync(
+                    workflow, clock, emergency, currentUser, "emergency-record-read", patient.PatientId, token))
+                    return (false, false, latest with { AuditUnavailable = true });
+            }
+            return (false, changed, latest);
+        }
+
+        var (sessionInvalid, changed, latest) = scoped.Enabled
+            ? await scoped.SerializeAsync(VerifyReleaseAsync, token)
+            : await VerifyReleaseAsync();
+        if (sessionInvalid)
+            return await audit.StopAsync("session_no_longer_valid", 401);
+        if (latest!.AuditUnavailable)
+            return await audit.StopAsync("emergency_audit_unavailable", 503);
+        if (latest.Head is null)
+        {
+            bool confirmed = await audit.DecideAsync("final_read", latest.PolicyDecision, latest.Evaluation, latest.PolicyVersion);
+            return audit.Error(confirmed ? 404 : 503);
+        }
+        if (changed)
+            return await audit.StopAsync("record_or_policy_changed", 503);
+        return Response(latest);
+
+        async Task<IResult> ReadSerializedAsync()
+        {
+            async Task<(bool SessionInvalid, ReadDecision? Result)> ExecuteAsync()
+            {
+                if (scoped.Enabled)
+                {
+                    var current = await ApiHost.FindCurrentUserAsync(ctx);
+                    if (current is null) return (true, null);
+                    ctx.Items["AuthenticatedUser"] = current;
+                }
+                return (false, await ReadDecisionAsync(id, ctx, access, store, workflow, allowEmergency: true, recordEmergencyAudit: true, token));
+            }
+            var (invalid, result) = scoped.Enabled
+                ? await scoped.SerializeAsync(ExecuteAsync, token)
+                : await ExecuteAsync();
+            if (invalid) return ApiHost.InvalidSession();
+            if (result!.AuditUnavailable)
+                return Results.Json(new ApiResult(false, EmergencyAccessEndpoints.DowntimeMessage), statusCode: 503);
+            return Response(result);
+        }
+
+        IResult Response(ReadDecision result) => result.Head is null ? Results.NotFound()
+            : includeHead ? Results.Ok(result.Head) : Results.Ok(result.Head.Envelope);
+    }
+
+    private static async Task<ReadDecision> ReadDecisionAsync(Guid id, HttpContext ctx,
+        ClinicalAccess access, IClinicalStore store, IWorkflowStore workflow, bool allowEmergency, bool recordEmergencyAudit,
+        CancellationToken cancellationToken)
     {
         var history = await workflow.ReadAsync<RecordHistory>(RecordKey(id), cancellationToken);
         var last = history?.Versions.LastOrDefault();
         var record = await store.FindAsync(last?.Blob ?? id, cancellationToken);
-        if (record?.Envelope is not { } envelope || envelope.Id != (last?.Blob ?? id) ||
-            (record.RootId ?? envelope.Id) != id || access.FindByScope(envelope.Scope) is not { } patient) return (null, false);
-        var state = await access.StateAsync(patient.Scope, cancellationToken);
+        if (record?.Envelope is not { } envelope || envelope.Id != (last?.Blob ?? id) || (record.RootId ?? envelope.Id) != id)
+            return new("unknown", null, new("record_not_found"));
+        var patient = access.FindByScope(envelope.Scope);
+        if (patient is null) return new(envelope.Kind, null, new("patient_mapping_missing"));
         var permission = envelope.Kind switch { "Observation" => "Read", "ImagingStudy" => "ReadImaging", _ => null };
-        if (permission is null) return (null, false);
+        if (permission is null) return new("unknown", null, new("unsupported_resource"));
+        var state = await access.StateAsync(patient.Scope, cancellationToken);
+        int policyVersion = state?.Policy(ClinicalAccess.Category(envelope.Kind)).Version ?? 0;
         var user = Current(ctx);
-        bool allowed = await access.AllowsAsync(user, patient, state, permission);
-        if (!allowed && allowEmergency)
+        var evaluated = await access.EvaluateAsync(user, patient, state, permission, cancellationToken);
+        if (!evaluated.Allowed && allowEmergency)
         {
             var scoped = ctx.RequestServices.GetRequiredService<ScopedAuthority>();
+            var clock = ctx.RequestServices.GetRequiredService<TimeProvider>();
             if (scoped.Enabled && await EmergencyAccessEndpoints.ActivePatientEmergencyAsync(
-                scoped, workflow, ctx.RequestServices.GetRequiredService<TimeProvider>(), user, patient, cancellationToken) is { } emergency)
+                scoped, workflow, clock, user, patient, cancellationToken) is { } emergency)
             {
                 if (!CurrentPolicy(envelope, state))
                 {
                     await access.QueueStaleRecordAsync(envelope, cancellationToken);
-                    return (null, false);
+                    return new(envelope.Kind, null, evaluated with { Reason = "stale_policy_version" }, policyVersion);
                 }
-                if (!await EmergencyAccessEndpoints.TryRecordEmergencyReadAsync(
-                    workflow, ctx.RequestServices.GetRequiredService<TimeProvider>(),
-                    emergency, user, "emergency-record-read", patient.PatientId, cancellationToken))
-                    return (null, true);
-                return (new(last?.Description.Number ?? 1, envelope, false), false);
+                if (recordEmergencyAudit && !await EmergencyAccessEndpoints.TryRecordEmergencyReadAsync(
+                    workflow, clock, emergency, user, "emergency-record-read", patient.PatientId, cancellationToken))
+                {
+                    return new(envelope.Kind, null, evaluated with { Reason = "emergency_audit_unavailable" },
+                        policyVersion, emergency, AuditUnavailable: true);
+                }
+                return new(envelope.Kind, new(last?.Description.Number ?? 1, envelope, false),
+                    evaluated with { Reason = "emergency_allowed", Permission = true, Unexpired = true }, policyVersion, emergency);
             }
         }
-        if (!allowed) return (null, false);
+        if (!evaluated.Allowed) return new(envelope.Kind, null, evaluated, policyVersion);
         if (!CurrentPolicy(envelope, state))
         {
             await access.QueueStaleRecordAsync(envelope, cancellationToken);
-            return (null, false);
+            return new(envelope.Kind, null, evaluated with { Reason = "stale_policy_version" }, policyVersion);
         }
-        return (new(last?.Description.Number ?? 1, envelope,
-            envelope.Kind == "Observation" && await access.AllowsAsync(user, patient, state, "Update")), false);
+        bool canUpdate = envelope.Kind == "Observation" && await access.AllowsAsync(user, patient, state, "Update");
+        return new(envelope.Kind, new(last?.Description.Number ?? 1, envelope, canUpdate), evaluated, policyVersion);
     }
 
     private static async Task<IResult> ReadHistoryAsync(Guid id, HttpContext ctx, ClinicalAccess access,

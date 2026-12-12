@@ -1,9 +1,11 @@
 <Solution>
   <Project Path="UI/HospitalUsers.csproj" />
   <Project Path="API/HospitalApi.csproj" />
+  <Project Path="Audit_Evidence/HospitalEvidence/HospitalEvidence.csproj" />
   <Project Path="DICOM/Hospital.Imaging/Hospital.Imaging.csproj" />
   <Project Path="DICOM/HospitalImagingImporter/HospitalImagingImporter.csproj" />
   <Project Path="SmokeTest/HospitalApi.SmokeTests.csproj" />
+  <Project Path="SmokeTest/EvidenceSmokeTests/HospitalEvidence.SmokeTests.csproj" />
   <Project Path="SmokeTest/ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj" />
   <Project Path="Launcher/HospitalLauncher/HospitalLauncher.csproj" />
 </Solution>

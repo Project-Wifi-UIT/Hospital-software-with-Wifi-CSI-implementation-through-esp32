@@ -16,6 +16,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--audit-support"])
+            return AuditSupportChecks.Run().GetAwaiter().GetResult();
         string tool = Path.GetFullPath(args.Single());
         Environment.SetEnvironmentVariable("HOSPITAL_ABE_TOOL", tool);
         using var fixture = ImagingFixture.Create(tool).GetAwaiter().GetResult();
