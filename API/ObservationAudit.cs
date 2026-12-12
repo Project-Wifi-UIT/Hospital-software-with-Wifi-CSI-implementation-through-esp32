@@ -112,7 +112,7 @@ internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, 
     {
         if (rateLimitBuffer is null)
             return await StopAsync("rate_limited", 429);
-        var request = new RateLimitRejectionRequest(requestId, started, action, resourceId, requestedVersion);
+        var request = new RateLimitRejectionRequest(requestId, clock.GetUtcNow(), action, resourceId, requestedVersion);
         var capture = await rateLimitBuffer.CaptureAsync(request, CancellationToken.None);
         if (capture.Status == RateLimitCaptureStatus.QueuedIndividual && capture.DecisionEventId is { } decisionId)
         {
