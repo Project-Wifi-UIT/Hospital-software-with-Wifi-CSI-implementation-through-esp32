@@ -33,6 +33,10 @@ internal static class RateLimitSummaryChecks
         await Scenario6(Path.Combine(work, "rate-limit-6"));
         await Scenario7(Path.Combine(work, "rate-limit-7"));
         await OpenSummaryIntegrity(Path.Combine(work, "summary-integrity"));
+        await OpenSummaryRollback(Path.Combine(work, "summary-rollback"));
+        await LegacySpoolMigration(Path.Combine(work, "legacy-spool"));
+        await MalformedSpoolRow(Path.Combine(work, "malformed-spool"));
+        await OutcomeRetry(Path.Combine(work, "outcome-retry"));
         await DeliveryCheckpoints(Path.Combine(work, "checkpoints"));
         await CommitBoundary(Path.Combine(work, "commit"));
         await ResponseOutcomes(Path.Combine(work, "outcomes"));
@@ -508,6 +512,167 @@ internal static class RateLimitSummaryChecks
         await second.StopAsync();
     }
 
+    private static async Task OpenSummaryRollback(string dir)
+    {
+        var f = new Fixture(dir);
+        await using var app = await f.Start();
+        await Capture(app, f.Clock, recordOutcome: true);
+        var original = (await Capture(app, f.Clock)).SummaryEventId!.Value;
+        var snapshot = await File.ReadAllTextAsync(f.Spool);
+        await Capture(app, f.Clock);
+        await Capture(app, f.Clock);
+        Check((await Store(app).ReadSnapshotAsync(default)).Summaries.Single() is { Window.RejectedCount: 3 },
+            "Running file store observed three rejections before rollback");
+        await File.WriteAllTextAsync(f.Spool, snapshot);
+        var fresh = (await Capture(app, f.Clock)).SummaryEventId!.Value;
+        f.Clock.Now = f.Clock.Now.AddSeconds(61);
+        await Drain(app);
+        var quarantined = (await Store(app).ReadSnapshotAsync(default)).Summaries.Single();
+        Check(quarantined.Status == "tampered" && quarantined.Window.EventId == original && original != fresh,
+            "Running file store quarantines a previously valid lower count");
+        f.Unsubmitted(original);
+        f.Delivered(fresh);
+        Check(JsonDocumentCount(f.Probe.Confirmed.Single(e => e.EventId == fresh)) == 1,
+            "Fresh file summary attests exactly one rejection");
+        await app.StopAsync();
+    }
+
+    private static long JsonDocumentCount(EvidenceSubmission summary) =>
+        JsonSerializer.Deserialize<JsonElement>(summary.EventJson).GetProperty("rejectedCount").GetInt64();
+
+    private static async Task LegacySpoolMigration(string dir)
+    {
+        var f = new Fixture(dir);
+        var request = Rejection(f.Clock);
+        var decision = AuditEventFactory.CreateRateLimitDecision(request, Guid.NewGuid());
+        var outcome = AuditEventFactory.CreateRateLimitOutcome(request, Guid.NewGuid(), request.RecordedAtUtc);
+        var window = OverflowSummary.NewWindow(f.Clock.Now, TimeSpan.FromMinutes(1)) with { RejectedCount = 7 };
+        string legacy;
+        await using (var initial = await f.Start())
+        {
+            var proof = new AuditReplayProof(initial.Services.GetRequiredService<IDataProtectionProvider>());
+            object Entry(EvidenceSubmission submission) =>
+                new { submission, proof = proof.Seal(submission), journaled = false, evidenceAcknowledged = false };
+            legacy = JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                ["rate-limit-audit"] = new
+                {
+                    individuals = new[] { new { decision = Entry(decision), outcome = Entry(outcome) } },
+                    summaries = new[] { new { window = new { window.EventId, window.IntervalStartUtc,
+                        window.IntervalEndUtc, window.RejectedCount }, status = "open" } }
+                }
+            }, JsonSerializerOptions.Web);
+            await initial.StopAsync();
+        }
+        await File.WriteAllTextAsync(f.Spool, legacy);
+        for (int boot = 1; boot <= 2; boot++)
+        {
+            await using var app = await f.Start();
+            if (boot == 1) f.Clock.Now = f.Clock.Now.AddSeconds(61);
+            await Drain(app);
+            f.Delivered(decision.EventId);
+            f.Unsubmitted(outcome.EventId);
+            f.Unsubmitted(window.EventId);
+            Check(f.Journal.Items.Values.Single() == decision && f.Probe.Confirmed.Single() == decision &&
+                f.Probe.Attempts[decision.EventId] == 1, $"Legacy spool boot {boot} delivers only the verified decision once");
+            var quarantine = await ((FileRateLimitAuditStore)Store(app)).ReadQuarantinedAsync(default);
+            Check(quarantine.Single().GetProperty("kind").GetString() == "legacy_rate_limit_audit",
+                "Legacy spool remains in quarantine");
+            await app.StopAsync();
+        }
+    }
+
+    private static async Task MalformedSpoolRow(string dir)
+    {
+        var f = new Fixture(dir);
+        const string depth = "--Audit:RateLimit:MaxQueueDepth=5";
+        Guid healthy, healthyOutcome, corrupt;
+        await using (var first = f.Host(null, depth))
+        {
+            await first.StartAsync();
+            healthy = (await Capture(first, f.Clock, recordOutcome: true)).DecisionEventId!.Value;
+            healthyOutcome = (await Store(first).ReadSnapshotAsync(default)).Individuals.Single().Outcome!.Submission.EventId;
+            corrupt = (await Capture(first, f.Clock)).DecisionEventId!.Value;
+            await first.StopAsync();
+        }
+        var document = await SpoolDocument(f);
+        var bucket = document["rate-limit-audit-v2"]!;
+        var damaged = bucket["individuals"]!.AsArray().Single(row =>
+            row!["decision"]!["submission"]!["eventId"]!.GetValue<Guid>() == corrupt)!;
+        damaged["decision"]!["proof"] = "###bad-base64###";
+        var window = OverflowSummary.NewWindow(f.Clock.Now, TimeSpan.FromMinutes(1));
+        bucket["summaries"]!.AsArray().Add(JsonSerializer.SerializeToNode(
+            new { window, status = "open", openProof = "!!!not-valid-base64!!!" }, JsonSerializerOptions.Web));
+        await File.WriteAllTextAsync(f.Spool, document.ToJsonString());
+
+        await using var second = f.Host(null, depth);
+        await second.StartAsync();
+        var fresh = await Capture(second, f.Clock, recordOutcome: true);
+        Check(fresh.Status == RateLimitCaptureStatus.QueuedIndividual, "Malformed peers do not block individual capture");
+        var freshOutcome = (await Store(second).ReadSnapshotAsync(default)).Individuals
+            .Single(row => row.Decision.Submission.EventId == fresh.DecisionEventId).Outcome!.Submission.EventId;
+        f.Clock.Now = f.Clock.Now.AddSeconds(61);
+        await Drain(second);
+        foreach (var id in new[] { healthy, healthyOutcome, fresh.DecisionEventId!.Value, freshOutcome }) f.Delivered(id);
+        f.Unsubmitted(corrupt);
+        f.Unsubmitted(window.EventId);
+        var quarantine = await ((FileRateLimitAuditStore)Store(second)).ReadQuarantinedAsync(default);
+        Check(quarantine.Count == 2 && quarantine.Any(row => row.TryGetProperty("decision", out var entry) &&
+            entry.GetProperty("submission").GetProperty("eventId").GetGuid() == corrupt) &&
+            quarantine.Any(row => row.TryGetProperty("window", out var w) && w.GetProperty("eventId").GetGuid() == window.EventId),
+            "Both malformed proof rows are individually identifiable in quarantine");
+        var remaining = await Store(second).ReadSnapshotAsync(default);
+        Check(remaining.Individuals.Count == 0 && remaining.Summaries.Count == 0, "Healthy staging drains despite malformed peers");
+        await second.StopAsync();
+    }
+
+    private static async Task OutcomeRetry(string dir)
+    {
+        var f = new Fixture(dir);
+        Directory.CreateDirectory(dir);
+        var toggle = new ToggleStore { FailOutcome = true };
+        var attempted = new TaskCompletionSource<EvidenceSubmission>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var app = BuildApp(dir, f.Clock, f.Scope, f.Accounts.Users, f.Accounts.Credentials,
+            f.Probe, f.Journal, f.Spool, 1, 60, 60000, toggle, services =>
+                services.AddSingleton<IRateLimitAuditBuffer>(sp =>
+                    new ObservedOutcomeBuffer(sp.GetRequiredService<RateLimitAuditBuffer>(), attempted)));
+        await app.StartAsync();
+        using var http = Client(app);
+        string session = Session(app, f.Accounts.Users, f.Accounts.Credentials);
+        using var warm = await Send(http, session, "/health", true);
+        warm.EnsureSuccessStatusCode();
+        async Task<Guid> Reject()
+        {
+            using var response = await Send(http, session, "/api/clinical/records/" + Guid.NewGuid().ToString("N"), true);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Check((int)response.StatusCode == 429 && Field(body, "code") == "RATE_LIMITED", "Burst returns RATE_LIMITED");
+            return RequestId(response);
+        }
+        var first = await Reject();
+        // Kestrel can finish sending the body before the middleware finishes recording its outcome.
+        var failed = await attempted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Reject();
+        var state = await Store(app).ReadSnapshotAsync(default);
+        var row = state.Individuals.Single();
+        Check(row.Decision.Submission.RequestId == first && row.Outcome is null && state.Summaries.Single().Window.RejectedCount == 1,
+            "Failed outcome retains its slot and the next rejection overflows");
+        toggle.FailOutcome = false;
+        await Drain(app);
+        f.Delivered(row.Decision.Submission.EventId);
+        f.Delivered(failed.EventId);
+        var payload = JsonSerializer.Deserialize<JsonElement>(failed.EventJson);
+        Check(failed.RequestId == first && Field(payload, "reason") == "error_response_finished" &&
+            payload.GetProperty("httpStatus").GetInt32() == 429 && f.Journal.Items[failed.EventId] == failed &&
+            f.Probe.Confirmed.Single(e => e.EventId == failed.EventId) == failed &&
+            (await Store(app).ReadSnapshotAsync(default)).Individuals.Count == 0,
+            "In-process retry acknowledges the exact failed 429 outcome and frees its slot");
+        var next = await Reject();
+        state = await Store(app).ReadSnapshotAsync(default);
+        Check(state.Individuals.Single().Decision.Submission.RequestId == next && state.Summaries.Single().Window.RejectedCount == 1,
+            "Same running host reuses the individual slot");
+        await app.StopAsync();
+    }
+
     private static async Task DeliveryCheckpoints(string dir)
     {
         var f = new Fixture(dir);
@@ -651,13 +816,17 @@ internal static class RateLimitSummaryChecks
     {
         var f = new Fixture(dir);
         var alias = Path.Combine(dir, "unused", "..", "WORKFLOW.JSON");
-        foreach (var (rate, alerts) in new[] {
-            (alias, Path.Combine(dir, "alerts.json")), (f.Spool, alias),
-            (f.Spool, Path.Combine(dir, "unused", "..", "RATE-LIMIT.JSON")) })
+        var workflow = Path.Combine(dir, "workflow.json");
+        var alertPath = Path.Combine(dir, "alerts.json");
+        foreach (var (workflowPath, rate, alerts) in new[] {
+            (workflow, alias, alertPath), (workflow, f.Spool, alias),
+            (workflow, f.Spool, Path.Combine(dir, "unused", "..", "RATE-LIMIT.JSON")),
+            (f.Spool + ".lock", f.Spool, alertPath), (alertPath + ".lock", f.Spool, alertPath),
+            (workflow, alertPath + ".lock", alertPath) })
         {
             try
             {
-                await using var host = f.Host(null, "--Audit:RateLimit:SpoolPath=" + rate,
+                await using var host = f.Host(null, "--Workflow:LocalPath=" + workflowPath, "--Audit:RateLimit:SpoolPath=" + rate,
                     "--Audit:Alerts:Enabled=true", "--Audit:Alerts:Environment=fixture", "--Audit:Alerts:SpoolPath=" + alerts);
             }
             catch (InvalidOperationException e) when (e.Message.Contains("separate files", StringComparison.Ordinal))
@@ -807,12 +976,31 @@ internal static class RateLimitSummaryChecks
         }
     }
 
-    private static async Task<object?> Execute(string connection, string sql, CancellationToken ct, Guid? id = null)
+    private static async Task<SqlConnection> ConnectAsHospitalApp(string connection, CancellationToken ct)
+    {
+        var db = new SqlConnection(connection);
+        try
+        {
+            await db.OpenAsync(ct);
+            using var command = new SqlCommand("EXECUTE AS USER = 'hospital_app';", db);
+            await command.ExecuteNonQueryAsync(ct);
+            return db;
+        }
+        catch
+        {
+            await db.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static async Task<object?> Execute(string connection, string sql, CancellationToken ct, Guid? id = null,
+        byte[]? proof = null)
     {
         await using var db = new SqlConnection(connection);
         await db.OpenAsync(ct);
         using var command = new SqlCommand(sql, db);
         if (id.HasValue) command.Parameters.AddWithValue("@id", id.Value);
+        if (proof is not null) command.Parameters.Add("@proof", System.Data.SqlDbType.VarBinary, 1024).Value = proof;
         return await command.ExecuteScalarAsync(ct);
     }
 
@@ -841,6 +1029,16 @@ internal static class RateLimitSummaryChecks
             await Permissions(connection, "dbo.RateLimitOverflowSummaries", ["IntervalStartUtc", "IntervalEndUtc"],
                 ["RejectedCount", "OpenProof", "Status", "RecordedAtUtc", "EventJson", "ReplayProof", "Journaled",
                  "JournaledProof", "EvidenceAcknowledged", "AcknowledgedProof"], ct);
+            foreach (var table in new[] { "dbo.RateLimitAuditOwners", "dbo.RateLimitCommitSlots" })
+                foreach (var permission in new[] { "SELECT", "INSERT", "UPDATE", "DELETE" })
+                {
+                    int expected = table.EndsWith("CommitSlots", StringComparison.Ordinal) && permission == "DELETE" ? 0 : 1;
+                    Check(await Execute(connection, $"EXECUTE AS USER='hospital_app'; SELECT HAS_PERMS_BY_NAME('{table}', 'OBJECT', '{permission}');", ct)
+                        is int actual && actual == expected, $"{table} permission {permission} equals {expected}");
+                }
+            await using (var db = await ConnectAsHospitalApp(connection, ct))
+            using (var identity = new SqlCommand("SELECT USER_NAME()", db))
+                Check((string?)await identity.ExecuteScalarAsync(ct) == "hospital_app", "Runtime connection executes as hospital_app");
             await SqlQueue(connection, ct);
         }
         finally
@@ -863,6 +1061,10 @@ internal static class RateLimitSummaryChecks
             """, ct);
         Check(updates is not null && updates.Split(',').ToHashSet().SetEquals(transitions),
             $"Only the expected transition columns allow UPDATE on {table}");
+        Check(await Execute(connection, asApp + $"""
+            SELECT MAX(HAS_PERMS_BY_NAME('{table}', 'OBJECT', 'UPDATE', name, 'COLUMN'))
+            FROM sys.columns WHERE object_id=OBJECT_ID('{table}'); REVERT;
+            """, ct) is int update && update == 1, $"Application has effective column UPDATE permission on {table}");
         foreach (var column in immutable)
         {
             try
@@ -888,11 +1090,13 @@ internal static class RateLimitSummaryChecks
         var optionsA = new RateLimitAuditOptions(2, TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(1),
             TimeSpan.FromSeconds(5), null, TimeSpan.FromSeconds(15), Guid.NewGuid());
         var optionsB = optionsA with { ProcessInstanceId = Guid.NewGuid() };
-        var storeA = new SqlRateLimitAuditStore(config, optionsA, proof, clock);
-        var storeB = new SqlRateLimitAuditStore(config, optionsB, proof, clock);
+        Task<SqlConnection> Connect(CancellationToken token) => ConnectAsHospitalApp(connection, token);
+        var storeA = new SqlRateLimitAuditStore(config, optionsA, proof, clock, null, Connect);
+        var storeB = new SqlRateLimitAuditStore(config, optionsB, proof, clock, null, Connect);
         var probe = new RateLimitProbe();
-        var journal = new SqlAuditJournal(config, protection, NullLogger<SqlAuditJournal>.Instance);
+        var journal = new SqlAuditJournal(config, protection, NullLogger<SqlAuditJournal>.Instance, Connect);
         var delivery = new AuditDelivery(probe, journal, NullLogger<AuditDelivery>.Instance, clock);
+        var bufferA = new RateLimitAuditBuffer(storeA, optionsA, delivery, journal, NullLogger<RateLimitAuditBuffer>.Instance);
         using var traffic = new EvidenceTrafficCoordinator();
         using var worker = new RateLimitAuditWorker(storeB, optionsB, proof, delivery, journal, traffic, clock,
             NullLogger<RateLimitAuditWorker>.Instance);
@@ -983,6 +1187,96 @@ internal static class RateLimitSummaryChecks
                 probe.Confirmed.Count(e => e.RequestId == orphan.RequestId) == 1 && probe.Attempts[decision] == 1 &&
                 await Count(queueCount) == (age == 0 ? 1 : 0), $"SQL orphan at {age}s respects grace without inventing an outcome");
         }
+
+        var splitOutcome = AuditEventFactory.CreateRateLimitOutcome(orphan, Guid.NewGuid(), clock.Now);
+        await bufferA.RecordOutcomeAsync(decision, splitOutcome, ct);
+        var pending = (await journal.PendingAsync(null, ct)).Items.Single();
+        Check(pending == splitOutcome && await Count(eventCount + " AND EvidenceAcknowledged=0", pending.EventId) == 1,
+            "Late outcome for retired decision is durably pending");
+        using (var deadline = new ReceiptWindow(ct))
+            Check(await delivery.SendAsync(pending, deadline), "Replay submits the late outcome");
+        await journal.AcknowledgeAsync(pending.EventId, ct);
+        Check((await journal.PendingAsync(null, ct)).Items.Count == 0 &&
+            await Count(acknowledged + " AND RequestId=@id", orphan.RequestId) == 2 &&
+            probe.Confirmed.Count(e => e.EventId == decision) == 1 && probe.Confirmed.Count(e => e == splitOutcome) == 1,
+            "Retired decision and late outcome both have acknowledgments");
+
+        var live = Rejection(clock);
+        var liveId = (await storeA.CaptureAsync(live, ct)).DecisionEventId!.Value;
+        clock.Now = clock.Now.AddSeconds(10);
+        await storeA.RenewOwnerLeaseAsync(clock.Now, ct);
+        clock.Now = clock.Now.AddSeconds(10);
+        await worker.DrainOnceAsync(ct);
+        Check(await Count(acknowledged + " AND EventId=@id", liveId) == 1 &&
+            await Count("SELECT COUNT(*) FROM dbo.ClinicalRecordAccessEvents WHERE RequestId=@id", live.RequestId) == 1 &&
+            probe.Confirmed.Single(e => e.RequestId == live.RequestId).EventId == liveId &&
+            await Count(queueCount + " WHERE DecisionEventId=@id AND OutcomeEventId IS NULL", liveId) == 1,
+            "Renewed owner lease protects an unfinished response beyond grace");
+        var lateLiveOutcome = AuditEventFactory.CreateRateLimitOutcome(live, Guid.NewGuid(), clock.Now);
+        await bufferA.RecordOutcomeAsync(liveId, lateLiveOutcome, ct);
+        await worker.DrainOnceAsync(ct);
+        Check(await Count(acknowledged + " AND EventId=@id", lateLiveOutcome.EventId) == 1 &&
+            probe.Confirmed.Count(e => e == lateLiveOutcome) == 1 && probe.Attempts[liveId] == 1 && await Count(queueCount) == 0,
+            "Completed live response drains once and releases its slot");
+
+        const string slots = "SELECT COUNT(*) FROM dbo.RateLimitCommitSlots";
+        var before = (await Count(queueCount), await Count(summaryCount), await Count(slots));
+        var cancelled = await bufferA.CaptureAsync(Rejection(clock), new CancellationToken(canceled: true));
+        Check(cancelled.Status == RateLimitCaptureStatus.CaptureFailed &&
+            before == (await Count(queueCount), await Count(summaryCount), await Count(slots)),
+            "Pre-commit cancellation leaves queue, summary and commit-slot counts unchanged");
+
+        async Task<RateLimitCaptureResult> LoseCommitAck(RateLimitRejectionRequest request)
+        {
+            bool injected = false;
+            storeA.OnAfterCommitForTests = () =>
+            {
+                injected = true;
+                throw new IOException("Simulated lost SQL commit ACK");
+            };
+            try
+            {
+                var result = await bufferA.CaptureAsync(request, ct);
+                Check(injected, "Post-commit failure hook fired");
+                return result;
+            }
+            finally { storeA.OnAfterCommitForTests = null; }
+        }
+        var individual = Rejection(clock);
+        var reconciled = await LoseCommitAck(individual);
+        Check(reconciled.Status == RateLimitCaptureStatus.QueuedIndividual &&
+            await Execute(connection, "SELECT DecisionEventId FROM dbo.RateLimitRejectionQueue WHERE RequestId=@id", ct,
+                individual.RequestId) is Guid stored && stored == reconciled.DecisionEventId,
+            "Lost individual commit acknowledgment reconciles to the durable decision ID");
+        await CaptureComplete();
+        var original = (await storeA.CaptureAsync(Rejection(clock), ct)).SummaryEventId!.Value;
+        const string readCount = "SELECT RejectedCount FROM dbo.RateLimitOverflowSummaries WHERE EventId=@id";
+        Check(await Count(readCount, original) == 1, "Rollback fixture begins with one overflow");
+        var firstProof = (byte[])(await Execute(connection, "SELECT OpenProof FROM dbo.RateLimitOverflowSummaries WHERE EventId=@id",
+            ct, original))!;
+        var overflow = Rejection(clock);
+        var slotCount = await Count(slots);
+        var increment = await LoseCommitAck(overflow);
+        Check(increment.Status == RateLimitCaptureStatus.AggregatedOverflow && increment.SummaryEventId == original &&
+            await Count(readCount, original) == 2 && await Count(slots) == slotCount + 1,
+            "Lost overflow commit acknowledgment reconciles exactly one increment through its commit slot");
+        foreach (var table in new[] { "dbo.RateLimitOverflowSummaries", "dbo.RateLimitCommitSlots" })
+            Check(await Count($"SELECT CASE WHEN (SELECT * FROM {table} FOR JSON PATH) LIKE '%' + CONVERT(nvarchar(36), @id) + '%' THEN 1 ELSE 0 END",
+                overflow.RequestId) == 0, $"Overflow request ID stays out of {table}");
+        await storeA.CaptureAsync(Rejection(clock), ct);
+        Check(await Count(readCount, original) == 3, "SQL store observed count three before rollback");
+        await Execute(connection, "UPDATE dbo.RateLimitOverflowSummaries SET RejectedCount=1, OpenProof=@proof WHERE EventId=@id",
+            ct, original, firstProof);
+        var replacement = (await storeA.CaptureAsync(Rejection(clock), ct)).SummaryEventId!.Value;
+        Check(replacement != original && await Count(summaryCount + " WHERE EventId=@id AND Status='open' AND RejectedCount=1", replacement) == 1,
+            "Running SQL store starts a fresh one-rejection window after rollback");
+        clock.Now = clock.Now.AddSeconds(61);
+        await worker.DrainOnceAsync(ct);
+        Check(await Count(summaryCount + " WHERE EventId=@id AND Status='tampered'", original) == 1 &&
+            await Count(eventCount, original) == 0 && !probe.Attempts.ContainsKey(original) &&
+            await Count(acknowledged + " AND EventId=@id", replacement) == 1 &&
+            JsonDocumentCount(probe.Confirmed.Single(e => e.EventId == replacement)) == 1 && await Count(queueCount) == 0,
+            "Rolled-back SQL window stays quarantined and only its replacement is attested");
     }
 
     private static Guid RequestId(HttpResponseMessage response) => Guid.Parse(response.Headers.GetValues("X-Request-ID").Single());
@@ -1051,18 +1345,35 @@ internal static class RateLimitSummaryChecks
         }
     }
 
+    private sealed class ObservedOutcomeBuffer(RateLimitAuditBuffer inner, TaskCompletionSource<EvidenceSubmission> attempted)
+        : IRateLimitAuditBuffer
+    {
+        public Task<RateLimitCaptureResult> CaptureAsync(RateLimitRejectionRequest rejection, CancellationToken ct) =>
+            inner.CaptureAsync(rejection, ct);
+
+        public async Task RecordOutcomeAsync(Guid decisionEventId, EvidenceSubmission outcome, CancellationToken ct)
+        {
+            await inner.RecordOutcomeAsync(decisionEventId, outcome, ct);
+            attempted.TrySetResult(outcome);
+        }
+    }
+
     private sealed class ToggleStore : IRateLimitAuditStore, IDisposable
     {
         public IRateLimitAuditStore? Inner;
         public volatile bool Fail;
+        public volatile bool FailOutcome;
         public Task<RateLimitCaptureResult> CaptureAsync(RateLimitRejectionRequest rejection, CancellationToken ct)
         {
             if (Fail || Inner is null) throw new IOException("Synthetic durable capture failure");
             return Inner.CaptureAsync(rejection, ct);
         }
         public Task RenewOwnerLeaseAsync(DateTimeOffset nowUtc, CancellationToken ct) => Inner!.RenewOwnerLeaseAsync(nowUtc, ct);
-        public Task<OutcomeRecordStatus> RecordOutcomeAsync(Guid decisionEventId, EvidenceSubmission outcome, CancellationToken ct) =>
-            Inner!.RecordOutcomeAsync(decisionEventId, outcome, ct);
+        public Task<OutcomeRecordStatus> RecordOutcomeAsync(Guid decisionEventId, EvidenceSubmission outcome, CancellationToken ct)
+        {
+            if (FailOutcome) throw new IOException("Synthetic outcome write failure");
+            return Inner!.RecordOutcomeAsync(decisionEventId, outcome, ct);
+        }
         public Task CloseElapsedSummariesAsync(DateTimeOffset nowUtc, CancellationToken ct) => Inner!.CloseElapsedSummariesAsync(nowUtc, ct);
         public Task<RateLimitAuditSnapshot> ReadSnapshotAsync(CancellationToken ct) => Inner!.ReadSnapshotAsync(ct);
         public Task MarkAsync(Guid rowId, RateLimitPart part, bool acknowledged, CancellationToken ct) =>
