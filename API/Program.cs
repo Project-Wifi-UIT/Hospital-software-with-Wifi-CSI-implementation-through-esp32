@@ -119,7 +119,7 @@ public static class ApiHost
             {
                 var ctx = rejection.HttpContext;
                 if (ObservationAudit.For(ctx) is { } audit)
-                    await (await audit.StopAsync("rate_limited", 429)).ExecuteAsync(ctx);
+                    await (await audit.HandleRateLimitedAsync()).ExecuteAsync(ctx);
             };
             o.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions

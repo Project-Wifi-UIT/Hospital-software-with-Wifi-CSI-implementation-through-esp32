@@ -390,12 +390,30 @@ internal sealed class FileWorkflowStore(string path) : IWorkflowStore, IDisposab
                     await JsonSerializer.SerializeAsync(file, all, JsonSerializerOptions.Web, cancellationToken);
                     file.Flush(flushToDisk: true);
                 }
-                File.Move(temporary, path, overwrite: true);
+                await MoveWithRetryAsync(temporary, path, cancellationToken);
             }
             finally { File.Delete(temporary); }
             return result;
         }
         finally { gate.Release(); }
+    }
+
+    internal static async Task MoveWithRetryAsync(string source, string destination, CancellationToken cancellationToken)
+    {
+        int[] delaysMs = [5, 10, 20, 40, 80, 120];
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Move(source, destination, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < delaysMs.Length &&
+                (ex is UnauthorizedAccessException or IOException) && File.Exists(source))
+            {
+                await Task.Delay(delaysMs[attempt], cancellationToken);
+            }
+        }
     }
 
     private async Task<Dictionary<string, JsonElement>> LoadAsync(CancellationToken cancellationToken)

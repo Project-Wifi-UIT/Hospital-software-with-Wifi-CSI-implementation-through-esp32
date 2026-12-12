@@ -1,4 +1,4 @@
-using System.Text.Json;
+using System.Globalization;
 using HospitalUsers.Models;
 
 namespace HospitalApi;
@@ -13,15 +13,21 @@ internal sealed record AccessEvaluation(string Reason, bool? Doctor = null, bool
 
 internal sealed record AuditedRoute(string Action);
 
-internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, AuditDelivery delivery, string action, Guid resourceId)
+internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, AuditDelivery delivery, string action, Guid resourceId,
+    int? requestedVersion = null, IRateLimitAuditBuffer? rateLimitBuffer = null, IEvidenceTrafficCoordinator? traffic = null)
 {
     private readonly Guid requestId = Guid.NewGuid();
     private readonly DateTimeOffset started = clock.GetUtcNow();
     private ReceiptWindow? receiptDeadline;
     private string resourceType = "unknown";
     private string? staffId;
+    private int? clinicalVersion;
     private string outcome = "response_finished";
     private bool excluded;
+    private bool suppressOutcome;
+
+    public int? RequestedVersion => requestedVersion;
+    public int? ClinicalVersion => clinicalVersion;
 
     public static ObservationAudit? For(HttpContext context) => context.Features.Get<ObservationAudit>();
 
@@ -34,8 +40,17 @@ internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, 
             return;
         }
 
+        int? requestedVersion = null;
+        if (context.Request.RouteValues.TryGetValue("number", out var rawNumber) &&
+            int.TryParse(rawNumber?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedVersion))
+        {
+            requestedVersion = parsedVersion;
+        }
+
         var audit = new ObservationAudit(context, context.RequestServices.GetRequiredService<TimeProvider>(),
-            context.RequestServices.GetRequiredService<AuditDelivery>(), route.Action, id);
+            context.RequestServices.GetRequiredService<AuditDelivery>(), route.Action, id, requestedVersion,
+            context.RequestServices.GetService<IRateLimitAuditBuffer>(),
+            context.RequestServices.GetService<IEvidenceTrafficCoordinator>());
         context.Features.Set(audit);
         context.Response.Headers["X-Request-ID"] = audit.requestId.ToString();
         try
@@ -43,11 +58,12 @@ internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, 
             await next(context);
             if (audit.excluded) return;
             await context.Response.CompleteAsync();
+            if (audit.suppressOutcome) return;
             await audit.RecordOutcome(context.RequestAborted.IsCancellationRequested ? "response_interrupted" : audit.outcome);
         }
         catch (Exception) when (context.Response.HasStarted || context.RequestAborted.IsCancellationRequested)
         {
-            if (!audit.excluded) await audit.RecordOutcome("response_interrupted");
+            if (!audit.excluded && !audit.suppressOutcome) await audit.RecordOutcome("response_interrupted");
             throw;
         }
         catch (Exception ex) when (!audit.excluded)
@@ -57,7 +73,7 @@ internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, 
             var failure = await audit.StopAsync("service_error", 503);
             await failure.ExecuteAsync(context);
             await context.Response.CompleteAsync();
-            await audit.RecordOutcome(audit.outcome);
+            if (!audit.suppressOutcome) await audit.RecordOutcome(audit.outcome);
         }
         finally { audit.receiptDeadline?.Dispose(); }
     }
@@ -68,11 +84,20 @@ internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, 
         if (kind == "Observation") resourceType = kind;
     }
 
-    public async Task<bool> DecideAsync(string stage, string decision, AccessEvaluation evaluation, int? policyVersion)
+    public void SetClinicalVersion(int? version) => clinicalVersion = version;
+
+    public async Task<bool> DecideAsync(string stage, string decision, AccessEvaluation evaluation, int? policyVersion,
+        int? resolvedClinicalVersion = null)
     {
         if (context.Items["AuthenticatedUser"] is User user) staffId = user.StaffId;
+        if (stage == "initial_read")
+            clinicalVersion = resolvedClinicalVersion;
+        else if (resolvedClinicalVersion.HasValue)
+            clinicalVersion = resolvedClinicalVersion;
         receiptDeadline ??= new ReceiptWindow();
-        var item = Event("decision", stage, decision, evaluation.Reason, evaluation, policyVersion, null);
+        int? eventClinicalVersion = stage is "initial_read" or "final_read" ? resolvedClinicalVersion : clinicalVersion;
+        var item = Event("decision", stage, decision, evaluation.Reason, evaluation, policyVersion, null, eventClinicalVersion);
+        using var foreground = traffic?.BeginForegroundRead();
         return await delivery.DeliverAsync(item, receiptDeadline);
     }
 
@@ -80,6 +105,18 @@ internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, 
     {
         var verified = await DecideAsync(reason, "not_evaluated", new(reason), null);
         return Error(verified ? status : 503);
+    }
+
+    public async Task<IResult> HandleRateLimitedAsync()
+    {
+        if (rateLimitBuffer is null)
+            return await StopAsync("rate_limited", 429);
+        suppressOutcome = true;
+        var capture = await rateLimitBuffer.CaptureAsync(
+            new(requestId, started, action, resourceId, requestedVersion), CancellationToken.None);
+        return capture.Status is RateLimitCaptureStatus.QueuedIndividual or RateLimitCaptureStatus.AggregatedOverflow
+            ? Error(429)
+            : Error(503);
     }
 
     public IResult Error(int status)
@@ -106,20 +143,29 @@ internal sealed class ObservationAudit(HttpContext context, TimeProvider clock, 
     private async Task RecordOutcome(string result)
     {
         using var deadline = new ReceiptWindow();
-        await delivery.DeliverAsync(Event("outcome", "response", null, result, null, null, context.Response.StatusCode), deadline);
+        using var foreground = traffic?.BeginForegroundRead();
+        await delivery.DeliverAsync(
+            Event("outcome", "response", null, result, null, null, context.Response.StatusCode, clinicalVersion), deadline);
     }
 
     private EvidenceSubmission Event(string eventType, string stage, string? policyDecision, string reason,
-        AccessEvaluation? evaluation, int? policyVersion, int? status)
-    {
-        var eventId = Guid.NewGuid();
-        var now = clock.GetUtcNow();
-        var payload = new
-        {
-            eventId, requestId, recordedAtUtc = now, eventType, resourceType, resourceId, staffId, action,
-            stage, reason, policyDecision, checks = evaluation?.Checks, grantRevision = evaluation?.GrantRevision,
-            policyVersion, httpStatus = status
-        };
-        return new(eventId, requestId, now, JsonSerializer.Serialize(payload, JsonSerializerOptions.Web));
-    }
+        AccessEvaluation? evaluation, int? policyVersion, int? status, int? resolvedClinicalVersion) =>
+        AuditEventFactory.CreateIndividualEvent(
+            eventId: Guid.NewGuid(),
+            requestId: requestId,
+            recordedAtUtc: clock.GetUtcNow(),
+            eventType: eventType,
+            resourceType: resourceType,
+            resourceId: resourceId,
+            requestedVersion: requestedVersion,
+            clinicalVersion: resolvedClinicalVersion,
+            staffId: staffId,
+            action: action,
+            stage: stage,
+            reason: reason,
+            policyDecision: policyDecision,
+            checks: evaluation?.Checks,
+            grantRevision: evaluation?.GrantRevision,
+            policyVersion: policyVersion,
+            httpStatus: status);
 }
