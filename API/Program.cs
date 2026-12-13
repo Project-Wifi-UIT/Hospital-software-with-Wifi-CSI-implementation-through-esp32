@@ -96,6 +96,8 @@ public static class ApiHost
         builder.Services.AddScoped<AuthService>();
         builder.Services.AddScoped<AdminService>();
         builder.Services.AddSingleton<IFhirObservationService>(sp => new FhirObservationService(sp.GetRequiredService<TimeProvider>()));
+        bool auditEnabled = clinicalEnabled && builder.Configuration.GetValue<bool>("Audit:Enabled");
+        if (auditEnabled) AuditDelivery.Register(builder.Services, builder.Configuration);
         if (clinicalEnabled)
         {
             bool phase2 = builder.Configuration.GetValue<bool>("Clinical:Phase2:Enabled");
@@ -113,6 +115,12 @@ public static class ApiHost
         builder.Services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = 429;
+            o.OnRejected = async (rejection, _) =>
+            {
+                var ctx = rejection.HttpContext;
+                if (ObservationAudit.For(ctx) is { } audit)
+                    await (await audit.HandleRateLimitedAsync()).ExecuteAsync(ctx);
+            };
             o.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
                 { PermitLimit = 12, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
@@ -161,6 +169,7 @@ public static class ApiHost
                 await ctx.Response.WriteAsJsonAsync(new ApiResult(false, HospitalApiMessage));
             }
         });
+        if (auditEnabled) app.Use(ObservationAudit.Invoke);
         app.UseRateLimiter();
         // Ban ghi CSI co the can nhieu ky tu JSON hon so byte du lieu ben trong (64 KiB cho /api/csi/records, 256 KiB cho /api/FhirObservation/receive-csi).
         app.Use(async (ctx, next) =>
@@ -210,7 +219,10 @@ public static class ApiHost
         {
             var ctx = context.HttpContext;
             var user = await FindCurrentUserAsync(ctx);
-            if (user is null) return InvalidSession();
+            if (user is null)
+                return ObservationAudit.For(ctx) is { } audit
+                    ? await audit.StopAsync("authentication_failed", 401)
+                    : InvalidSession();
             ctx.Items["AuthenticatedUser"] = user;
             if (scopedEnabled && !ctx.GetEndpoint()!.Metadata.Contains(ScopedAuthority.LockAtRelease) &&
                 (ctx.Request.Path.StartsWithSegments("/api/admin", StringComparison.OrdinalIgnoreCase) ||
@@ -224,7 +236,10 @@ public static class ApiHost
                 return await authority.SerializeAsync(async () =>
                 {
                     var current = await FindCurrentUserAsync(ctx);
-                    if (current is null) return InvalidSession();
+                    if (current is null)
+                        return ObservationAudit.For(ctx) is { } audit
+                            ? await audit.StopAsync("authentication_failed", 401)
+                            : InvalidSession();
                     ctx.Items["AuthenticatedUser"] = current;
                     return await next(context);
                 }, ctx.RequestAborted);

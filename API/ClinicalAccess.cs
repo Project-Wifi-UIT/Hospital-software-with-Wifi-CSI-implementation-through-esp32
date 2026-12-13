@@ -102,14 +102,47 @@ internal sealed class ClinicalAccess(IConfiguration configuration, TimeProvider 
         }
     }
 
-    public async Task<bool> AllowsAsync(User doctor, ClinicalPatient patient, ClinicalPatientState? state, string permission)
+    public async Task<bool> AllowsAsync(User doctor, ClinicalPatient patient, ClinicalPatientState? state, string permission) =>
+        (await EvaluateAsync(doctor, patient, state, permission)).Allowed;
+
+    public async Task<AccessEvaluation> EvaluateAsync(User doctor, ClinicalPatient patient, ClinicalPatientState? state,
+        string permission, CancellationToken cancellationToken = default)
     {
-        if (!authority.Enabled) return LegacyAllows(doctor, patient, state, permission);
-        if (authority.Scoped && FindByScope(patient.Scope) != patient) return false;
-        if (authority.Scoped && await authority.IsPendingVerificationAsync(doctor.StaffId)) return false;
-        if (!authority.Scoped && permission != "ReadImaging") return false;
-        if (!Consents(patient)) return false;
-        return (await authority.EffectiveGrantAsync(patient, state, doctor)).Allows(permission);
+        if (!authority.Enabled)
+        {
+            if (doctor.IsAdmin || doctor.ApprovalStatus != "APPROVED" || doctor.ApprovedRole != "Doctor")
+                return new("doctor_required", false);
+            if (!Consents(patient))
+                return new("consent_absent", true, false);
+            var grant = Grant(patient, state, doctor.StaffId);
+            int revision = state?.Audit.Count(entry => entry.Target == doctor.StaffId) ?? 0;
+            if (!grant.Allows(permission)) return new("permission_missing", true, true, false, null, revision);
+            bool active = grant.ExpiresAt > clock.GetUtcNow();
+            return new(active ? "allowed" : "grant_expired", true, true, true, active, revision);
+        }
+
+        if (doctor.IsAdmin || doctor.ApprovalStatus != "APPROVED" || doctor.ApprovedRole != "Doctor")
+            return new("doctor_required", false);
+        if (authority.Scoped && FindByScope(patient.Scope) != patient)
+            return new("patient_mapping_missing", true);
+        if (authority.Scoped && await authority.IsPendingVerificationAsync(doctor.StaffId, cancellationToken))
+            return new("pending_verification", true);
+        if (!authority.Scoped && permission != "ReadImaging")
+            return new("permission_missing", true, null, false);
+        if (!Consents(patient))
+            return new("consent_absent", true, false);
+        var status = await authority.EvaluatePermissionAsync(patient, state, doctor, permission);
+        int scopedRevision = state is null ? 0 :
+            state.Audit.Count(entry => entry.Target == doctor.StaffId) +
+            state.Assignments.Values.Count(a => a.Terms.StaffId == doctor.StaffId) +
+            state.Assignments.Values.Count(a => a.Terms.StaffId == doctor.StaffId && a.Revoked is not null) +
+            state.Assignments.Values.Count(a => a.Terms.StaffId == doctor.StaffId && a.HandoverEndsAt is not null);
+        return status switch
+        {
+            AssignmentPermissionStatus.Allowed => new("allowed", true, true, true, true, scopedRevision),
+            AssignmentPermissionStatus.Expired => new("grant_expired", true, true, true, false, scopedRevision),
+            _ => new("permission_missing", true, true, false, null, scopedRevision)
+        };
     }
 
     private bool Consents(ClinicalPatient patient) =>

@@ -334,17 +334,27 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
     public Task<(ClinicalEnvelope? Value, string? Error)> GetClinicalRecordAsync(Guid id) =>
         ClinicalRequestAsync<ClinicalEnvelope>(HttpMethod.Get, $"api/clinical/records/{id:N}");
 
+    internal Task<(ClinicalEnvelope? Value, string? Error)> GetClinicalRecordAsync(Guid id, Action<ClinicalSupportDetails> onFailure) =>
+        ClinicalRequestAsync<ClinicalEnvelope>(HttpMethod.Get, $"api/clinical/records/{id:N}", onFailure: onFailure);
+
     public Task<(ClinicalEnvelope? Value, string? Error)> GetDicomAsync(Guid id, string instanceUid) =>
         ClinicalRequestAsync<ClinicalEnvelope>(HttpMethod.Get, $"api/clinical/imaging-studies/{id:N}/instances/{Uri.EscapeDataString(instanceUid)}");
 
     public Task<(ClinicalRecordHead? Value, string? Error)> GetClinicalHeadAsync(Guid id) =>
         ClinicalRequestAsync<ClinicalRecordHead>(HttpMethod.Get, $"api/clinical/records/{id:N}/head");
 
+    internal Task<(ClinicalRecordHead? Value, string? Error)> GetClinicalHeadAsync(Guid id, Action<ClinicalSupportDetails> onFailure) =>
+        ClinicalRequestAsync<ClinicalRecordHead>(HttpMethod.Get, $"api/clinical/records/{id:N}/head", onFailure: onFailure);
+
     public Task<(ClinicalVersion[]? Value, string? Error)> GetClinicalHistoryAsync(Guid id) =>
         ClinicalRequestAsync<ClinicalVersion[]>(HttpMethod.Get, $"api/clinical/records/{id:N}/versions");
 
     public Task<(ClinicalEnvelope? Value, string? Error)> GetClinicalVersionAsync(Guid id, int version) =>
         ClinicalRequestAsync<ClinicalEnvelope>(HttpMethod.Get, $"api/clinical/records/{id:N}/versions/{version}");
+
+    internal Task<(ClinicalEnvelope? Value, string? Error)> GetClinicalVersionAsync(Guid id, int version,
+        Action<ClinicalSupportDetails> onFailure) =>
+        ClinicalRequestAsync<ClinicalEnvelope>(HttpMethod.Get, $"api/clinical/records/{id:N}/versions/{version}", onFailure: onFailure);
 
     public Task<(ClinicalVersion? Value, string? Error)> CorrectClinicalRecordAsync(Guid id, ClinicalCorrection correction) =>
         ClinicalRequestAsync<ClinicalVersion>(HttpMethod.Post, $"api/clinical/records/{id:N}/versions", correction);
@@ -378,7 +388,8 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
 
     private static string HandoffPath(string room) => $"api/handoff/rooms/{Uri.EscapeDataString(room)}";
 
-    private async Task<(T? Value, string? Error)> ClinicalRequestAsync<T>(HttpMethod method, string path, object? body = null) where T : class
+    private async Task<(T? Value, string? Error)> ClinicalRequestAsync<T>(HttpMethod method, string path, object? body = null,
+        Action<ClinicalSupportDetails>? onFailure = null) where T : class
     {
         try
         {
@@ -387,6 +398,12 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
             {
                 var payload = await response.Content.ReadFromJsonAsync<T>();
                 return payload is null ? (null, Unavailable) : (payload, null);
+            }
+
+            if (onFailure is not null && await ClinicalSupportDetails.ReadAsync(response) is { } details)
+            {
+                onFailure(details);
+                return (null, $"{details.Message} ({details.Code})");
             }
 
             return (null, response.StatusCode switch

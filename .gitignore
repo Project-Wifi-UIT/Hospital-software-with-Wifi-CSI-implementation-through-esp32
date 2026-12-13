@@ -1,13 +1,21 @@
+# Build output and IDE metadata
 **/bin/
 **/obj/
+[Dd]ebug/
+[Rr]elease/
 .vs/
+.idea/
 *.user
+*.suo
+
+# Local configuration, keys, and runtime secrets
 appsettings.local.json
+appsettings.Development.json
+.env
+.env.*
 *.env
 *.bak
-test-output/
 api-url.local.txt
-artifacts/
 hospital-client.json
 *.pfx
 *.p12
@@ -15,46 +23,60 @@ hospital-client.json
 clinical-access.local.json
 orthanc-users.local.json
 workflow.local.json
-tmp/
 
-# Visual Studio
-.vs/
-*.user
-*.suo
-
-# Build output
-bin/
-obj/
-[Dd]ebug/
-[Rr]elease/
-
-# Local configuration and secrets
-.env
-.env.*
-appsettings.Development.json
-# Machine-specific API address and generated review/build outputs
-api-url.local.txt
+# Generated artifacts, test captures, and temporary outputs
 artifacts/
 test-output/
 tmp/
 output/
 reports/_work/
-.agents/
-.codex/
 .postman/
-# v0.9.0 - docs/ duoc track: tai lieu project (vd REPORT-v0.9.0-*.md). Hook pre-commit chan moi file docs/ co chu ky AI truoc khi commit.
-AGENTS.md
-project_goal.md
-HospitalApi/deployment/configure-smtp.py
-HospitalApi.SmokeTests/README.md
-.aider*
 
-# Local AI instructions and IDE metadata
-GEMINI.md
-aider-rules.md
-CLAUDE.md
+# AI documents, agent instructions, handovers, and tool metadata
+# v0.9.0 - docs/ tracks project architecture docs; pre-commit hook blocks AI signatures under docs/.
+.agents/
+AGENTS.md
+AGENTS.local.md
 .claude/
-.idea/
+CLAUDE.md
+CLAUDE.local.md
+.codex/
+CODEX.md
+.gemini/
+GEMINI.md
+GEMINI.local.md
+.cursor/
+.cursorrules
+.cursorignore
+.windsurf/
+.windsurfrules
+.opencode/
+OPENCODE.md
+opencode.json
+opencode.jsonc
+.copilot/
+COPILOT.md
+.github/copilot-instructions.md
+.github/instructions/
+.vibe/
+VIBE.md
+.aider*
+aider-rules.md
+.antigravity/
+.orca/
+.kanso/
+project_goal.md
+*-HANDOVER.md
+*-HANDOFF.md
+HANDOVER*.md
+HANDOFF*.md
+*.agent.md
+*.prompt.md
+docs/ADMIN-ACCESS-03-DECISIONS-TEST-PLAN.md
+docs/ADMIN-ACCESS-CONTRACT.md
+docs/ADMIN-ACCESS-INVENTORY.md
+docs/issues/authenticator-app.md
+docs/issues/friend-integration.md
 
 # Local PowerShell helpers and report rendering
 *.local.ps1
@@ -62,8 +84,10 @@ CLAUDE.md
 /reports/_work/render_word.ps1
 
 # Student reports (owner-local, not part of the project repo)
-# v0.9.0 - Da untrack toan bo reports/ tree
+# v0.9.0 - Untracked reports/ tree
 /reports/
+/BaoCao_*.docx
+/REPORT.md
 
 # OS metadata
 Desktop.ini

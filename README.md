@@ -1,5 +1,15 @@
 # Hospital software with WiFi CSI, FHIR R4, DICOM & ABAC/CP-ABE integration
 
+## Release 0.9.4
+
+This release adds Observation access auditing, the independent `HospitalEvidence` service, durable rate-limit rejection summaries, operational alerts, and opaque public support details on top of 0.9.3, while removing the deprecated `UI-Preview` project and cleaning repository documentation and ignore rules.
+
+- **Versioned Observation receipts ([ADR 0003](docs/adr/0003-require-a-receipt-for-every-observation-version.md)):** Enforces independent evidence receipts across current (`/records/{id}`), head (`/records/{id}/head`), and numbered version (`/records/{id}/versions/{number}`) encrypted Observation reads when `Clinical:Enabled` and `Audit:Enabled` are turned on, cooperating safely with 22-role `ScopedAuthority` (`ScopedAuthority.LockAtRelease`) and emergency reads. Metadata-only version history (`/records/{id}/versions`) requires both `Read` and `ReadHistory` without a receipt. Decision and outcome events distinguish requested version, resolved clinical version, and encryption policy version; expired vs revoked scoped assignments classify accurately (`grant_expired` vs `permission_missing`); and missing or inaccessible `ImagingStudy` reads return consistent `404 ACCESS_UNVERIFIED` denials excluded from Observation audit events.
+- **Durable rate-limit rejection summaries ([ADR 0004](docs/adr/0004-summarize-overflow-rate-limit-rejections.md)):** Captures audited rate-limit rejections into a bounded individual queue (`Audit:RateLimit:MaxQueueDepth`, default `128`) and aggregates overflow counts by UTC interval without individual support IDs, returning `429 RATE_LIMITED` after durable local capture or `503 TEMPORARY_SERVICE_ERROR` on capture failure. Background evidence delivery runs with foreground-priority admission alongside authenticated `OpenProof` sealing, delivery checkpoints, renewable SQL owner leases (`dbo.RateLimitAuditOwners`), and fixed-size commit-slot reconciliation (`dbo.RateLimitCommitSlots`). Operational incident alerting (`Audit:Alerts:ObserveTimeoutMs`, default `250 ms`) remains separate from rate-limit summary accounting.
+- **Independent evidence authority & verifier (`Audit_Evidence/HospitalEvidence/`):** Runs as a standalone mTLS service pinning separate `Submitter` and `Auditor` client certificates, signing rotatable HMAC-SHA256 receipts into `Audit_Evidence/HospitalEvidence/database/001-evidence.sql`. The read-only `AuditVerifier` CLI (`verify <from:O> <until:O>`) validates explicit `decision`, `outcome`, and `rate_limit_summary` event types, compares exact UTC timestamps and path-prefixed evidence URLs, and verifies closed summary counts and intervals without expecting individual outcomes.
+- **SQL migrations & WinForms public support details:** Adds additive migrations `Database/010-clinical-record-access-events.sql` and `Database/011-rate-limit-rejection-audit.sql` with column-scoped `UPDATE` grants for `hospital_app`, local Docker SQL fixture scripts (`Initialize-AuditDevSql.ps1`, `Copy-AuditDevBaseline.ps1`, `Restore-AuditDevBaseline.ps1`), and opaque **Sao chép thông tin hỗ trợ** (`Code | RequestId | UTC`) dialogs across current and numbered Observation reads in `UI/`.
+- **Codebase cleanup & packaging:** Deletes `UI-Preview/` and its CI steps, expands `.gitignore` to exclude AI/agent documentation and untracks legacy AI task notes and root student report files, updates component documentation links, and bumps solution packages (`API`, `UI`, `Launcher`, `Audit_Evidence/HospitalEvidence`) to `0.9.4`.
+
 ## Release 0.9.3
 
 This release adds the Windows HL7 FHIR R4 Patient Portal dashboard and High-DPI responsive layout improvements from [PR #19](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/19) on top of the 0.9.2 authority hierarchy and server-backed account management.
@@ -27,7 +37,7 @@ The Windows x64 `HospitalLauncher.exe` continues to bundle `HospitalUsers.exe`, 
 
 > **Source-only release:** Because the repository is private, anonymous GitHub update checks cannot retrieve releases; build with an explicitly configured public release repository for live updates and never embed credentials in the launcher.
 
-Nhánh hiện tại chứa ứng dụng desktop Windows Forms (`UI/`), máy chủ ASP.NET Core API (`API/`), các module chuyên biệt `FHIR_R4/`, `DICOM/`, `ABAC_CP_ABE/`, bộ kiểm thử cô lập & LocalDB (`SmokeTest/`), migration & seed SQL (`Database/`), cấu hình server/tunnel/launcher (`Server/`, `Tunnel/`, `Launcher/`) và tài liệu đầy đủ (`docs/`).
+Nhánh hiện tại chứa ứng dụng desktop Windows Forms (`UI/`), máy chủ ASP.NET Core API (`API/`), dịch vụ chứng thực độc lập (`Audit_Evidence/`), các module chuyên biệt `FHIR_R4/`, `DICOM/`, `ABAC_CP_ABE/`, bộ kiểm thử cô lập & LocalDB (`SmokeTest/`), migration & seed SQL (`Database/`), cấu hình server/tunnel/launcher (`Server/`, `Tunnel/`, `Launcher/`), bảng thuật ngữ (`GLOSSARY.md`) và tài liệu kỹ thuật (`docs/`).
 
 > Giữ bí mật chuỗi kết nối database, mật khẩu SMTP, JWT signing key, device API key, tunnel token và tệp cấu hình cục bộ bên ngoài Git.
 
@@ -43,18 +53,18 @@ Nhóm: Nguyễn Đăng Khiêm (25520840),<br>
 
 | Thư mục | Nội dung |
 | --- | --- |
-| `API/` | ASP.NET Core API (`HospitalApi.csproj`): xác thực TOTP, quản lý phiên JWT (`SessionStore`), ranh giới mạng quản trị Tailscale (`AdminNetworkBoundary`), thu thập/đọc CSI theo phòng (`/api/csi/...`), tiếp nhận quan sát FHIR R4 (`/api/fhir/observations`) và hệ thống phân cấp thẩm quyền 22 vai trò (`ScopedAuthority:Enabled`, mặc định `false`) |
-| `UI/` | Ứng dụng Windows Forms (`HospitalUsers.csproj`) hỗ trợ High-DPI `PerMonitorV2`: đăng ký, đăng nhập, xác thực TOTP (`AuthenticatorForm`), hồ sơ nhân viên (`MainForm`), gửi quan sát bệnh nhân chuẩn FHIR R4 (`PatientObservationForm`), xem ảnh DICOM mã hóa (`ImagingStudiesForm`), bàn giao phòng (`HandoffForm`) và quản trị phê duyệt (`AdminForm`) |
-| `FHIR_R4/` | Hợp đồng, bộ chuyển đổi và client FHIR R4 dùng chung (`FhirObservationContracts.cs`, `FhirObservationService.cs`, `FhirClient.cs`) cho `Observation` và `ImagingStudy` |
+| `API/` | ASP.NET Core API (`HospitalApi.csproj`): xác thực TOTP, quản lý phiên JWT (`SessionStore`), ranh giới mạng quản trị Tailscale (`AdminNetworkBoundary`), thu thập/đọc CSI theo phòng (`/api/csi/...`), tiếp nhận quan sát FHIR R4 (`/api/fhir/observations`), hệ thống phân cấp thẩm quyền 22 vai trò (`ScopedAuthority:Enabled`, mặc định `false`), kiểm toán đọc Observation theo phiên bản và bộ đệm tóm tắt từ chối rate-limit (`ObservationAudit`, `RateLimitRejectionAudit`, `OperationalAlerts`) |
+| `Audit_Evidence/` | Dịch vụ chứng thực độc lập (`HospitalEvidence.csproj`): xác thực mTLS tách biệt chứng chỉ `Submitter` và `Auditor`, ký/kiểm tra biên nhận HMAC-SHA256 xoay vòng được, lưu trữ độc lập `001-evidence.sql` và CLI đối chiếu `AuditVerifier` |
+| `UI/` | Ứng dụng Windows Forms (`HospitalUsers.csproj`) hỗ trợ High-DPI `PerMonitorV2`: đăng ký, đăng nhập, xác thực TOTP (`AuthenticatorForm`), hồ sơ nhân viên (`MainForm`), gửi quan sát bệnh nhân chuẩn FHIR R4 (`PatientObservationForm`), xem ảnh DICOM mã hóa (`ImagingStudiesForm`), hồ sơ bảo mật và chi tiết hỗ trợ công khai (`ClinicalRecordsForm`), bàn giao phòng (`HandoffForm`), cổng bệnh nhân (`PatientPortalForm`) và quản trị phê duyệt (`AdminForm`, `AdminDashboardForm`) |
+| `FHIR_R4/` | Hợp đồng, bộ chuyển đổi và client FHIR R4 dùng chung (`FhirObservationContracts.cs`, `FhirPatientContracts.cs`, `FhirObservationService.cs`, `FhirClient.cs`) cho `Observation`, `Patient` và `ImagingStudy` |
 | `DICOM/` | Thư viện DICOM (`Hospital.Imaging/`), công cụ nhập ảnh (`HospitalImagingImporter/`) và gói Orthanc lưu trữ mã hóa (`Orthanc/`) |
 | `ABAC_CP_ABE/` | Công cụ Go CP-ABE (`HospitalAbe/`) và lớp mã hóa phong bì AES-GCM/CP-ABE dùng chung (`ClinicalCryptography.cs`) |
-| `Database/` | Script cập nhật schema SQL Server (`002`–`009`, gồm `008-scoped-account-audit.sql` và `009-authority-audit.sql`), seed tài khoản thử nghiệm 22 vai trò (`seed-role-accounts.sql`) và công cụ quản trị |
+| `Database/` | Script cập nhật schema SQL Server (`002`–`011`, gồm `008-scoped-account-audit.sql`, `009-authority-audit.sql`, `010-clinical-record-access-events.sql` và `011-rate-limit-rejection-audit.sql`), công cụ Docker audit cục bộ (`Initialize-AuditDevSql.ps1`, `Copy-AuditDevBaseline.ps1`, `Restore-AuditDevBaseline.ps1`), seed tài khoản thử nghiệm 22 vai trò (`seed-role-accounts.sql`) và công cụ quản trị |
 | `Server/` | Script triển khai, vận hành và cấu hình server Ubuntu (`deploy-authenticator.py`, `start-api.py`, `issue-authenticator.py`, `seed-role-accounts.py`, `scoped-authority.roles.example.json`, `phase2_staging_acceptance.py`) |
 | `Tunnel/` | Cấu hình Cloudflare bootstrap tunnel (`hospital-bootstrap-tunnel.service`, `server-bootstrap/`) |
 | `Launcher/` | Trình khởi chạy & tự cập nhật Windows x64 (`HospitalLauncher/`), script đóng gói và chạy nhanh (`Publish-Client.ps1`, `Publish-Launcher.ps1`, `Start-InternetApp.ps1`) |
-| `SmokeTest/` | Bộ kiểm thử cô lập & LocalDB (`HospitalApi.SmokeTests.csproj` — 259 HTTP/CP-ABE, 105 transition, 482 `--all-hierarchy`, 31 SQL, `--verify-role-seed`), kiểm thử WinForms (`ImagingSmokeTests/`) và script tích hợp SQL/UI |
-| `UI-Preview/` | Project giao diện xem trước độc lập dùng dữ liệu mô phỏng để thiết kế bố cục; chưa kết nối API/database thật |
-| `docs/` | Tài liệu kiến trúc, quy chuẩn admin access, phân cấp thẩm quyền ([AUTHORITY-HIERARCHY.md](docs/AUTHORITY-HIERARCHY.md)), danh bạ 23 tài khoản thử nghiệm 22 vai trò ([ROLE-ACCOUNTS.md](docs/ROLE-ACCOUNTS.md)) và hướng dẫn bổ nhiệm ([SCOPED-APPOINTMENTS.md](docs/SCOPED-APPOINTMENTS.md)) |
+| `SmokeTest/` | Bộ kiểm thử cô lập & LocalDB (`HospitalApi.SmokeTests.csproj` — mặc định, `--all-hierarchy`, `--clinical-assignment`, `--audit-only`, `--rate-limit-sql Database`, `--verify-role-seed`), kiểm thử chứng thực độc lập (`EvidenceSmokeTests/`), kiểm thử WinForms (`ImagingSmokeTests/`) và script tích hợp SQL/UI (`Run-AuditMilestone.ps1`) |
+| `docs/` | Tài liệu kiến trúc, quy chuẩn admin access, phân cấp thẩm quyền ([AUTHORITY-HIERARCHY.md](docs/AUTHORITY-HIERARCHY.md)), kiểm toán Observation & `HospitalEvidence` ([OBSERVATION-AUDIT-LOCAL.md](docs/OBSERVATION-AUDIT-LOCAL.md)), quyết định kiến trúc ([adr/](docs/adr)), danh bạ 23 tài khoản thử nghiệm 22 vai trò ([ROLE-ACCOUNTS.md](docs/ROLE-ACCOUNTS.md)) và hướng dẫn bổ nhiệm ([SCOPED-APPOINTMENTS.md](docs/SCOPED-APPOINTMENTS.md)) |
 
 Ứng dụng sử dụng **SQL Server** chạy trên Ubuntu làm kho lưu trữ tài khoản, xác thực và bản ghi CSI. Chức năng chuyển đổi **FHIR R4 `Observation`** xử lý chuẩn hóa JSON trực tiếp trên tầng dịch vụ/API nên **không cần thêm database FHIR riêng**. Tệp PostgreSQL trong `reports/` chỉ là tài liệu tham khảo chuyển đổi, không phải database đang vận hành.
 
@@ -64,46 +74,41 @@ Cài .NET 10 SDK trên Windows. Nếu dùng Visual Studio, cài thêm workload *
 
 ```powershell
 curl.exe --fail --show-error https://api.uitenglishclub.link/health
-.\Start-InternetApp.ps1 -ApiUrl 'https://api.uitenglishclub.link'
+.\Launcher\Start-InternetApp.ps1 -ApiUrl 'https://api.uitenglishclub.link'
 ```
 
 Kết quả health cần có `"status":"ok"`. Script tự build và mở ứng dụng Windows Forms. Nếu không chỉ định URL, launcher dùng biến môi trường hoặc tệp `api-url.local.txt` nếu có, rồi mới dùng tên miền Cloudflare của nhóm. Đăng nhập bằng mã từ ứng dụng xác thực (Google/Microsoft Authenticator); xem [hợp đồng authenticator hiện tại](docs/AUTHENTICATOR.md). Các endpoint gửi/gửi lại email OTP cũ hiện trả về `410` và đã được thay bằng TOTP/recovery code.
 
 - **Bản ZIP Windows x64** — Giải nén toàn bộ và chạy `HospitalUsers.exe`. Xem [hướng dẫn cho người dùng bản ZIP](docs/CLIENT-QUICKSTART.txt).
 - **Chế độ quản trị qua mạng riêng Tailscale** — `HospitalUsers.exe --admin http://<SERVER_TAILSCALE_IP>:18082`.
-- **Triển khai hoặc cập nhật server Ubuntu** — Xem [hướng dẫn SQL Server, SMTP, API và Cloudflare Tunnel](HospitalApi/README.md#deploy-or-update-the-api-on-ubuntu).
+- **Triển khai hoặc cập nhật server Ubuntu** — Xem [hướng dẫn SQL Server, SMTP, API và Cloudflare Tunnel](API/README.md#deploy-or-update-the-api-on-ubuntu).
 
-Trong Visual Studio, mở `HospitalUsers/HospitalUsers.csproj`; chọn form và **View Designer** để chỉnh giao diện.
-
-#### Xem giao diện thử nghiệm
-
-```powershell
-dotnet run --project UI-Preview/HospitalManagement.csproj
-```
-
-Xem [hướng dẫn UI preview](UI-Preview/README.md). Preview là ứng dụng độc lập dùng dữ liệu mô phỏng.
+Trong Visual Studio, mở `HospitalApp.slnx` (hoặc `UI/HospitalUsers.csproj`); chọn form và **View Designer** để chỉnh giao diện.
 
 #### Kiểm thử
 
 ```powershell
-dotnet build API/HospitalApi.csproj -c Release
-dotnet build UI/HospitalUsers.csproj -c Release
-dotnet build SmokeTest/ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj -c Release
-dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --all-hierarchy
-dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --clinical-assignment
-dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --dicom-release-sql Database
-dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --verify-role-seed .
-dotnet run --project UI/HospitalUsers.csproj -- --authenticator-ui-test test-output/authenticator-ui
+dotnet build HospitalApp.slnx -c Release
+dotnet run --project UI/HospitalUsers.csproj -c Release --no-build -- --admin-dashboard-test
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build -- --all-hierarchy
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build -- --clinical-assignment
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build -- --audit-only
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build -- --rate-limit-sql Database
+dotnet run --project SmokeTest/EvidenceSmokeTests/HospitalEvidence.SmokeTests.csproj -c Release --no-build
+dotnet run --project SmokeTest/ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj -c Release --no-build -- --audit-support
+dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build -- --verify-role-seed .
 git diff --check
 ```
 
 Bộ kiểm thử hiện tại xác minh:
-- **`--all-hierarchy` (482 checks trên 8 suite):** bổ nhiệm theo phạm vi & `Acting`, kế nhiệm/khôi phục Owner, bàn giao bệnh nhân & ghi Observation, ca trực CSI điều dưỡng, đọc khẩn cấp fail-closed, điều tra vụ việc & báo cáo che nhóm nhỏ, bảo trì Host/DB & vòng đời ESP32, chuyển đổi & diễn tập rollback 2 nguồn grant.
-- **`--clinical-assignment` (105 checks) & `--clinical-tool` (259 checks HTTP/CP-ABE):** vòng đời phân công đọc ảnh, ABAC/CP-ABE, JWT/TOTP, Tailscale boundary và CSI/FHIR R4.
-- **`--dicom-release-sql database` (31 checks LocalDB) & `--verify-role-seed .`:** khóa SQL, bảng append-only `dbo.AuthorityAudit` (`009`), `SecurityAuditLogs.AppointmentId` (`008`) và xác minh 23 tài khoản thử nghiệm 22 vai trò.
-- **`HospitalUsers.ImagingSmokeTests` (16 checks WinForms) & `--authenticator-ui-test`:** trình xem DICOM mã hóa, tự xóa khi thu hồi quyền và giao diện Authenticator.
+- **Build toàn solution (`HospitalApp.slnx`):** 9 project biên dịch Release với 0 lỗi, 0 cảnh báo.
+- **`SmokeTest/HospitalApi.SmokeTests.csproj` (mặc định) & `--all-hierarchy` (8 suite):** JWT/TOTP, CSI, ranh giới mạng quản trị Tailscale, phân cấp 22 vai trò (`Acting`, kế nhiệm/khôi phục Owner, bàn giao, ca trực CSI, đọc khẩn cấp fail-closed, điều tra vụ việc & báo cáo che nhóm nhỏ, bảo trì Host/DB & ESP32, diễn tập rollback 2 nguồn grant).
+- **`--clinical-assignment` & `--audit-only`:** vòng đời phân công đọc ảnh, biên nhận phiên bản Observation (`/records/{id}`, `/head`, `/versions/{number}`, danh sách metadata không cần biên nhận, phân loại `grant_expired`/`permission_missing`, từ chối đồng nhất `ImagingStudy`), hàng đợi giới hạn tốc độ & tổng hợp tràn (`429`/`503`, khôi phục sau khởi động lại) và cảnh báo vận hành giới hạn thời gian (`250 ms`).
+- **`--rate-limit-sql Database` & `EvidenceSmokeTests`:** quyền `UPDATE` theo cột cho `hospital_app`, chạy thực thi với quyền `hospital_app`, khóa/lease chủ sở hữu, đối chiếu commit-slot kích thước cố định, biên nhận HMAC-SHA256 và đối chiếu chéo hai kho `rate_limit_summary`.
+- **`ImagingSmokeTests -- --audit-support`, `--admin-dashboard-test` & `--verify-role-seed .`:** sao chép mã hỗ trợ công khai không lộ lý do nội bộ trong WinForms, nhật ký màn hình quản trị và 23 tài khoản thử nghiệm 22 vai trò.
 
-Các kiểm thử bộ nhớ/LocalDB này không thay thế kiểm thử SQL Server staging/production thật, SMTP/Tailscale/Cloudflare hoặc phần cứng ESP32 thật.
+Các kiểm thử bộ nhớ/LocalDB này không thay thế kiểm thử Docker/SQL Server staging thật với chứng chỉ mTLS trực tiếp (`SmokeTest/Run-AuditMilestone.ps1`), SMTP/Tailscale/Cloudflare hoặc phần cứng ESP32 thật.
 
 ## Phân cấp thẩm quyền toàn viện (22 vai trò & tài khoản thử nghiệm)
 
@@ -171,18 +176,19 @@ Lịch sử các thay đổi từ khi khởi tạo dự án đến hiện tại,
 | **v0.9.0** | 2026-11-21 | `release/0.9.0-legacy-desktop-jwt-cleanup` (#13) | Loại bỏ đường dẫn xác thực desktop cũ (JWT cục bộ + SQL trực tiếp): xóa `SelfTest.cs`, `DiagnosticAuthService.cs` và lệnh `--self-test`; thêm `Diagnostics/TestAuthService.cs` (test-only `IAuthService`, token mờ) và rewire `SqlIntegrationTest`/`UiWorkflowTest`; `MainForm.OpenAdmin` chỉ gọi API, xóa constructor SQL trực tiếp của `AdminForm`, admin chỉ quyền quản trị tài khoản; `LoginForm` bỏ nhánh `AuthService` cục bộ; untrack `reports/`; re-seal `AuthService`, `Repository`/`Failure` thành private; đồng bộ README và `docs/ADMIN-ACCESS-*`; `.gitignore` track lại `docs/` để commit báo cáo phiên bản. Kiểm thử: build 0 lỗi, smoke 161 checks pass, `git diff --check` clean. Chi tiết: `docs/REPORT-v0.9.0-legacy-desktop-jwt-cleanup.md`. |
 | **v0.9.1** | 2026-12-02 | `release/0.9.1-authority-hierarchy-and-layout` | Hoàn thiện toàn bộ 13 ticket phân cấp thẩm quyền 22 vai trò / 30 quyền (`ScopedAuthority:Enabled`, mặc định `false`): bổ nhiệm/ủy quyền/`Acting`, kế nhiệm & khôi phục Owner 2 người, bàn giao bệnh nhân & ghi Observation theo phân công, ca trực CSI điều dưỡng, đọc khẩn cấp fail-closed <=30 phút, điều tra vụ việc & báo cáo che nhóm nhỏ, bảo trì Host/DB & vòng đời/đổi phòng ESP32, chuyển đổi & diễn tập rollback 2 nguồn grant; thêm migration `008`/`009` (`dbo.AuthorityAudit`), bộ seed 23 tài khoản dev/staging cho đủ 22 vai trò (`Database/seed-role-accounts.sql`, `Server/seed-role-accounts.py`, `docs/ROLE-ACCOUNTS.md`); chuẩn hóa cấu trúc thư mục (`API/`, `UI/`, `FHIR_R4/`, `DICOM/`, `ABAC_CP_ABE/`, `Database/`, `Server/`, `Tunnel/`, `Launcher/`, `SmokeTest/`, `docs/`) kèm `README.md` cho mọi thư mục và `HospitalApp.slnx`. Kiểm thử: 7/7 project build Release 0 cảnh báo/0 lỗi, `--all-hierarchy` (482 checks), `--clinical-assignment` (105), `--clinical-tool` (259), `--dicom-release-sql` (31 LocalDB), `--verify-role-seed` (23 tài khoản / 22 vai trò) và `ImagingSmokeTests` (16 WinForms) đều đạt. |
 | **v0.9.2** | 2026-12-11 | [PR #18](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/18) | Tích hợp bảng quản trị tài khoản theo phạm vi. Thu hồi quyền đọc khẩn cấp theo đơn vị và ghi nhật ký cùng giao dịch. Yêu cầu phạm vi toàn viện tường minh khi bổ nhiệm và đánh dấu môi trường trước khi nạp tài khoản thử. |
+| **v0.9.3** | 2026-12-11 | `343ef0d` ([#19](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/19)) | Bổ sung cổng bệnh nhân HL7 FHIR R4 (`PatientPortalForm`, cập nhật `PatientLoginForm`, hợp đồng dùng chung `FHIR_R4/FhirPatientContracts.cs`) và cải thiện co giãn High-DPI với `SidebarCollapseWidth96`. |
+| **v0.9.4** | 2026-12-12 | `release/0.9.4-observation-audit-evidence` | Triển khai kiểm toán truy cập Observation trên bản hiện tại, bản mới nhất và từng phiên bản đánh số ([ADR 0003](docs/adr/0003-require-a-receipt-for-every-observation-version.md)), hàng đợi từ chối rate-limit bền vững & tóm tắt tràn theo khoảng UTC ([ADR 0004](docs/adr/0004-summarize-overflow-rate-limit-rejections.md)), dịch vụ chứng thực độc lập `HospitalEvidence` (mTLS, HMAC-SHA256, CLI `verify`), cảnh báo vận hành giới hạn thời gian, migration `010`–`011`, nút sao chép mã hỗ trợ công khai WinForms, xóa `UI-Preview/` và dọn `.gitignore`/tài liệu cũ. |
 
 #### Báo cáo và học tập
 
-- [Báo cáo Bài tập 2.2 (Word)](reports/BaoCao_NT106_R14_Nhom1.docx).
-- [Hướng dẫn hiểu và phát triển dự án](reports/HuongDan_HieuVaPhatTrienDuAn_VI.md).
 - [Rà soát dự án](docs/PROJECT-REVIEW.md).
+- [Thuật ngữ miền hệ thống](GLOSSARY.md).
 
-> Lưu ý: Thư mục `reports/` đã được untrack từ repository. Các file báo cáo là owner-local và không phải phần của project.
+> Lưu ý: Thư mục `reports/`, tài liệu sinh bởi công cụ AI và các tệp báo cáo cục bộ được liệt kê trong `.gitignore` và không nằm trong Git.
 <!-- v0.9.0 - Untrack reports/ khoi repository, file van con tren disk -->
 - [Quy tắc mỗi commit push trên một nhánh mới](CONTRIBUTING.md).
 
-Trên nhánh này, `UI/` (`HospitalUsers.csproj`) là ứng dụng nghiệp vụ chính và `UI-Preview/` là project xem trước độc lập.
+Trên nhánh này, `UI/` (`HospitalUsers.csproj`) là ứng dụng desktop nghiệp vụ chính.
 
 ## Organization collaboration and policy
 

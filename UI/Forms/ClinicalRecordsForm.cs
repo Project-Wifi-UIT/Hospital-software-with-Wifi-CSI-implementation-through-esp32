@@ -18,6 +18,8 @@ internal sealed class ClinicalRecordsForm : Form
     private readonly TextBox output = new() { Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical };
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(560, 0) };
     private readonly FlowLayoutPanel buttons = new() { AutoSize = true, Dock = DockStyle.Fill };
+    private readonly Button copySupport = new() { Text = "Sao chép thông tin hỗ trợ", AutoSize = true, Visible = false };
+    private ClinicalSupportDetails? supportDetails;
     private bool busy;
 
     public ClinicalRecordsForm(HospitalApiClient api, Func<DoctorObservationInputDto> observation)
@@ -42,6 +44,16 @@ internal sealed class ClinicalRecordsForm : Form
         AddButton("Lưu ảnh DICOM", async () => await OpenAsync(dicom: true));
         AddButton("Sửa hồ sơ", EditAsync);
         AddButton("Xem lịch sử", HistoryAsync);
+        copySupport.Click += (_, _) =>
+        {
+            if (supportDetails is null) return;
+            try { Clipboard.SetText(supportDetails.ClipboardText); }
+            catch (System.Runtime.InteropServices.ExternalException)
+            {
+                MessageBox.Show(this, supportDetails.ClipboardText, "Thông tin hỗ trợ");
+            }
+        };
+        buttons.Controls.Add(copySupport);
         layout.Controls.Add(buttons, 0, 4);
         layout.SetColumnSpan(buttons, 2);
         layout.Controls.Add(status, 0, 5);
@@ -67,6 +79,8 @@ internal sealed class ClinicalRecordsForm : Form
         {
             busy = true;
             buttons.Enabled = false;
+            supportDetails = null;
+            copySupport.Visible = false;
             status.Text = "Đang xử lý…";
             try { await action(); }
             catch (System.ComponentModel.Win32Exception) { status.Text = "Chưa tìm thấy công cụ CP-ABE trên máy này."; }
@@ -96,7 +110,7 @@ internal sealed class ClinicalRecordsForm : Form
             return;
         }
 
-        var result = dicom ? await api.GetDicomAsync(id, instance.Text.Trim()) : await api.GetClinicalRecordAsync(id);
+        var result = dicom ? await api.GetDicomAsync(id, instance.Text.Trim()) : await api.GetClinicalRecordAsync(id, ShowSupport);
         if (result.Value is not { } envelope)
         {
             status.Text = result.Error;
@@ -138,7 +152,7 @@ internal sealed class ClinicalRecordsForm : Form
     private async Task EditAsync()
     {
         if (!Guid.TryParse(record.Text.Trim(), out var id)) { status.Text = "Nhập mã hồ sơ bảo mật."; return; }
-        var result = await api.GetClinicalHeadAsync(id);
+        var result = await api.GetClinicalHeadAsync(id, ShowSupport);
         if (result.Value is not { CanUpdate: true } head) { status.Text = result.Error ?? "Cần có quyền đọc và sửa hồ sơ."; return; }
         var bytes = await OpenWithKeyAsync(head.Envelope);
         if (bytes is null) return;
@@ -163,6 +177,12 @@ internal sealed class ClinicalRecordsForm : Form
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
+    private void ShowSupport(ClinicalSupportDetails details)
+    {
+        supportDetails = details;
+        copySupport.Visible = true;
+    }
+
     private async Task HistoryAsync()
     {
         if (!Guid.TryParse(record.Text.Trim(), out var id)) { status.Text = "Nhập mã hồ sơ bảo mật."; return; }
@@ -174,7 +194,7 @@ internal sealed class ClinicalRecordsForm : Form
         list.SelectedIndex = versions.Length - 1;
         using var dialog = VersionDialog("Lịch sử hồ sơ", list, "Mở bản đã chọn");
         if (dialog.ShowDialog(this) != DialogResult.OK) { status.Text = "Đã đóng lịch sử."; return; }
-        var chosen = await api.GetClinicalVersionAsync(id, versions[list.SelectedIndex].Number);
+        var chosen = await api.GetClinicalVersionAsync(id, versions[list.SelectedIndex].Number, ShowSupport);
         if (chosen.Value is not { } envelope) { status.Text = chosen.Error; return; }
         var data = await OpenWithKeyAsync(envelope);
         if (data is null) return;

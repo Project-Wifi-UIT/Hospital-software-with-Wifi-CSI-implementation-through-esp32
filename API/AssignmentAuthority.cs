@@ -22,6 +22,8 @@ internal sealed record StoredPatientHandover(Guid Id, string PatientId, Guid Out
     DateTimeOffset OutgoingEndsAt, Guid IncomingRecipientAppointment, string? OverlapReason, bool OverlapApproved,
     AssignmentState State, string? OrganizationScope = null);
 
+internal enum AssignmentPermissionStatus { Missing, Expired, Allowed }
+
 internal sealed class AssignmentAuthority(IConfiguration configuration, IUserRepository users, TimeProvider clock, bool enabled,
     ScopedAuthority scoped)
 {
@@ -36,11 +38,17 @@ internal sealed class AssignmentAuthority(IConfiguration configuration, IUserRep
     /// <param name="id">Khóa tra cứu, không phải bằng chứng về quyền.</param>
     /// <param name="patient">Bệnh nhân và đơn vị đã tra trên máy chủ.</param>
     /// <param name="permission">Thao tác đang xin phân công để kiểm tra quyền duyệt tương ứng.</param>
-    public async Task<VerifiedAssignmentAppointment?> ResolveAsync(Guid id, ClinicalPatient patient, string permission = "ReadImaging")
+    public Task<VerifiedAssignmentAppointment?> ResolveAsync(Guid id, ClinicalPatient patient, string permission = "ReadImaging") =>
+        ResolveAppointmentAsync(id, patient, permission, includeExpired: false);
+
+    private async Task<VerifiedAssignmentAppointment?> ResolveAppointmentAsync(Guid id, ClinicalPatient patient, string permission, bool includeExpired)
     {
-        if (!Scoped) return await ResolveConfiguredAsync(id, patient.Scope);
-        if (patient.OrganizationScope is not { } scope ||
-            await scoped.ResolveAsync(id, await scoped.ReadAsync(default)) is not { } grant || !grant.Covers(scope)) return null;
+        if (!Scoped) return await ResolveConfiguredAsync(id, patient.Scope, includeExpired);
+        var ledger = await scoped.ReadAsync(default);
+        var grant = await scoped.ResolveAsync(id, ledger);
+        if (grant is null && includeExpired)
+            grant = await ResolveExpiredGrantAsync(id, ledger, clock.GetUtcNow());
+        if (grant is null || patient.OrganizationScope is not { } scope || !grant.Covers(scope)) return null;
         var role = grant.Role switch
         {
             AuthorityRole.ClinicalLeader => AssignmentRole.MedicalDirector,
@@ -60,7 +68,56 @@ internal sealed class AssignmentAuthority(IConfiguration configuration, IUserRep
             grant.Activation?.At ?? grant.ValidFrom, grant.ValidUntil);
     }
 
-    private async Task<VerifiedAssignmentAppointment?> ResolveConfiguredAsync(Guid id, Guid scope)
+    // Only used to explain a denial. Keep identity, revocation, continuity and delegation
+    // checks in force throughout the expired grant's dependency chain.
+    private async Task<AuthorityGrant?> ResolveExpiredGrantAsync(Guid id, AuthorityLedger? ledger, DateTimeOffset now)
+    {
+        var path = new HashSet<Guid>();
+        var verified = new Dictionary<Guid, AuthorityGrant?>();
+        return await ResolveAsync(id);
+
+        async Task<AuthorityGrant?> ResolveAsync(Guid key)
+        {
+            if (verified.TryGetValue(key, out var cached)) return cached;
+            if (path.Count >= 32 || !path.Add(key)) return null;
+            var result = await VerifyAsync(key);
+            path.Remove(key);
+            return verified[key] = result;
+        }
+
+        async Task<AuthorityGrant?> VerifyAsync(Guid key)
+        {
+            var row = scoped.Find(key, ledger);
+            if (row is null || row.Id != key || row.Revocation is not null || ledger?.RevokedRoots.Contains(key) == true)
+                return null;
+            if (row.ValidUntil > now) return await scoped.ResolveAsync(key, ledger);
+            if (!ScopedAuthority.ValidTerms(row) || await IsPendingVerificationAsync(row.StaffId) ||
+                await users.FindAsync(row.StaffId) is not { } person || person.UserId != row.AccountId ||
+                person.StaffId != row.StaffId) return null;
+            bool owner = ledger is not null && ScopedAuthority.VerifyOwnerContinuity(row, ledger);
+            if (!scoped.Eligible(row, person, owner)) return null;
+            if (scoped.IsRootKey(key)) return row.IsRootRole ? row : null;
+            if (row.Role == AuthorityRole.Owner) return owner ? row : null;
+            if (row.Issued is not { } issued || await DependencyAsync(issued) is not { } issuer ||
+                (row.Kind == AuthorityKind.Acting ? issued.At > row.ValidFrom : issued.At != row.ValidFrom) ||
+                !ScopedAuthority.CanIssue(issuer, row)) return null;
+            if (!row.NeedsApproval) return row.Approval is null && row.Activation is null ? row : null;
+            if (row.Approval is not { } approval || row.Activation is not { } activation ||
+                issued.At > approval.At || approval.At > activation.At || activation.At > now ||
+                await DependencyAsync(approval) is not { } approver || !scoped.CanApprove(approver, row, ledger) ||
+                await DependencyAsync(activation) is not { } officer || !ScopedAuthority.CanActivate(officer, row))
+                return null;
+            return row;
+        }
+
+        async Task<AuthorityGrant?> DependencyAsync(AuthorityDecision decision)
+        {
+            var parent = await ResolveAsync(decision.AppointmentId);
+            return parent is not null && ScopedAuthority.Matches(decision, parent) ? parent : null;
+        }
+    }
+
+    private async Task<VerifiedAssignmentAppointment?> ResolveConfiguredAsync(Guid id, Guid scope, bool includeExpired)
     {
         if (id == Guid.Empty) return null;
         var row = configuration.GetSection($"Clinical:Phase2:Appointments:{id:N}");
@@ -78,7 +135,9 @@ internal sealed class AssignmentAuthority(IConfiguration configuration, IUserRep
         if (user is not { ApprovalStatus: "APPROVED" } || user.UserId != account || user.StaffId != staff ||
             role != AssignmentRole.StaffAccessOfficer && (user.IsAdmin || user.ApprovedRole != "Doctor")) return null;
         var appointment = new VerifiedAssignmentAppointment(id, account, staff, scope, role, capabilities, true, start, end);
-        return appointment.IsCurrentFor(scope, clock.GetUtcNow()) ? appointment : null;
+        var now = clock.GetUtcNow();
+        var checkAt = includeExpired && now >= end ? start : now;
+        return appointment.IsCurrentFor(scope, checkAt) ? appointment : null;
     }
 
     private static bool Utc(string? input, out DateTimeOffset date) =>
@@ -95,16 +154,20 @@ internal sealed class AssignmentAuthority(IConfiguration configuration, IUserRep
     /// <param name="terms">Điều kiện phân công cần kiểm tra cửa sổ thời gian.</param>
     /// <param name="state">Chuỗi quyết định bảo trợ, duyệt và kích hoạt.</param>
     /// <param name="patient">Bệnh nhân và đơn vị xác minh từ máy chủ.</param>
-    public async Task<DateTimeOffset> DecisionsValidUntilAsync(ImagingAssignmentTerms terms, AssignmentState state, ClinicalPatient patient)
+    public Task<DateTimeOffset> DecisionsValidUntilAsync(ImagingAssignmentTerms terms, AssignmentState state, ClinicalPatient patient) =>
+        DecisionsValidUntilAsync(terms, state, patient, includeExpired: false);
+
+    private async Task<DateTimeOffset> DecisionsValidUntilAsync(ImagingAssignmentTerms terms, AssignmentState state,
+        ClinicalPatient patient, bool includeExpired)
     {
         var until = terms.EndsAt;
         foreach (var (decision, capability) in new[] { (state.Sponsorship, AssignmentCapability.Sponsor),
             (state.Approval, AssignmentCapability.Approve), (state.Activation, AssignmentCapability.Activate) })
         {
             if (decision is null) continue;
-            var appointment = await ResolveAsync(decision.AppointmentId, patient, terms.Permission);
+            var appointment = await ResolveAppointmentAsync(decision.AppointmentId, patient, terms.Permission, includeExpired);
             if (appointment is null || appointment.AccountId != decision.AccountId || appointment.StaffId != decision.StaffId ||
-                appointment.ValidFrom > decision.At || !appointment.Capabilities.HasFlag(capability) ||
+                appointment.ValidFrom > decision.At || decision.At >= appointment.ValidUntil || !appointment.Capabilities.HasFlag(capability) ||
                 Scoped && (terms.StartsAt < appointment.ValidFrom || terms.EndsAt > appointment.ValidUntil) ||
                 !(capability == AssignmentCapability.Activate ? appointment.Role == AssignmentRole.StaffAccessOfficer : appointment.IsClinical))
                 return DateTimeOffset.MinValue;
@@ -113,29 +176,60 @@ internal sealed class AssignmentAuthority(IConfiguration configuration, IUserRep
         return until;
     }
 
+    public async Task<AssignmentPermissionStatus> EvaluatePermissionAsync(ClinicalPatient patient, ClinicalPatientState? state,
+        User doctor, string permission)
+    {
+        if (state is null || !await EligibleDoctorAsync(doctor)) return AssignmentPermissionStatus.Missing;
+        bool sawExpired = false;
+        foreach (var row in state.Assignments.Values)
+        {
+            if (row.Terms.Permission != permission || !MatchesAssignment(row, patient, doctor)) continue;
+            var end = await AssignmentEndAsync(row, patient, includeExpired: false);
+            if (end > clock.GetUtcNow()) return AssignmentPermissionStatus.Allowed;
+            if (!sawExpired)
+            {
+                end ??= await AssignmentEndAsync(row, patient, includeExpired: true);
+                sawExpired = end <= clock.GetUtcNow();
+            }
+        }
+        return sawExpired ? AssignmentPermissionStatus.Expired : AssignmentPermissionStatus.Missing;
+    }
+
+    private async Task<bool> EligibleDoctorAsync(User doctor) =>
+        doctor is { IsAdmin: false, ApprovedRole: "Doctor", ApprovalStatus: "APPROVED" } &&
+        !await IsPendingVerificationAsync(doctor.StaffId);
+
+    private bool MatchesAssignment(StoredImagingAssignment row, ClinicalPatient patient, User doctor) =>
+        row.Revoked is null && row.State is { Revision: 3, Sponsorship: not null, Approval: not null, Activation: not null } &&
+        row.Matches(patient, Scoped) && row.Terms.AccountId == doctor.UserId && row.Terms.StaffId == doctor.StaffId &&
+        (Scoped ? CarePermissions.Contains(row.Terms.Permission, StringComparer.Ordinal) : row.Terms.Permission == "ReadImaging");
+
+    private async Task<DateTimeOffset?> AssignmentEndAsync(StoredImagingAssignment row, ClinicalPatient patient, bool includeExpired)
+    {
+        var terms = row.Terms;
+        var now = clock.GetUtcNow();
+        if (terms.StartsAt > now || terms.StartsAt >= terms.EndsAt ||
+            row.State.Sponsorship!.At > row.State.Approval!.At || row.State.Approval.At > row.State.Activation!.At ||
+            row.State.Activation.At > now) return null;
+        var recipient = await ResolveAppointmentAsync(row.RecipientAppointment, patient, terms.Permission, includeExpired);
+        if (recipient is not { Role: AssignmentRole.AttendingDoctor or AssignmentRole.ResidentDoctor } ||
+            recipient.AccountId != terms.AccountId || recipient.StaffId != terms.StaffId ||
+            recipient.ValidFrom > terms.StartsAt || terms.EndsAt > recipient.ValidUntil) return null;
+        var end = await DecisionsValidUntilAsync(terms, row.State, patient, includeExpired);
+        if (end == DateTimeOffset.MinValue) return null;
+        return row.HandoverEndsAt is { } handoverEnd && handoverEnd < end ? handoverEnd : end;
+    }
+
     public async Task<ClinicalGrant> EffectiveGrantAsync(ClinicalPatient patient, ClinicalPatientState? state, User doctor)
     {
-        if (state is null || doctor is not { IsAdmin: false, ApprovedRole: "Doctor", ApprovalStatus: "APPROVED" } ||
-            await IsPendingVerificationAsync(doctor.StaffId))
-            return new(null);
+        if (state is null || !await EligibleDoctorAsync(doctor)) return new(null);
         DateTimeOffset? readImaging = null, write = null, read = null, update = null, readHistory = null;
         var now = clock.GetUtcNow();
         foreach (var row in state.Assignments.Values)
         {
-            var terms = row.Terms;
-            if (row.Revoked is not null || row.State is not { Revision: 3, Sponsorship: not null, Approval: not null, Activation: not null } ||
-                !row.Matches(patient, Scoped) ||
-                (!Scoped && terms.Permission != "ReadImaging") ||
-                (Scoped && !CarePermissions.Contains(terms.Permission, StringComparer.Ordinal)) ||
-                terms.AccountId != doctor.UserId || terms.StaffId != doctor.StaffId) continue;
-            var recipient = await ResolveAsync(row.RecipientAppointment, patient, terms.Permission);
-            var end = await DecisionsValidUntilAsync(row, patient);
-            if (row.HandoverEndsAt is { } handoverEnd && handoverEnd < end) end = handoverEnd;
-            if (recipient is not { Role: AssignmentRole.AttendingDoctor or AssignmentRole.ResidentDoctor } ||
-                recipient.AccountId != doctor.UserId || recipient.StaffId != doctor.StaffId ||
-                recipient.ValidFrom > terms.StartsAt || terms.EndsAt > recipient.ValidUntil ||
-                terms.StartsAt > now || now >= end) continue;
-            switch (terms.Permission)
+            if (!MatchesAssignment(row, patient, doctor) ||
+                await AssignmentEndAsync(row, patient, includeExpired: false) is not { } end || now >= end) continue;
+            switch (row.Terms.Permission)
             {
                 case "ReadImaging": readImaging = Max(readImaging, end); break;
                 case "Write": write = Max(write, end); break;
