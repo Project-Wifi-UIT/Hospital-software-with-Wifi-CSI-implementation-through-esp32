@@ -109,7 +109,10 @@ internal static partial class UiWorkflowTest
 
         void CheckWidths(int dpi)
         {
-            foreach (int width in new[] { 1260, 760, 800, 799, 1260 })
+            // Cap wide test widths to the available working area so CI runners
+            // with small screens don't fail on Windows window size clamping.
+            int maxWidth = (int)(Screen.FromControl(form).WorkingArea.Width / (dpi / 96f) * 0.90);
+            foreach (int width in new[] { Math.Min(1260, maxWidth), 760, 800, 799, Math.Min(1260, maxWidth) })
                 CheckLayout(width, dpi);
         }
 
@@ -125,7 +128,7 @@ internal static partial class UiWorkflowTest
             string size = $"requested {width}, actual {form.ClientSize} at {form.DeviceDpi} DPI";
             bool narrow = form.ClientSize.Width < form.LogicalToDeviceUnits(800);
             if (narrow != (width < 800) || info.ColumnCount != (narrow ? 1 : 3) ||
-                (narrow && filters.RowCount < 2) || (width == 1260 && filters.RowCount != 1))
+                (narrow && filters.RowCount < 2) || (!narrow && filters.RowCount != 1))
                 throw new InvalidOperationException($"Unexpected dashboard layout ({size}, {info.ColumnCount} info columns, {filters.RowCount} filter rows).");
 
             var controls = filters.Controls.Cast<Control>().ToArray();
