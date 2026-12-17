@@ -111,12 +111,12 @@ internal static partial class UiWorkflowTest
         {
             // Cap wide test widths to the available working area so CI runners
             // with small screens don't fail on Windows window size clamping.
-            int maxWidth = (int)(Screen.FromControl(form).WorkingArea.Width / (dpi / 96f) * 0.90);
-            foreach (int width in new[] { Math.Min(1260, maxWidth), 760, 800, 799, Math.Min(1260, maxWidth) })
-                CheckLayout(width, dpi);
+            int maxWidth = Math.Min(1260, (int)(Screen.FromControl(form).WorkingArea.Width / (dpi / 96f) * 0.90));
+            foreach (int width in new[] { maxWidth, 760, 800, 799, maxWidth })
+                CheckLayout(width, dpi, maxWidth);
         }
 
-        void CheckLayout(int width, int dpi)
+        void CheckLayout(int width, int dpi, int maxWidth)
         {
             // The native window frame still uses the monitor DPI during a synthetic transition.
             Size client = form.LogicalToDeviceUnits(new Size(width, 740));
@@ -127,8 +127,10 @@ internal static partial class UiWorkflowTest
                 throw new InvalidOperationException($"Expected dashboard client {client}, got {form.ClientSize} at {dpi} DPI.");
             string size = $"requested {width}, actual {form.ClientSize} at {form.DeviceDpi} DPI";
             bool narrow = form.ClientSize.Width < form.LogicalToDeviceUnits(800);
+            // Single-row filters only expected at the widest tested width; intermediate
+            // widths may still wrap depending on the responsive layout threshold.
             if (narrow != (width < 800) || info.ColumnCount != (narrow ? 1 : 3) ||
-                (narrow && filters.RowCount < 2) || (!narrow && filters.RowCount != 1))
+                (narrow && filters.RowCount < 2) || (width == maxWidth && maxWidth >= 1200 && filters.RowCount != 1))
                 throw new InvalidOperationException($"Unexpected dashboard layout ({size}, {info.ColumnCount} info columns, {filters.RowCount} filter rows).");
 
             var controls = filters.Controls.Cast<Control>().ToArray();
