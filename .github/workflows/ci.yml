@@ -17,18 +17,18 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Build Windows client
-        run: dotnet build UI/HospitalUsers.csproj -c Release
+        run: dotnet build src/UI/HospitalUsers.csproj -c Release
       - name: Check dashboard log source
-        run: dotnet run --project UI/HospitalUsers.csproj -c Release --no-build -- --admin-dashboard-test
+        run: dotnet run --project src/UI/HospitalUsers.csproj -c Release --no-build -- --admin-dashboard-test
       - name: Build launcher
-        run: dotnet build Launcher/HospitalLauncher/HospitalLauncher.csproj -c Release
+        run: dotnet build src/Launcher/HospitalLauncher/HospitalLauncher.csproj -c Release
       - name: Run isolated API smoke tests
-        run: dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release
+        run: dotnet run --project tests/SmokeTest/HospitalApi.SmokeTests.csproj -c Release
       - name: Run authority hierarchy smoke suites
-        run: dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build -- --all-hierarchy
+        run: dotnet run --project tests/SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build -- --all-hierarchy
       - name: Run observation audit and operational alert smoke tests
-        run: dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build -- --audit-only
+        run: dotnet run --project tests/SmokeTest/HospitalApi.SmokeTests.csproj -c Release --no-build -- --audit-only
       - name: Check independent evidence receipts
-        run: dotnet run --project SmokeTest/EvidenceSmokeTests/HospitalEvidence.SmokeTests.csproj -c Release
+        run: dotnet run --project tests/SmokeTest/EvidenceSmokeTests/HospitalEvidence.SmokeTests.csproj -c Release
       - name: Check public audit support details
-        run: dotnet run --project SmokeTest/ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj -c Release -- --audit-support
+        run: dotnet run --project tests/SmokeTest/ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj -c Release -- --audit-support

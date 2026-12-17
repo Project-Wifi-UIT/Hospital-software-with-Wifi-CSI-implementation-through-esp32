@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>HospitalApp.Shared</RootNamespace>
+    <AssemblyName>HospitalApp.Shared</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="HospitalApi" />
+    <InternalsVisibleTo Include="HospitalUsers" />
+    <InternalsVisibleTo Include="HospitalApi.SmokeTests" />
+    <InternalsVisibleTo Include="HospitalUsers.ImagingSmokeTests" />
+    <InternalsVisibleTo Include="Hospital.Imaging" />
+    <InternalsVisibleTo Include="HospitalImagingImporter" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+  </ItemGroup>
+</Project>

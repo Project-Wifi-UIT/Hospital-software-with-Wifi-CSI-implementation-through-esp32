@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Version>0.9.4</Version>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <PropertyGroup Condition="'ClientDistribution' == 'true'">
+    <DefineConstants>$(DefineConstants);CLIENT_DISTRIBUTION</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shared\Shared.csproj" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
+    <PackageReference Include="QRCoder" Version="1.8.1" />
+    <PackageReference Include="fo-dicom.Imaging.Desktop" Version="5.2.6" />
+    <InternalsVisibleTo Include="HospitalUsers.ImagingSmokeTests" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Policies\ThoaThuanBaoMatBenhVien.txt" LogicalName="HospitalUsers.Policies.ThoaThuanBaoMatBenhVien.txt" />
+    <Compile Update="Shared\Forms\ConfidentialityForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="Shared\Forms\AppForm.cs;Shared\Forms\LoginForm.cs;Shared\Forms\RegisterForm.cs;Worker\Forms\MainForm.cs;Admin\Forms\AdminForm.cs;Admin\Forms\AdminDashboardForm.cs;Admin\Forms\LogDetailForm.cs;Admin\Forms\AccountManagementForm.cs;Shared\Forms\OtpDeliveryForm.cs;Shared\Forms\OtpForm.cs;Shared\Forms\ForgotPasswordForm.cs;Worker\Forms\PatientObservationForm.cs;Patient\Forms\PatientLoginForm.cs;Patient\Forms\PatientPortalForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="Shared\Forms\*.Designer.cs;Admin\Forms\*.Designer.cs;Worker\Forms\*.Designer.cs;Patient\Forms\*.Designer.cs">
+      <DependentUpon>$([System.String]::Copy('%(Filename)').Replace('.Designer', '')).cs</DependentUpon>
+    </Compile>
+    <EmbeddedResource Update="Shared\Forms\*.resx;Admin\Forms\*.resx;Worker\Forms\*.resx;Patient\Forms\*.resx">
+      <DependentUpon>%(Filename).cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>
