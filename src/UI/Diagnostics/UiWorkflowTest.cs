@@ -119,7 +119,11 @@ internal static partial class UiWorkflowTest
         void CheckLayout(int width, int dpi, int maxWidth)
         {
             // The native window frame still uses the monitor DPI during a synthetic transition.
-            Size client = form.LogicalToDeviceUnits(new Size(width, 740));
+            // Cap height to working area as well — CI runners may have short screens.
+            var working = Screen.FromControl(form).WorkingArea;
+            int maxHeight = (int)(working.Height / (dpi / 96f) * 0.90);
+            int testHeight = Math.Min(740, maxHeight);
+            Size client = form.LogicalToDeviceUnits(new Size(width, testHeight));
             form.Size = client + (form.Size - form.ClientSize);
             Application.DoEvents();
             AssertDpi(dpi);
