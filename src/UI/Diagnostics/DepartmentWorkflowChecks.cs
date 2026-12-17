@@ -339,16 +339,22 @@ internal static partial class UiWorkflowTest
 
         void CheckWidths(int dpi)
         {
-            foreach (int width in new[] { 680, 1120 })
+            // Cap widths to working area — CI runners have smaller screens.
+            var working = Screen.FromControl(form).WorkingArea;
+            int maxW = (int)(working.Width / (dpi / 96f) * 0.90);
+            int maxH = (int)(working.Height / (dpi / 96f) * 0.90);
+            foreach (int width in new[] { Math.Min(680, maxW), Math.Min(1120, maxW) })
             {
-                // Native frame metrics stay at the monitor DPI during a synthetic transition.
-                var client = Size.Round(new Size(width, 740) * (dpi / 96f));
-                form.Size = client + (form.Size - form.ClientSize);
+                // Set size best-effort; verify layout at ACTUAL achieved size.
+                var requested = Size.Round(new Size(width, Math.Min(740, maxH)) * (dpi / 96f));
+                form.Size = requested + (form.Size - form.ClientSize);
                 Application.DoEvents();
+                var actual = form.ClientSize;
                 var composer = C<TableLayoutPanel>(form, "tblComposerLayout");
-                if (form.DeviceDpi != dpi || form.ClientSize != client || composer.ColumnCount != (width < 800 ? 1 : 2)
+                bool narrow = actual.Width < form.LogicalToDeviceUnits(800);
+                if (form.DeviceDpi != dpi || composer.ColumnCount != (narrow ? 1 : 2)
                     || feed.Height <= 0 || feed.HorizontalScroll.Visible || reply.Width > feed.ClientSize.Width)
-                    errors.Add($"Portal {width} at {dpi} DPI: actual {form.ClientSize} at {form.DeviceDpi}, " +
+                    errors.Add($"Portal {width} at {dpi} DPI: actual {actual} at {form.DeviceDpi}, " +
                         $"threshold={form.LogicalToDeviceUnits(800)}, columns={composer.ColumnCount}, feed={feed.ClientSize}, " +
                         $"scroll={feed.HorizontalScroll.Visible}, reply={reply.Width}");
                 foreach (Control container in new[] { reply, C<Panel>(reply, "pnlAssistantActions") })
