@@ -9,6 +9,7 @@
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
     <PackageReference Include="Otp.NET" Version="1.4.1" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <EmbeddedResource Include="CSI\room-a.json" LogicalName="room-a.json" />
     <Compile Remove="EvidenceSmokeTests\**" />
     <None Remove="EvidenceSmokeTests\**" />
     <Compile Remove="ImagingSmokeTests\**" />

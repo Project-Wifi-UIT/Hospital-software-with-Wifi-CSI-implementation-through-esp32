@@ -30,6 +30,16 @@ public interface IPatientPortalService
     Task<string> ExportFhirPatientJsonAsync(string patientId);
 }
 
+public interface IPatientAssistantResetService
+{
+    Task<int> ResetConversationAsync(string conversationId, CancellationToken cancellationToken = default);
+}
+
+public interface IPatientAssistantService
+{
+    Task<PatientAssistantResponse> AskAsync(string message, string? conversationId, CancellationToken cancellationToken = default);
+}
+
 // Dich vu du lieu su kien WiFi CSI minh hoa ho tro loc theo khoa va che do Break-glass.
 public sealed class SimulatedMonitoringService : IMonitoringService
 {

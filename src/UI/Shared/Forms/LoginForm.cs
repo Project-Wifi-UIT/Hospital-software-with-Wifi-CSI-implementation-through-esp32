@@ -66,7 +66,8 @@ public partial class LoginForm : AppForm
         if (busy || adminOnly) return;
         txtMatKhau.Clear();
         Hide();
-        using var patientLogin = new PatientLoginForm();
+        using var patientApi = service is HospitalApiClient api ? new PatientPortalApiService(api.BaseUrl) : null;
+        using var patientLogin = patientApi is null ? new PatientLoginForm() : new PatientLoginForm(patientApi);
         patientLogin.ShowDialog();
         Show();
         txtTenDangNhap.Focus();
@@ -104,6 +105,12 @@ public partial class LoginForm : AppForm
         }
         txtMatKhau.Clear();
         chkHienMatKhau.Checked = false;
+        if (adminOnly && service is HospitalApiClient client && await CsiNavigation.FleetOnly(this, client))
+        {
+            await service.LogoutAsync();
+            txtMatKhau.Focus();
+            return;
+        }
         // Kiem tra quyen quan tri neu dang mo che do chi danh cho admin
         if (adminOnly && (service is not HospitalApiClient api || !await AdminDashboardForm.SelectAppointmentAsync(this, api)))
         {

@@ -1,5 +1,6 @@
 // Man hinh chinh Quan tri vien (AdminDashboardForm): thong tin co ban Admin, danh sach log he thong, kiem tra chi tiet, duyet va quan ly tai khoan.
 // Ke thua AppForm, dong bo bang mau xanh-trang, font Segoe UI va tu dong sap xep lai bo cuc khi thu nho duoi 800px.
+using System.Text.Json;
 using HospitalUsers.Models;
 using HospitalUsers.Services;
 
@@ -10,6 +11,12 @@ public partial class AdminDashboardForm : AppForm
     private readonly User admin;
     private readonly IAdminService? adminService;
     private readonly IAdminLogReader? logService;
+    private readonly IPatientAssistantAuditReader? assistantReader;
+    private bool HasLogs => logService is not null || assistantReader is not null;
+    private readonly Dictionary<AdminSystemLogEntry, Guid> assistantRequests = new(ReferenceEqualityComparer.Instance);
+    private static readonly JsonSerializerOptions DetailJson = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    private string storageSummary = "";
+    private int selectionVersion;
     private readonly IUserManagementService? userManagementService;
     private readonly bool standaloneSession;
     private readonly Font boldRowFont;
@@ -31,12 +38,12 @@ public partial class AdminDashboardForm : AppForm
             var access = await client.GetAccountAccessAsync();
             if (!access.Scoped) return true;
             if (access.Appointments.Length == 0)
-                throw new InvalidOperationException("Tài khoản chưa được bổ nhiệm quyền quản lý tài khoản.");
+                throw new InvalidOperationException("Tài khoản chưa được bổ nhiệm quyền quản trị hoặc kiểm tra nhật ký.");
             var selected = access.Appointments[0];
             if (access.Appointments.Length > 1)
             {
-                using var dialog = new Form { Text = "Chọn bổ nhiệm quản lý tài khoản", StartPosition = FormStartPosition.CenterParent,
-                    ClientSize = new Size(420, 100), FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false };
+                using var dialog = new Form { Text = "Chọn bổ nhiệm quản trị hoặc kiểm tra nhật ký", StartPosition = FormStartPosition.CenterParent,
+                    ClientSize = new Size(620, 100), FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false };
                 var options = new ComboBox { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList, DataSource = access.Appointments };
                 var accept = new Button { Text = "Chọn", Dock = DockStyle.Bottom, DialogResult = DialogResult.OK };
                 dialog.Controls.Add(options);
@@ -46,6 +53,7 @@ public partial class AdminDashboardForm : AppForm
                 selected = appointment;
             }
             client.AccountAppointmentId = selected.Id;
+            client.AuditOnly = selected.Role == "AccessAuditor";
             return true;
         }
         catch (InvalidOperationException ex)
@@ -72,19 +80,27 @@ public partial class AdminDashboardForm : AppForm
         bool standaloneSession = false)
     {
         this.admin = admin ?? throw new ArgumentNullException(nameof(admin));
-        this.adminService = adminService;
-        this.logService = logService ?? adminService as IAdminLogReader;
-        this.userManagementService = userManagementService ?? adminService as IUserManagementService;
+        bool auditOnly = adminService is HospitalApiClient { AuditOnly: true };
+        this.adminService = auditOnly ? null : adminService;
+        this.logService = auditOnly ? null : logService ?? adminService as IAdminLogReader;
+        assistantReader = this.logService as IPatientAssistantAuditReader ?? adminService as IPatientAssistantAuditReader;
+        this.userManagementService = auditOnly ? null : userManagementService ?? adminService as IUserManagementService;
         this.standaloneSession = standaloneSession;
         boldRowFont = new Font("Segoe UI", 9.25F, FontStyle.Bold);
 
         InitializeComponent();
         initialized = true;
 
-        tblLogFilters.Visible = grdLogs.Visible = btnKiemTraLog.Visible = this.logService is not null;
-        btnLamMoiLog.Enabled = this.logService is not null;
+        tblLogFilters.Visible = grdLogs.Visible = btnKiemTraLog.Visible = HasLogs;
+        btnLamMoiLog.Enabled = HasLogs;
+        cboNguonLog.Enabled = assistantReader is not null && this.logService is not null;
+        if (this.logService is null && assistantReader is not null) cboNguonLog.SelectedIndex = 2;
+        btnDuyetTaiKhoan.Enabled = !auditOnly;
         btnQuanLyTaiKhoan.Enabled = this.userManagementService is not null;
         BindAdminProfile();
+        if (adminService is HospitalApiClient client)
+            CsiNavigation.Attach(this, flpActions, new Button { Text = "Bảng CSI", AutoSize = true, Visible = false },
+                client, ApplyResponsiveLayout);
 
         btnLamMoiLog.Click += async (_, _) => await LoadLogsAsync();
         btnKiemTraLog.Click += async (_, _) => await InspectSelectedLogAsync();
@@ -92,10 +108,15 @@ public partial class AdminDashboardForm : AppForm
         btnQuanLyTaiKhoan.Click += async (_, _) => await OpenAccountManagementAsync();
         btnDangXuat.Click += (_, _) => ConfirmLogout();
 
+        cboNguonLog.SelectedIndexChanged += (_, _) => ApplyFilter();
         txtTimKiemLog.TextChanged += (_, _) => ApplyFilter();
         cboLocMucDo.SelectedIndexChanged += (_, _) => ApplyFilter();
         cboLocTrangThai.SelectedIndexChanged += (_, _) => ApplyFilter();
-        grdLogs.SelectionChanged += (_, _) => SyncSelectionButtons();
+        grdLogs.SelectionChanged += (_, _) =>
+        {
+            selectionVersion++;
+            SyncSelectionButtons();
+        };
         grdLogs.CellDoubleClick += async (_, e) => { if (e.RowIndex >= 0) await InspectSelectedLogAsync(); };
         Shown += async (_, _) => await LoadLogsAsync();
     }
@@ -127,8 +148,35 @@ public partial class AdminDashboardForm : AppForm
             : "Nhật ký thao tác, phê duyệt nhân sự và quản lý tài khoản.";
     }
 
+    private static AdminSystemLogEntry MapAssistantLog(string storageMode, PatientAssistantAdminAuditEntry entry)
+    {
+        var payload = JsonSerializer.Serialize(new
+        {
+            storageMode, entry.RequestId, entry.RecordedAtUtc, entry.ResourceId, entry.PromptTopicClass,
+            entry.GuardVerdict, entry.HttpStatus, entry.ResponseId, entry.Paired, entry.EvidenceAcknowledged,
+            entry.ReplayProofValid, entry.Severity, entry.Status, entry.Decision, entry.Outcome
+        }, DetailJson);
+        return new AdminSystemLogEntry(entry.RequestId.ToString("D"), entry.RecordedAtUtc,
+            "PA", "Trợ lý bệnh nhân", "Hệ thống", entry.GuardVerdict ?? "Trợ lý bệnh nhân",
+            entry.Severity, entry.Status, null, "GET /api/admin/patient-assistant/audit",
+            $"Trợ lý bệnh nhân • {entry.PromptTopicClass} • {entry.GuardVerdict}", payload,
+            entry.Outcome?.Reason ?? entry.Decision?.Reason ?? entry.Status);
+    }
+
+    private static async Task<T?> TryReadAsync<T>(Func<Task<T>> read) where T : class
+    {
+        try { return await read(); }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("Admin log refresh failed: {0}", ex.GetType().Name);
+            return null;
+        }
+    }
+
     internal async Task LoadLogsAsync()
     {
+        const string accountFailure = "Không thể tải nhật ký tài khoản.";
+        const string assistantFailure = "Không thể tải nhật ký Trợ lý bệnh nhân.";
         const string refreshFailure = "Không thể tải nhật ký. Vui lòng thử lại.";
         if (IsDisposed) return;
         if (loadingLogs)
@@ -136,13 +184,15 @@ public partial class AdminDashboardForm : AppForm
             reloadLogsRequested = true;
             return;
         }
-        if (logService is null)
+        if (!HasLogs)
         {
             lblLogSummary.ForeColor = Navy;
             lblLogSummary.Text = "Nhật ký máy chủ chưa khả dụng trong bảng quản trị này.";
             return;
         }
         loadingLogs = true;
+        selectionVersion++;
+        SyncSelectionButtons();
         btnLamMoiLog.Enabled = false;
         UseWaitCursor = true;
         try
@@ -150,21 +200,38 @@ public partial class AdminDashboardForm : AppForm
             do
             {
                 reloadLogsRequested = false;
-                try
+                var accountsTask = logService is null ? null : TryReadAsync(() => logService.GetLogsAsync(admin));
+                var assistantTask = assistantReader is null ? null : TryReadAsync(() => assistantReader.GetPatientAssistantAuditAsync(admin));
+                var accounts = accountsTask is null ? null : await accountsTask;
+                var audit = assistantTask is null ? null : await assistantTask;
+                if (IsDisposed) return;
+                if (reloadLogsRequested) continue;
+
+                if (audit is not null && (audit.Entries is null || audit.Entries.Any(entry => entry is null)))
+                    audit = null;
+                assistantRequests.Clear();
+                if (audit is not null)
                 {
-                    var logs = await logService.GetLogsAsync(admin);
-                    if (IsDisposed) return;
-                    allLogs = logs;
-                    ApplyFilter();
-                    if (lblThongBao.Text is refreshFailure or LogDetailsUnavailable)
-                        ShowStatus("", isError: false);
+                    foreach (var entry in audit.Entries)
+                        assistantRequests.Add(MapAssistantLog(audit.StorageMode, entry), entry.RequestId);
                 }
-                catch (Exception ex)
+                allLogs = (accounts ?? []).Concat(assistantRequests.Keys).OrderByDescending(log => log.Timestamp).ToArray();
+                storageSummary = audit?.StorageMode switch
                 {
-                    System.Diagnostics.Trace.TraceError("Admin log refresh failed: {0}", ex);
-                    if (!IsDisposed)
-                        ShowStatus(refreshFailure, isError: true);
-                }
+                    "sql" => "Trợ lý: sql",
+                    "memory" => "Trợ lý: memory (không lưu lâu dài)",
+                    "disabled" => "Trợ lý: disabled (đã tắt)",
+                    _ when assistantReader is null => "",
+                    _ => "Trợ lý: không xác định"
+                };
+                ApplyFilter();
+                bool accountsFailed = accountsTask is not null && accounts is null;
+                bool assistantFailed = assistantTask is not null && audit is null;
+                if (accountsFailed || assistantFailed)
+                    ShowStatus(accountsFailed && assistantFailed ? refreshFailure :
+                        accountsFailed ? accountFailure : assistantFailure, isError: true);
+                else if (lblThongBao.Text is refreshFailure or accountFailure or assistantFailure or LogDetailsUnavailable)
+                    ShowStatus("", isError: false);
             } while (reloadLogsRequested && !IsDisposed);
         }
         finally
@@ -172,6 +239,7 @@ public partial class AdminDashboardForm : AppForm
             loadingLogs = false;
             if (!IsDisposed)
             {
+                SyncSelectionButtons();
                 btnLamMoiLog.Enabled = true;
                 UseWaitCursor = false;
             }
@@ -197,8 +265,12 @@ public partial class AdminDashboardForm : AppForm
             _ => null
         };
 
+        selectionVersion++;
         displayedLogs = allLogs.Where(log =>
         {
+            bool assistant = assistantRequests.ContainsKey(log);
+            if ((cboNguonLog.SelectedIndex == 1 && assistant) || (cboNguonLog.SelectedIndex == 2 && !assistant))
+                return false;
             if (!string.IsNullOrEmpty(keyword))
             {
                 bool match = log.LogId.Contains(keyword, StringComparison.OrdinalIgnoreCase)
@@ -206,6 +278,7 @@ public partial class AdminDashboardForm : AppForm
                              || log.ActorName.Contains(keyword, StringComparison.OrdinalIgnoreCase)
                              || log.Action.Contains(keyword, StringComparison.OrdinalIgnoreCase)
                              || log.IpAddress?.Contains(keyword, StringComparison.OrdinalIgnoreCase) == true
+                             || (assistant && log.DetailPayload.Contains(keyword, StringComparison.OrdinalIgnoreCase))
                              || log.Endpoint.Contains(keyword, StringComparison.OrdinalIgnoreCase)
                              || log.Summary.Contains(keyword, StringComparison.OrdinalIgnoreCase);
                 if (!match) return false;
@@ -265,33 +338,47 @@ public partial class AdminDashboardForm : AppForm
             }
         }
 
-        int criticalCount = allLogs.Count(l => string.Equals(l.Severity, "CRITICAL", StringComparison.OrdinalIgnoreCase));
+        int criticalCount = displayedLogs.Count(l => string.Equals(l.Severity, "CRITICAL", StringComparison.OrdinalIgnoreCase));
         lblLogSummary.ForeColor = criticalCount > 0 ? Navy : Green;
-        lblLogSummary.Text =
-            $"Nhật ký thao tác: {allLogs.Count} bản ghi gần nhất  •  Đang hiển thị: {displayedLogs.Count}  •  Cảnh báo nghiêm trọng: {criticalCount}";
+        lblLogSummary.Text = $"Hiển thị: {displayedLogs.Count}/{allLogs.Count}  •  Nghiêm trọng: {criticalCount}"
+            + (storageSummary.Length == 0 ? "" : $"  •  {storageSummary}");
+        lblLogSummary.Height = MeasureTextHeight(lblLogSummary, pnlBody.DisplayRectangle.Width, ScalePx(26), multiLine: true);
+        UpdateLogScrollHeight();
 
         SyncSelectionButtons();
     }
 
     private void SyncSelectionButtons()
     {
-        bool hasSelection = grdLogs.CurrentRow?.Tag is AdminSystemLogEntry;
+        bool hasSelection = !loadingLogs && grdLogs.CurrentRow is { Selected: true, Tag: AdminSystemLogEntry };
         btnKiemTraLog.Enabled = hasSelection;
     }
 
     // Mo cua so LogDetailForm de kiem tra toan bo thong tin chi tiet cua dong log dang chon.
     private async Task InspectSelectedLogAsync()
     {
-        if (logService is null || grdLogs.CurrentRow?.Tag is not AdminSystemLogEntry selected)
+        if (loadingLogs || IsDisposed) return;
+        if (grdLogs.CurrentRow is not { Selected: true, Tag: AdminSystemLogEntry selected })
         {
             ShowStatus("Vui lòng chọn một dòng nhật ký trong bảng trước khi bấm Kiểm tra.", isError: true);
             return;
         }
 
+        int version = ++selectionVersion;
+        bool IsCurrent() => !IsDisposed && version == selectionVersion &&
+            ReferenceEquals(grdLogs.CurrentRow?.Tag, selected);
         try
         {
-            var latest = await logService.GetLogByIdAsync(admin, selected.LogId);
-            if (IsDisposed) return;
+            AdminSystemLogEntry? latest = null;
+            if (assistantRequests.TryGetValue(selected, out var requestId))
+            {
+                var audit = await assistantReader!.GetPatientAssistantAuditAsync(admin, requestId);
+                var entry = audit.Entries.SingleOrDefault(item => item.RequestId == requestId);
+                if (entry is not null) latest = MapAssistantLog(audit.StorageMode, entry);
+            }
+            else if (logService is not null)
+                latest = await logService.GetLogByIdAsync(admin, selected.LogId);
+            if (!IsCurrent()) return;
             if (latest is null)
             {
                 ShowStatus(LogDetailsUnavailable, isError: true);
@@ -302,8 +389,8 @@ public partial class AdminDashboardForm : AppForm
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceError("Admin log lookup failed: {0}", ex);
-            if (!IsDisposed)
+            System.Diagnostics.Trace.TraceError("Admin log lookup failed: {0}", ex.GetType().Name);
+            if (IsCurrent())
                 ShowStatus(LogDetailsUnavailable, isError: true);
             return;
         }
@@ -358,7 +445,8 @@ public partial class AdminDashboardForm : AppForm
 
         bool narrow = IsNarrowWindow;
         int padX = ScalePx(narrow ? 14 : 36);
-        int availW = Math.Max(ScalePx(260), Content.ClientSize.Width - padX * 2);
+        int contentWidth = Content.ClientSize.Width + (Content.VerticalScroll.Visible ? SystemInformation.VerticalScrollBarWidth : 0);
+        int availW = Math.Max(ScalePx(260), contentWidth - padX * 2 - ScalePx(20));
 
         pnlHeader.SuspendLayout();
         tblAdminInfo.SuspendLayout();
@@ -368,7 +456,7 @@ public partial class AdminDashboardForm : AppForm
         try
         {
             SizeButtonToText(btnDangXuat, 136, 40);
-            btnDangXuat.Location = new Point(Content.ClientSize.Width - padX - btnDangXuat.Width, ScalePx(16));
+            btnDangXuat.Location = new Point(padX + availW - btnDangXuat.Width, ScalePx(16));
 
             int titleWidth = Math.Max(ScalePx(200), btnDangXuat.Left - padX - ScalePx(12));
             lblKicker.Location = new Point(padX, ScalePx(14));
@@ -444,75 +532,71 @@ public partial class AdminDashboardForm : AppForm
 
             // Thanh tim kiem & loc Log: dung PreferredHeight va SizeButtonToText + Anchor Left|Right de can giua khong cat chu.
             SizeButtonToText(btnLamMoiLog, 112, 36, horizontalPad96: 22, verticalPad96: 12);
-            int filterControlH = Math.Max(
-                ScalePx(38),
-                Math.Max(btnLamMoiLog.Height, Math.Max(txtTimKiemLog.PreferredHeight, Math.Max(cboLocMucDo.PreferredHeight, cboLocTrangThai.PreferredHeight))) + ScalePx(6));
-            int filterRowH = filterControlH + ScalePx(6);
+            Control[] filters = [txtTimKiemLog, cboNguonLog, cboLocMucDo, cboLocTrangThai, btnLamMoiLog];
+            int filterRowH = Math.Max(ScalePx(44), filters.Max(c => c.PreferredSize.Height) + ScalePx(10));
+            btnLamMoiLog.Height = filterRowH - ScalePx(6);
+            foreach (var control in filters)
+            {
+                control.Dock = DockStyle.None;
+                control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+                control.Margin = ScalePadding(3, 2, 3, 2);
+            }
 
-            txtTimKiemLog.Dock = DockStyle.None;
-            cboLocMucDo.Dock = DockStyle.None;
-            cboLocTrangThai.Dock = DockStyle.None;
-            btnLamMoiLog.Dock = DockStyle.None;
-            txtTimKiemLog.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            cboLocMucDo.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            cboLocTrangThai.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            btnLamMoiLog.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            btnLamMoiLog.Height = filterControlH;
-
+            int ComboWidth(ComboBox combo) => combo.Items.Cast<string>()
+                .Max(item => TextRenderer.MeasureText(item, combo.Font).Width) + ScalePx(38);
+            int sourceW = ComboWidth(cboNguonLog);
+            int severityW = ComboWidth(cboLocMucDo);
+            int statusW = ComboWidth(cboLocTrangThai);
+            int refreshW = btnLamMoiLog.Width + ScalePx(8);
             tblLogFilters.Controls.Clear();
             tblLogFilters.ColumnStyles.Clear();
             tblLogFilters.RowStyles.Clear();
-
-            if (narrow)
+            tblLogFilters.SetColumnSpan(txtTimKiemLog, 1);
+            tblLogFilters.SetColumnSpan(cboNguonLog, 1);
+            if (!narrow && availW >= sourceW + severityW + statusW + refreshW + ScalePx(112))
             {
-                tblLogFilters.ColumnCount = 2;
+                tblLogFilters.ColumnCount = 5;
+                tblLogFilters.RowCount = 1;
+                tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+                foreach (int width in new[] { sourceW, severityW, statusW, refreshW })
+                    tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, width));
+                for (int i = 0; i < filters.Length; i++)
+                    tblLogFilters.Controls.Add(filters[i], i, 0);
+            }
+            else if (availW >= sourceW + severityW + Math.Max(statusW, refreshW))
+            {
+                tblLogFilters.ColumnCount = 3;
                 tblLogFilters.RowCount = 2;
-                tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F));
-                tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42F));
-                tblLogFilters.RowStyles.Add(new RowStyle(SizeType.Absolute, filterRowH));
-                tblLogFilters.RowStyles.Add(new RowStyle(SizeType.Absolute, filterRowH));
-
-                txtTimKiemLog.Margin = ScalePadding(0, 2, 8, 2);
-                cboLocMucDo.Margin = ScalePadding(0, 2, 0, 2);
-                cboLocTrangThai.Margin = ScalePadding(0, 2, 8, 2);
-                btnLamMoiLog.Margin = ScalePadding(0, 2, 0, 2);
-
+                tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+                tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, severityW));
+                tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Math.Max(statusW, refreshW)));
                 tblLogFilters.Controls.Add(txtTimKiemLog, 0, 0);
-                tblLogFilters.Controls.Add(cboLocMucDo, 1, 0);
-                tblLogFilters.Controls.Add(cboLocTrangThai, 0, 1);
-                tblLogFilters.Controls.Add(btnLamMoiLog, 1, 1);
-
-                tblLogFilters.Location = new Point(padX, pnlAdminInfoCard.Bottom + ScalePx(10));
-                tblLogFilters.Size = new Size(availW, filterRowH * 2 + ScalePx(4));
+                tblLogFilters.SetColumnSpan(txtTimKiemLog, 2);
+                tblLogFilters.Controls.Add(btnLamMoiLog, 2, 0);
+                tblLogFilters.Controls.Add(cboNguonLog, 0, 1);
+                tblLogFilters.Controls.Add(cboLocMucDo, 1, 1);
+                tblLogFilters.Controls.Add(cboLocTrangThai, 2, 1);
             }
             else
             {
-                tblLogFilters.ColumnCount = 4;
-                tblLogFilters.RowCount = 1;
-                int refreshColW = btnLamMoiLog.Width + ScalePx(4);
-                tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
-                tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 24F));
-                tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 24F));
-                tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, refreshColW));
-                tblLogFilters.RowStyles.Add(new RowStyle(SizeType.Absolute, filterRowH));
-
-                txtTimKiemLog.Margin = ScalePadding(0, 2, 10, 2);
-                cboLocMucDo.Margin = ScalePadding(0, 2, 10, 2);
-                cboLocTrangThai.Margin = ScalePadding(0, 2, 10, 2);
-                btnLamMoiLog.Margin = ScalePadding(0, 2, 0, 2);
-
+                tblLogFilters.ColumnCount = 2;
+                tblLogFilters.RowCount = 3;
+                tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+                tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
                 tblLogFilters.Controls.Add(txtTimKiemLog, 0, 0);
-                tblLogFilters.Controls.Add(cboLocMucDo, 1, 0);
-                tblLogFilters.Controls.Add(cboLocTrangThai, 2, 0);
-                tblLogFilters.Controls.Add(btnLamMoiLog, 3, 0);
-
-                tblLogFilters.Location = new Point(padX, pnlAdminInfoCard.Bottom + ScalePx(10));
-                tblLogFilters.Size = new Size(availW, filterRowH);
+                tblLogFilters.Controls.Add(btnLamMoiLog, 1, 0);
+                tblLogFilters.Controls.Add(cboNguonLog, 0, 1);
+                tblLogFilters.SetColumnSpan(cboNguonLog, 2);
+                tblLogFilters.Controls.Add(cboLocMucDo, 0, 2);
+                tblLogFilters.Controls.Add(cboLocTrangThai, 1, 2);
             }
-
-            pnlHeader.Height = (logService is null ? pnlAdminInfoCard.Bottom : tblLogFilters.Bottom) + ScalePx(10);
+            for (int i = 0; i < tblLogFilters.RowCount; i++)
+                tblLogFilters.RowStyles.Add(new RowStyle(SizeType.Absolute, filterRowH));
+            tblLogFilters.Location = new Point(padX, pnlAdminInfoCard.Bottom + ScalePx(10));
+            tblLogFilters.Size = new Size(availW, filterRowH * tblLogFilters.RowCount);
+            pnlHeader.Height = (HasLogs ? tblLogFilters.Bottom : pnlAdminInfoCard.Bottom) + ScalePx(10);
             pnlBody.Padding = ScalePadding(narrow ? 14 : 36, 6, narrow ? 14 : 36, 6);
-            lblLogSummary.Height = MeasureTextHeight(lblLogSummary, availW, ScalePx(26));
+            lblLogSummary.Height = MeasureTextHeight(lblLogSummary, availW, ScalePx(26), multiLine: true);
 
             SizeButtonToText(btnKiemTraLog, 156, 40);
             SizeButtonToText(btnDuyetTaiKhoan, 172, 40);
@@ -530,6 +614,7 @@ public partial class AdminDashboardForm : AppForm
             lblThongBao.Location = new Point(padX, flpActions.Bottom + ScalePx(6));
             lblThongBao.Size = new Size(availW, MeasureTextHeight(lblThongBao, availW, ScalePx(22)));
             pnlBottom.Height = lblThongBao.Bottom + ScalePx(12);
+            UpdateLogScrollHeight();
         }
         finally
         {
@@ -540,6 +625,13 @@ public partial class AdminDashboardForm : AppForm
             pnlHeader.ResumeLayout(true);
             applyingLayout = false;
         }
+    }
+
+    private void UpdateLogScrollHeight()
+    {
+        int gridHeight = HasLogs ? grdLogs.ColumnHeadersHeight + 2 * grdLogs.RowTemplate.Height : 0;
+        Content.AutoScrollMinSize = new Size(0, pnlHeader.Height + pnlBottom.Height +
+            pnlBody.Padding.Vertical + lblLogSummary.Height + gridHeight);
     }
 
     private void ShowStatus(string message, bool isError)

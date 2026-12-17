@@ -1,0 +1,1876 @@
+{
+  "metadata": {
+    "schemaVersion": "2.0.0",
+    "clinicalReviewStatus": "pending",
+    "datasetId": "hospital-patient-assistant-reference-v2",
+    "dataClassification": "synthetic-demo",
+    "languagePrimary": "vi-VN",
+    "languagesSupported": ["vi-VN", "en-US"],
+    "hospitalNameVi": "Bệnh viện Đa khoa Thực hành (Mô phỏng)",
+    "hospitalNameEn": "Practice General Hospital (Simulated)",
+    "emergencyHotline": "115",
+    "runtimePlacement": {
+      "targetRepoPath": "API/Data/patient-assistant-reference.json",
+      "csprojFile": "API/HospitalApi.csproj",
+      "csprojItemUpdate": "<Content Update=\"Data\\patient-assistant-reference.json\" CopyToOutputDirectory=\"PreserveNewest\" CopyToPublishDirectory=\"PreserveNewest\" />",
+      "sqlMigrationRequired": false,
+      "loadingNote": "Copy curated JSON to API/Data/patient-assistant-reference.json and copy to output/publish in API/HospitalApi.csproj (Microsoft.NET.Sdk.Web). Load once at startup from AppContext.BaseDirectory/Data/patient-assistant-reference.json as a read-only singleton reference catalog — zero SQL schema or migration changes required."
+    },
+    "repoGroundingSources": [
+      "UI/Forms/RegisterForm.Designer.cs",
+      "UI/Services/Validation.cs",
+      "Database/seed-role-accounts.sql",
+      "UI/Services/DomainExtensions.cs",
+      "UI/Forms/PatientPortalForm.Designer.cs",
+      "UI/Forms/PatientPortalForm.cs"
+    ],
+    "generalDisclaimerVi": "Dữ liệu chỉ đường, giờ làm việc và gợi ý khoa trong tài liệu này là dữ liệu mô phỏng phục vụ Trợ lý Cổng bệnh nhân (chế độ chỉ đọc). Thông tin tham khảo không thay thế chẩn đoán hay chỉ định trực tiếp từ bác sĩ.",
+    "generalDisclaimerEn": "Department locations, hours, and symptom routing in this file are synthetic demo reference data for the read-only Patient Portal Assistant. Informational guidance does not replace clinical diagnosis or physician orders."
+  },
+  "departments": [
+    {
+      "departmentCode": "CAP_CUU",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "intentCodes": [],
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Cấp cứu",
+      "nameVi": "Khoa Cấp cứu",
+      "nameEn": "Emergency Department",
+      "repoUserDepartmentValue": "Cấp cứu",
+      "abacScopes": [],
+      "location": {
+        "floorNumber": 1,
+        "floorVi": "Tầng 1",
+        "floorEn": "Floor 1",
+        "wing": "Khu A",
+        "zoneLabelVi": "Tầng 1, Khu A (Lối tiếp nhận khẩn cấp sát Cổng chính)",
+        "zoneLabelEn": "Floor 1, Wing A (Urgent access corridor beside Main Entrance)",
+        "publicAccessAllowed": true
+      },
+      "roomIds": ["room-101"],
+      "operatingHours": {
+        "is24x7": true,
+        "acceptsWalkInPatients": true,
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        "openTime": null,
+        "closeTime": null,
+        "scheduleVi": "Hoạt động 24/7 (tất cả các ngày trong tuần, kể cả Chủ nhật và ngày lễ)",
+        "scheduleEn": "Open 24/7 (including Sundays and public holidays)",
+        "noteVi": "Tiếp nhận trực tiếp các tình huống cấp cứu, phân loại mức độ ưu tiên (triage) ngay khi đến."
+      },
+      "visitingRules": {
+        "applicable": true,
+        "hoursVi": "Không áp dụng giờ thăm thường quy — ưu tiên tối đa 1 người thân hỗ trợ thủ tục tại khu chờ",
+        "maxVisitorsAtOnce": 1,
+        "rulesVi": [
+          "Ưu tiên không gian cho ê-kíp cấp cứu xử trí người bệnh; người thân chờ tại khu vực ghế chờ Khu A trừ khi được điều dưỡng mời vào.",
+          "Cung cấp nhanh thông tin dị ứng, thuốc đang dùng hoặc mã hồ sơ bệnh nhân (BN-xxxxxx) nếu có."
+        ],
+        "rulesEn": [
+          "Keep treatment bays clear for emergency staff; at most one family companion remains at the waiting zone unless invited by nursing staff.",
+          "Share known allergies, current medications, and patient ID (BN-xxxxxx) if available."
+        ]
+      },
+      "services": [
+        {
+          "nameVi": "Tiếp nhận và phân loại cấp cứu 24/7",
+          "nameEn": "24/7 Emergency Triage & Stabilization",
+          "descriptionVi": "Đánh giá nhanh dấu hiệu sinh tồn, xử trí ban đầu các tình huống nguy kịch và ổn định người bệnh."
+        },
+        {
+          "nameVi": "Theo dõi an toàn phòng bệnh cấp cứu",
+          "nameEn": "Acute Observation Bay (room-101)",
+          "descriptionVi": "Theo dõi sát người bệnh tại phòng room-101 trước khi chuyển khoa nội trú, Hồi sức hoặc cho xuất viện có hướng dẫn."
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "estimatedWalkMinutes": 1,
+        "summaryVi": "Từ Cổng chính vào Sảnh Tầng 1 Khu A, rẽ trái ngay theo biển chỉ dẫn màu đỏ \"KHOA CẤP CỨU\" (phòng room-101).",
+        "summaryEn": "From the Main Entrance into Floor 1 Wing A lobby, turn immediately left following the red 'Emergency / Khoa Cấp cứu' signs (room-101).",
+        "stepsVi": [
+          "Đi qua Cổng chính vào khu vực Sảnh Tầng 1, Khu A.",
+          "Rẽ trái ngay trước Quầy Tiếp nhận, đi dọc hành lang lối vào ưu tiên (có bảng chỉ dẫn màu đỏ \"Khoa Cấp cứu\").",
+          "Báo ngay cho điều dưỡng tại bàn phân loại cấp cứu (khu vực room-101)."
+        ],
+        "landmarksPassed": ["RECEPTION_DESK"]
+      },
+      "patientGuidanceNoteVi": "Dành cho mọi tình huống khẩn cấp hoặc triệu chứng nguy hiểm ngoài giờ hành chính. Trong trường hợp nguy kịch, hãy gọi ngay 115 hoặc đến thẳng Khoa Cấp cứu (Tầng 1, Khu A).",
+      "patientGuidanceNoteEn": "Use for all urgent/life-threatening symptoms or after-hours emergencies. Call 115 or go directly to Emergency (Floor 1, Wing A)."
+    },
+    {
+      "departmentCode": "HOI_SUC",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "intentCodes": [],
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Hồi sức",
+      "nameVi": "Khoa Hồi sức",
+      "nameEn": "Intensive Care / Resuscitation Department",
+      "repoUserDepartmentValue": "Hồi sức",
+      "abacScopes": ["WardA"],
+      "location": {
+        "floorNumber": 1,
+        "floorVi": "Tầng 1",
+        "floorEn": "Floor 1",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 1, Khu B (Khu điều trị tích cực kiểm soát ra vào)",
+        "zoneLabelEn": "Floor 1, Wing B (Controlled-access Intensive Care unit)",
+        "publicAccessAllowed": true
+      },
+      "roomIds": ["room-102"],
+      "operatingHours": {
+        "is24x7": true,
+        "acceptsWalkInPatients": false,
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        "openTime": null,
+        "closeTime": null,
+        "scheduleVi": "Điều trị & theo dõi tích cực 24/7 (chỉ tiếp nhận người bệnh chuyển tuyến nội viện từ Cấp cứu hoặc các khoa lâm sàng)",
+        "scheduleEn": "24/7 intensive inpatient monitoring (internal clinical transfer only; not an outpatient walk-in clinic)",
+        "noteVi": "Bệnh nhân bên ngoài có triệu chứng nặng cần vào Khoa Cấp cứu (Tầng 1, Khu A) hoặc gọi 115 trước để phân loại và điều phối."
+      },
+      "visitingRules": {
+        "applicable": true,
+        "hoursVi": "Hai khung giờ thăm bệnh cố định mỗi ngày: 10:30–11:30 và 16:30–18:00 (trừ trường hợp bác sĩ mời trao đổi khẩn)",
+        "maxVisitorsAtOnce": 2,
+        "rulesVi": [
+          "Đăng ký với điều dưỡng trực tại cửa Khoa Hồi sức (Khu B) trước khi vào khu vực room-102.",
+          "Tối đa 1–2 người thân mỗi lượt vào thăm, thời lượng tối đa 15 phút/lượt để bảo đảm yên tĩnh và kiểm soát nhiễm khuẩn.",
+          "Bắt buộc sát khuẩn tay, đeo khẩu trang y tế và mặc áo choàng/bao giày bảo hộ theo hướng dẫn của điều dưỡng.",
+          "Không mang đồ ăn, nước uống bên ngoài, hoa tươi hoặc thiết bị phát sóng chưa được phép vào buồng hồi sức.",
+          "Trẻ em dưới 12 tuổi và người đang có triệu chứng sốt/ho truyền nhiễm không vào khu vực hồi sức."
+        ],
+        "rulesEn": [
+          "Check in with the ICU nursing station at Wing B before entering room-102.",
+          "Maximum 1–2 visitors per patient at a time for up to 15 minutes during visiting windows (10:30–11:30 and 16:30–18:00).",
+          "Mandatory hand hygiene, medical mask, and protective gown/shoe covers as directed by ICU staff.",
+          "No outside food, beverages, fresh flowers, or unauthorized electronic devices inside the ICU.",
+          "Children under 12 and visitors with fever/respiratory symptoms are restricted from entering."
+        ]
+      },
+      "services": [
+        {
+          "nameVi": "Hồi sức tích cực và theo dõi liên tục 24/7",
+          "nameEn": "24/7 Intensive Care & Continuous Monitoring",
+          "descriptionVi": "Theo dõi huyết động, hỗ trợ hô hấp và chăm sóc bệnh nhân nặng tại khu điều trị tích cực (room-102)."
+        },
+        {
+          "nameVi": "Trao đổi tình trạng bệnh với gia đình theo hẹn",
+          "nameEn": "Scheduled Family Clinical Updates",
+          "descriptionVi": "Bác sĩ và điều dưỡng trưởng khoa cập nhật diễn tiến chăm sóc cho người liên hệ đại diện trong khung giờ quy định."
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "estimatedWalkMinutes": 3,
+        "summaryVi": "Từ Cổng chính đi thẳng qua Quầy Tiếp nhận tới Thang máy chính, rẽ phải sang Khu B Tầng 1, đi qua Nhà thuốc và Phòng lấy mẫu xét nghiệm để đến cửa kiểm soát Khoa Hồi sức (room-102).",
+        "summaryEn": "From the Main Entrance, walk straight past Reception to the Main Elevator hub, turn right into Floor 1 Wing B, continue past the Pharmacy and Lab Collection room to the controlled ICU entrance (room-102).",
+        "stepsVi": [
+          "Đi thẳng từ Cổng chính qua Sảnh Tầng 1 Khu A đến ngã rẽ trung tâm tại Thang máy chính.",
+          "Rẽ phải theo biển chỉ dẫn vào hành lang Khu B (Tầng 1).",
+          "Đi qua Nhà thuốc và Phòng lấy mẫu xét nghiệm ở phía cuối hành lang.",
+          "Dừng tại bàn điều dưỡng cửa Khoa Hồi sức (khu vực room-102) để đăng ký thăm bệnh hoặc làm việc theo giờ quy định."
+        ],
+        "landmarksPassed": ["RECEPTION_DESK", "MAIN_ELEVATOR", "PHARMACY", "LAB_COLLECTION"]
+      },
+      "patientGuidanceNoteVi": "Khoa Hồi sức không phải phòng khám ngoại trú. Người bệnh có dấu hiệu nguy kịch cần đến Khoa Cấp cứu hoặc gọi 115; người nhà thăm bệnh tại Hồi sức cần tuân thủ khung giờ 10:30–11:30 và 16:30–18:00.",
+      "patientGuidanceNoteEn": "ICU does not accept direct outpatient walk-ins. Acute emergencies start at Emergency (Cấp cứu) or 115; visitors must follow ICU visiting hours (10:30–11:30 and 16:30–18:00)."
+    },
+    {
+      "departmentCode": "NOI_TONG_HOP",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "intentCodes": ["GENERAL_VISIT", "INTERNAL_FOLLOWUP"],
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Nội tổng hợp",
+      "nameVi": "Khoa Nội tổng hợp",
+      "nameEn": "Internal Medicine Department",
+      "repoUserDepartmentValue": "Nội tổng hợp",
+      "abacScopes": ["Imaging"],
+      "location": {
+        "floorNumber": 2,
+        "floorVi": "Tầng 2",
+        "floorEn": "Floor 2",
+        "wing": "Khu A",
+        "zoneLabelVi": "Tầng 2, Khu A (Phòng room-204 & khu khám nội ngoại trú)",
+        "zoneLabelEn": "Floor 2, Wing A (room-204 & Internal Medicine outpatient/inpatient zone)",
+        "publicAccessAllowed": true
+      },
+      "roomIds": ["room-204"],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy: 07:00 – 16:30 (Nghỉ Chủ nhật và ngày lễ đối với khám ngoại trú)",
+        "scheduleEn": "Monday – Saturday: 07:00 – 16:30 (Outpatient clinic closed Sundays and public holidays)",
+        "noteVi": "Ngoài giờ 07:00–16:30 hoặc vào Chủ nhật, nếu triệu chứng trở nặng đột ngột vui lòng đến Khoa Cấp cứu (Tầng 1, Khu A)."
+      },
+      "visitingRules": {
+        "applicable": true,
+        "hoursVi": "Giờ thăm bệnh nội trú: 11:00–13:00 và 16:00–20:00 hằng ngày",
+        "maxVisitorsAtOnce": 2,
+        "rulesVi": [
+          "Khách thăm bệnh nội trú giữ trật tự và hạn chế tối đa 2 người cùng lúc tại phòng bệnh (room-204).",
+          "Tuân thủ hướng dẫn điều dưỡng khi đang thực hiện thăm khám hoặc phát thuốc."
+        ],
+        "rulesEn": [
+          "Inpatient visiting hours are 11:00–13:00 and 16:00–20:00 daily, with at most 2 visitors per bedside (room-204).",
+          "Step out briefly when clinical examinations or medication rounds take place."
+        ]
+      },
+      "services": [
+        {
+          "nameVi": "Khám và điều trị bệnh lý nội khoa tổng quát",
+          "nameEn": "General Internal Medicine Consultation",
+          "descriptionVi": "Thăm khám các triệu chứng hô hấp, tiêu hóa, tim mạch, nội tiết và bệnh lý nội khoa không cần phẫu thuật."
+        },
+        {
+          "nameVi": "Quản lý bệnh mạn tính & tái khám ngoại trú",
+          "nameEn": "Chronic Disease Management & Follow-up",
+          "descriptionVi": "Theo dõi định kỳ tăng huyết áp, đái tháo đường, điều chỉnh đơn thuốc và chỉ định xét nghiệm/chẩn đoán hình ảnh liên quan."
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "estimatedWalkMinutes": 3,
+        "summaryVi": "Từ Cổng chính qua Quầy Tiếp nhận (đăng ký khám), đi thẳng đến Thang máy chính lên Tầng 2, rẽ trái vào hành lang Khu A đến Khoa Nội tổng hợp (room-204).",
+        "summaryEn": "From the Main Entrance, check in at Reception, take the Main Elevator to Floor 2, and turn left into Wing A corridor for Internal Medicine (room-204).",
+        "stepsVi": [
+          "Làm thủ tục đăng ký hoặc xác nhận lịch hẹn tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thẳng tới Thang máy chính ở trung tâm sảnh Tầng 1 và bấm lên Tầng 2.",
+          "Ra khỏi thang máy tại Tầng 2, rẽ trái theo biển \"Khoa Nội tổng hợp — Khu A\" tới khu vực phòng room-204."
+        ],
+        "landmarksPassed": ["RECEPTION_DESK", "MAIN_ELEVATOR"]
+      },
+      "patientGuidanceNoteVi": "Phù hợp cho khám nội khoa thông thường, bệnh mạn tính và tái khám ngoại trú trong khung giờ Thứ Hai – Thứ Bảy (07:00–16:30).",
+      "patientGuidanceNoteEn": "Appropriate for general non-urgent internal medicine symptoms, chronic condition follow-ups, and prescription reviews Mon–Sat 07:00–16:30."
+    },
+    {
+      "departmentCode": "NGOAI_TONG_HOP",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "intentCodes": ["SURGICAL_VISIT"],
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Ngoại tổng hợp",
+      "nameVi": "Khoa Ngoại tổng hợp",
+      "nameEn": "General Surgery Department",
+      "repoUserDepartmentValue": "Ngoại tổng hợp",
+      "abacScopes": [],
+      "location": {
+        "floorNumber": 3,
+        "floorVi": "Tầng 3",
+        "floorEn": "Floor 3",
+        "wing": "Khu A",
+        "zoneLabelVi": "Tầng 3, Khu A (Phòng room-305 & khu khám ngoại khoa)",
+        "zoneLabelEn": "Floor 3, Wing A (room-305 & General Surgery clinic/ward)",
+        "publicAccessAllowed": true
+      },
+      "roomIds": ["room-305"],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy: 07:00 – 16:30 (Nghỉ Chủ nhật và ngày lễ đối với khám ngoại trú)",
+        "scheduleEn": "Monday – Saturday: 07:00 – 16:30 (Outpatient clinic closed Sundays and public holidays)",
+        "noteVi": "Các chấn thương nặng, chảy máu không cầm hoặc đau bụng cấp dữ dội phải đến Khoa Cấp cứu (Tầng 1, Khu A) 24/7."
+      },
+      "visitingRules": {
+        "applicable": true,
+        "hoursVi": "Giờ thăm bệnh nội trú: 11:00–13:00 và 16:00–20:00 hằng ngày",
+        "maxVisitorsAtOnce": 2,
+        "rulesVi": [
+          "Giữ vệ sinh sạch sẽ, tránh chạm vào băng gạc hoặc dẫn lưu hậu phẫu của người bệnh (room-305).",
+          "Tối đa 2 người thân thăm cùng lúc để tránh lây nhiễm vết mổ."
+        ],
+        "rulesEn": [
+          "Observe wound-care hygiene and avoid touching dressings or surgical drains (room-305).",
+          "Maximum 2 visitors per bedside to reduce post-operative infection risk."
+        ]
+      },
+      "services": [
+        {
+          "nameVi": "Khám sàng lọc và tư vấn ngoại khoa",
+          "nameEn": "General Surgical Consultation",
+          "descriptionVi": "Đánh giá các vấn đề cần can thiệp ngoại khoa (thoát vị, sỏi mật, khối u phần mềm, đau bụng ngoại khoa không nguy kịch)."
+        },
+        {
+          "nameVi": "Chăm sóc vết thương nhẹ & theo dõi hậu phẫu",
+          "nameEn": "Minor Wound Care & Post-Operative Follow-up",
+          "descriptionVi": "Thay băng, cắt chỉ, đánh giá tiến triển liền vết mổ và tái khám sau phẫu thuật."
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "estimatedWalkMinutes": 4,
+        "summaryVi": "Từ Cổng chính qua Quầy Tiếp nhận (đăng ký khám), đi thẳng tới Thang máy chính lên Tầng 3, rẽ trái vào hành lang Khu A đến Khoa Ngoại tổng hợp (room-305).",
+        "summaryEn": "From the Main Entrance, check in at Reception, take the Main Elevator to Floor 3, and turn left into Wing A corridor for General Surgery (room-305).",
+        "stepsVi": [
+          "Đăng ký khám hoặc xác nhận lịch tái khám ngoại khoa tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Di chuyển tới Thang máy chính ở trung tâm sảnh Tầng 1 và chọn Tầng 3.",
+          "Ra khỏi thang máy tại Tầng 3, rẽ trái theo biển \"Khoa Ngoại tổng hợp — Khu A\" tới khu vực phòng room-305."
+        ],
+        "landmarksPassed": ["RECEPTION_DESK", "MAIN_ELEVATOR"]
+      },
+      "patientGuidanceNoteVi": "Phù hợp cho khám ngoại khoa, thay băng, cắt chỉ, theo dõi sau mổ và chấn thương phần mềm nhẹ trong giờ Thứ Hai – Thứ Bảy (07:00–16:30).",
+      "patientGuidanceNoteEn": "Use for surgical evaluations, dressing changes, suture removal, post-op follow-ups, and minor soft-tissue injuries Mon–Sat 07:00–16:30."
+    },
+    {
+      "departmentCode": "CHAN_DOAN_HINH_ANH",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "intentCodes": ["IMAGING_ORDERED"],
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Chẩn đoán hình ảnh",
+      "nameVi": "Khoa Chẩn đoán hình ảnh",
+      "nameEn": "Diagnostic Imaging Department",
+      "repoUserDepartmentValue": "Chẩn đoán hình ảnh",
+      "abacScopes": ["Imaging"],
+      "location": {
+        "floorNumber": 1,
+        "floorVi": "Tầng 1",
+        "floorEn": "Floor 1",
+        "wing": "Khu C",
+        "zoneLabelVi": "Tầng 1, Khu C (Khu cận lâm sàng Chẩn đoán hình ảnh — phạm vi Imaging)",
+        "zoneLabelEn": "Floor 1, Wing C (Diagnostic Imaging / DICOM Imaging scope zone)",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": false,
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy: 07:00 – 16:30 (Thực hiện theo chỉ định của bác sĩ; trực hỗ trợ ca cấp cứu theo điều phối nội viện)",
+        "scheduleEn": "Monday – Saturday: 07:00 – 16:30 (Requires physician imaging order; on-call support for Emergency cases)",
+        "noteVi": "Bệnh nhân cần có phiếu chỉ định chụp/siêu âm từ bác sĩ khám bệnh trước khi đến thực hiện kỹ thuật."
+      },
+      "visitingRules": {
+        "applicable": false,
+        "hoursVi": null,
+        "maxVisitorsAtOnce": null,
+        "rulesVi": [
+          "Chỉ người bệnh được gọi tên vào phòng chụp X-quang / CT / MRI để bảo đảm an toàn bức xạ và từ trường; người thân chờ tại ghế chờ Khu C (trừ trường hợp cần hỗ trợ người cao tuổi/trẻ nhỏ theo chỉ dẫn kỹ thuật viên)."
+        ],
+        "rulesEn": [
+          "Only the patient enters X-ray / CT / MRI suites for radiation and magnetic safety; companions wait in the Wing C lounge unless cleared by staff."
+        ]
+      },
+      "services": [
+        {
+          "nameVi": "Chụp X-quang kỹ thuật số",
+          "nameEn": "Digital X-Ray",
+          "descriptionVi": "Chụp X-quang phổi, xương khớp và ổ bụng theo phiếu chỉ định của bác sĩ."
+        },
+        {
+          "nameVi": "Siêu âm tổng quát & chuyên khoa",
+          "nameEn": "Ultrasound",
+          "descriptionVi": "Siêu âm ổ bụng, tuyến giáp, phần mềm và mạch máu (nhịn ăn trước khi siêu âm ổ bụng theo dặn dò nếu có)."
+        },
+        {
+          "nameVi": "Chụp cắt lớp vi tính (CT) & Cộng hưởng từ (MRI)",
+          "nameEn": "CT Scan & MRI (DICOM Imaging)",
+          "descriptionVi": "Chụp CT/MRI theo chỉ định chuyên khoa; dữ liệu hình ảnh chuẩn DICOM được lưu trữ an toàn dưới phạm vi kiểm soát quyền Imaging."
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "estimatedWalkMinutes": 2,
+        "summaryVi": "Từ Cổng chính đi thẳng qua Quầy Tiếp nhận tới Thang máy chính, rẽ trái vào hành lang Khu C Tầng 1 theo biển chỉ dẫn \"CHẨN ĐOÁN HÌNH ẢNH (X-quang / Siêu âm / CT / MRI)\".",
+        "summaryEn": "From the Main Entrance, walk straight past Reception to the Main Elevator hub, then turn left along the Floor 1 Wing C corridor following 'Diagnostic Imaging' signs.",
+        "stepsVi": [
+          "Chuẩn bị phiếu chỉ định chẩn đoán hình ảnh từ bác sĩ và hoàn tất xác nhận/thu phí (nếu cần) tại Quầy Thu ngân/BHYT.",
+          "Đi thẳng từ Sảnh chính Tầng 1 Khu A qua Quầy Tiếp nhận đến khu vực Thang máy chính.",
+          "Rẽ trái vào hành lang Khu C Tầng 1 theo biển chỉ dẫn màu vàng/xanh \"Khoa Chẩn đoán hình ảnh\".",
+          "Nộp phiếu chỉ định tại bàn tiếp nhận Khu C và ngồi chờ gọi tên vào buồng kỹ thuật."
+        ],
+        "landmarksPassed": ["RECEPTION_DESK", "CASHIER_BHYT", "MAIN_ELEVATOR"]
+      },
+      "patientGuidanceNoteVi": "Cần có phiếu chỉ định của bác sĩ trước khi chụp chiếu. Nếu bạn chưa khám và đang có triệu chứng mới, hãy bắt đầu tại Khoa Nội tổng hợp, Khoa Ngoại tổng hợp hoặc Khoa Cấp cứu (nếu khẩn cấp).",
+      "patientGuidanceNoteEn": "Physician order required before imaging procedures. If you have not been evaluated yet, start at Internal Medicine, General Surgery, or Emergency (if urgent)."
+    },
+    {
+      "departmentCode": "DA_LIEU",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Da liễu",
+      "nameVi": "Khoa Da liễu",
+      "nameEn": "Dermatology",
+      "repoUserDepartmentValue": "Da liễu",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "SKIN_CONCERN"
+      ],
+      "location": {
+        "floorNumber": 2,
+        "floorVi": "Tầng 2",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 2, Khu B, phòng room-211",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-211"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Da liễu"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 2, theo biển Khu B đến phòng room-211.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 2, theo biển Khu B đến phòng room-211."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "TIM_MACH",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Tim mạch",
+      "nameVi": "Khoa Tim mạch",
+      "nameEn": "Cardiology",
+      "repoUserDepartmentValue": "Tim mạch",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "CARDIOLOGY_VISIT"
+      ],
+      "location": {
+        "floorNumber": 2,
+        "floorVi": "Tầng 2",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 2, Khu B, phòng room-212",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-212"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Tim mạch"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 2, theo biển Khu B đến phòng room-212.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 2, theo biển Khu B đến phòng room-212."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "HO_HAP",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Hô hấp",
+      "nameVi": "Khoa Hô hấp",
+      "nameEn": "Respiratory Medicine",
+      "repoUserDepartmentValue": "Hô hấp",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "RESPIRATORY_VISIT"
+      ],
+      "location": {
+        "floorNumber": 2,
+        "floorVi": "Tầng 2",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 2, Khu B, phòng room-213",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-213"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Hô hấp"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 2, theo biển Khu B đến phòng room-213.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 2, theo biển Khu B đến phòng room-213."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "TIEU_HOA",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Tiêu hóa",
+      "nameVi": "Khoa Tiêu hóa",
+      "nameEn": "Gastroenterology",
+      "repoUserDepartmentValue": "Tiêu hóa",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "DIGESTIVE_VISIT"
+      ],
+      "location": {
+        "floorNumber": 2,
+        "floorVi": "Tầng 2",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 2, Khu B, phòng room-214",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-214"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Tiêu hóa"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 2, theo biển Khu B đến phòng room-214.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 2, theo biển Khu B đến phòng room-214."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "THAN_KINH",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Thần kinh",
+      "nameVi": "Khoa Thần kinh",
+      "nameEn": "Neurology",
+      "repoUserDepartmentValue": "Thần kinh",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "NEUROLOGY_VISIT"
+      ],
+      "location": {
+        "floorNumber": 2,
+        "floorVi": "Tầng 2",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 2, Khu B, phòng room-215",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-215"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Thần kinh"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 2, theo biển Khu B đến phòng room-215.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 2, theo biển Khu B đến phòng room-215."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "CO_XUONG_KHOP",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Cơ xương khớp",
+      "nameVi": "Khoa Cơ xương khớp",
+      "nameEn": "Musculoskeletal Medicine",
+      "repoUserDepartmentValue": "Cơ xương khớp",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "JOINT_VISIT"
+      ],
+      "location": {
+        "floorNumber": 3,
+        "floorVi": "Tầng 3",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 3, Khu B, phòng room-311",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-311"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Cơ xương khớp"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 3, theo biển Khu B đến phòng room-311.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 3, theo biển Khu B đến phòng room-311."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "TAI_MUI_HONG",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Tai Mũi Họng",
+      "nameVi": "Khoa Tai Mũi Họng",
+      "nameEn": "Ear Nose and Throat",
+      "repoUserDepartmentValue": "Tai Mũi Họng",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "ENT_VISIT"
+      ],
+      "location": {
+        "floorNumber": 3,
+        "floorVi": "Tầng 3",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 3, Khu B, phòng room-312",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-312"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Tai Mũi Họng"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 3, theo biển Khu B đến phòng room-312.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 3, theo biển Khu B đến phòng room-312."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "MAT",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Mắt",
+      "nameVi": "Khoa Mắt",
+      "nameEn": "Ophthalmology",
+      "repoUserDepartmentValue": "Mắt",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "EYE_VISIT"
+      ],
+      "location": {
+        "floorNumber": 3,
+        "floorVi": "Tầng 3",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 3, Khu B, phòng room-313",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-313"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Mắt"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 3, theo biển Khu B đến phòng room-313.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 3, theo biển Khu B đến phòng room-313."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "RANG_HAM_MAT",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Răng Hàm Mặt",
+      "nameVi": "Khoa Răng Hàm Mặt",
+      "nameEn": "Dentistry",
+      "repoUserDepartmentValue": "Răng Hàm Mặt",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "DENTAL_VISIT"
+      ],
+      "location": {
+        "floorNumber": 3,
+        "floorVi": "Tầng 3",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 3, Khu B, phòng room-314",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-314"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Răng Hàm Mặt"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 3, theo biển Khu B đến phòng room-314.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 3, theo biển Khu B đến phòng room-314."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "NHI",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Nhi",
+      "nameVi": "Khoa Nhi",
+      "nameEn": "Pediatrics",
+      "repoUserDepartmentValue": "Nhi",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "PEDIATRIC_VISIT"
+      ],
+      "location": {
+        "floorNumber": 3,
+        "floorVi": "Tầng 3",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 3, Khu B, phòng room-315",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-315"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Nhi"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 3, theo biển Khu B đến phòng room-315.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 3, theo biển Khu B đến phòng room-315."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "SAN_PHU_KHOA",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Sản phụ khoa",
+      "nameVi": "Khoa Sản phụ khoa",
+      "nameEn": "Obstetrics and Gynecology",
+      "repoUserDepartmentValue": "Sản phụ khoa",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "WOMENS_HEALTH_VISIT"
+      ],
+      "location": {
+        "floorNumber": 4,
+        "floorVi": "Tầng 4",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 4, Khu B, phòng room-411",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-411"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Sản phụ khoa"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 4, theo biển Khu B đến phòng room-411.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 4, theo biển Khu B đến phòng room-411."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "THAN_TIET_NIEU",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Thận – Tiết niệu",
+      "nameVi": "Khoa Thận – Tiết niệu",
+      "nameEn": "Nephrology and Urology",
+      "repoUserDepartmentValue": "Thận – Tiết niệu",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "RENAL_VISIT"
+      ],
+      "location": {
+        "floorNumber": 4,
+        "floorVi": "Tầng 4",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 4, Khu B, phòng room-412",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-412"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Thận – Tiết niệu"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 4, theo biển Khu B đến phòng room-412.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 4, theo biển Khu B đến phòng room-412."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "NOI_TIET",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Nội tiết",
+      "nameVi": "Khoa Nội tiết",
+      "nameEn": "Endocrinology",
+      "repoUserDepartmentValue": "Nội tiết",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "ENDOCRINE_VISIT"
+      ],
+      "location": {
+        "floorNumber": 4,
+        "floorVi": "Tầng 4",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 4, Khu B, phòng room-413",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-413"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Nội tiết"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 4, theo biển Khu B đến phòng room-413.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 4, theo biển Khu B đến phòng room-413."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "PHUC_HOI_CHUC_NANG",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Phục hồi chức năng",
+      "nameVi": "Khoa Phục hồi chức năng",
+      "nameEn": "Rehabilitation",
+      "repoUserDepartmentValue": "Phục hồi chức năng",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "REHAB_VISIT"
+      ],
+      "location": {
+        "floorNumber": 4,
+        "floorVi": "Tầng 4",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 4, Khu B, phòng room-414",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-414"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Phục hồi chức năng"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 4, theo biển Khu B đến phòng room-414.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 4, theo biển Khu B đến phòng room-414."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "UNG_BUOU",
+      "unitKind": "clinical_department",
+      "isClinical": true,
+      "isPatientCareDepartment": true,
+      "shortNameVi": "Ung bướu",
+      "nameVi": "Khoa Ung bướu",
+      "nameEn": "Oncology",
+      "repoUserDepartmentValue": "Ung bướu",
+      "registrationEnabled": true,
+      "scopeEnabled": true,
+      "abacScopes": [],
+      "intentCodes": [
+        "ONCOLOGY_VISIT"
+      ],
+      "location": {
+        "floorNumber": 4,
+        "floorVi": "Tầng 4",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 4, Khu B, phòng room-415",
+        "publicAccessAllowed": true
+      },
+      "roomIds": [
+        "room-415"
+      ],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": true,
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat"
+        ],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy, 07:00–16:30 (trừ ngày lễ)"
+      },
+      "services": [
+        {
+          "nameVi": "Khám chuyên khoa Ung bướu"
+        }
+      ],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": true,
+        "summaryVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A). Đi thang máy chính lên tầng 4, theo biển Khu B đến phòng room-415.",
+        "stepsVi": [
+          "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+          "Đi thang máy chính lên tầng 4, theo biển Khu B đến phòng room-415."
+        ],
+        "landmarksPassed": [
+          "RECEPTION_DESK",
+          "MAIN_ELEVATOR"
+        ]
+      },
+      "patientGuidanceNoteVi": "Thông tin mô phỏng. Liên hệ Quầy Tiếp nhận để xác nhận lịch khám."
+    },
+    {
+      "departmentCode": "CNTT",
+      "registrationEnabled": true,
+      "scopeEnabled": false,
+      "intentCodes": [],
+      "unitKind": "non_clinical_administrative",
+      "isClinical": false,
+      "isPatientCareDepartment": false,
+      "shortNameVi": "CNTT",
+      "nameVi": "Phòng Công nghệ thông tin (CNTT) — Đơn vị hành chính kỹ thuật nội bộ",
+      "nameEn": "IT / Administration (Non-Clinical Administrative Unit)",
+      "repoUserDepartmentValue": "CNTT",
+      "abacScopes": [],
+      "location": {
+        "floorNumber": null,
+        "floorVi": "Khu vực hành chính nội bộ (không phục vụ tiếp đón bệnh nhân)",
+        "floorEn": "Internal administrative back-office (non-public)",
+        "wing": null,
+        "zoneLabelVi": "Đơn vị hành chính kỹ thuật nội bộ — KHÔNG phải khoa khám hoặc điều trị bệnh nhân",
+        "zoneLabelEn": "Internal administrative / IT back-office — NOT a patient care department",
+        "publicAccessAllowed": false
+      },
+      "roomIds": [],
+      "operatingHours": {
+        "is24x7": false,
+        "acceptsWalkInPatients": false,
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri"],
+        "openTime": "08:00",
+        "closeTime": "17:00",
+        "scheduleVi": "Giờ hành chính nội bộ (Thứ Hai – Thứ Sáu, 08:00–17:00) — Không tiếp nhận bệnh nhân",
+        "scheduleEn": "Internal staff hours (Mon–Fri 08:00–17:00) — Does not receive patients",
+        "noteVi": "CNTT chỉ quản trị hệ thống nội bộ cho nhân viên (như ghi nhận trong bảng Users.KhoaPhong của hệ thống). Mọi yêu cầu hỗ trợ Cổng bệnh nhân hoặc chỉnh sửa hồ sơ đều tiếp nhận tại Quầy Tiếp nhận (Tầng 1, Khu A)."
+      },
+      "visitingRules": {
+        "applicable": false,
+        "hoursVi": null,
+        "maxVisitorsAtOnce": null,
+        "rulesVi": [],
+        "rulesEn": []
+      },
+      "services": [],
+      "wayfindingFromMainEntrance": {
+        "accessibleToPatients": false,
+        "estimatedWalkMinutes": null,
+        "summaryVi": "Khu vực nội bộ không mở cho bệnh nhân. Vui lòng liên hệ Quầy Tiếp nhận ngay tại Sảnh Tầng 1, Khu A để được hỗ trợ mọi thủ tục hồ sơ hoặc tài khoản Cổng bệnh nhân.",
+        "summaryEn": "Restricted internal administrative unit; not open to patients. Visit the Reception Desk (Quầy Tiếp nhận) on Floor 1, Wing A for patient portal or record assistance.",
+        "stepsVi": [
+          "Không di chuyển đến khu vực CNTT vì đây là đơn vị hành chính kỹ thuật nội bộ, không tiếp nhận bệnh nhân.",
+          "Đến Quầy Tiếp nhận tại Sảnh Tầng 1, Khu A để được nhân viên hướng dẫn kiểm tra tài khoản Cổng bệnh nhân hoặc chuyển yêu cầu kỹ thuật nếu cần."
+        ],
+        "landmarksPassed": ["RECEPTION_DESK"]
+      },
+      "patientGuidanceNoteVi": "QUAN TRỌNG: CNTT là đơn vị hành chính / công nghệ thông tin nội bộ, TUYỆT ĐỐI KHÔNG phải khoa khám chữa bệnh và không bao giờ tiếp nhận hay điều trị bệnh nhân.",
+      "patientGuidanceNoteEn": "IMPORTANT: CNTT is strictly an internal IT/administrative unit and is NEVER a clinical or patient care department."
+    }
+  ],
+  "landmarks": [
+    {
+      "landmarkId": "RECEPTION_DESK",
+      "nameVi": "Quầy Tiếp nhận",
+      "nameEn": "Reception & Patient Registration Desk",
+      "location": {
+        "floorNumber": 1,
+        "floorVi": "Tầng 1",
+        "floorEn": "Floor 1",
+        "wing": "Khu A",
+        "zoneLabelVi": "Tầng 1, Khu A — Trung tâm Sảnh chính, đối diện Cổng chính",
+        "zoneLabelEn": "Floor 1, Wing A — Main Lobby facing the Main Entrance"
+      },
+      "operatingHours": {
+        "is24x7": false,
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy: 07:00 – 16:30 (Ngoài giờ có bàn tiếp nhận trực tại Khoa Cấp cứu gần đó)",
+        "scheduleEn": "Monday – Saturday: 07:00 – 16:30 (After-hours urgent registration handled at nearby Emergency desk)",
+        "noteVi": "Nơi đăng ký khám mới, xác nhận lịch tái khám và tiếp nhận yêu cầu cập nhật thông tin liên hệ hồ sơ bệnh nhân."
+      },
+      "purposeVi": "Đăng ký khám ngoại trú, xác nhận lịch tái khám, cấp số thứ tự và tiếp nhận yêu cầu cập nhật số điện thoại, email, địa chỉ cư trú, người liên hệ khẩn cấp trên hồ sơ FHIR R4.",
+      "purposeEn": "Outpatient registration, follow-up check-in, queue numbering, and identity-verified updates to patient phone, email, address, or emergency contact.",
+      "directionsFromMainEntranceVi": "Bước vào Cổng chính tại Sảnh Tầng 1 Khu A, Quầy Tiếp nhận nằm ngay phía trước chếch bên phải khoảng 15 mét.",
+      "directionsFromMainEntranceEn": "Enter through the Main Entrance into Floor 1 Wing A lobby; the Reception Desk is straight ahead and slightly to the right (~15 m).",
+      "relatedActionsVi": [
+        "Đăng ký khám bệnh mới (ngoại trú)",
+        "Xác nhận hoặc đổi giờ lịch tái khám",
+        "Cập nhật SĐT, Email, Địa chỉ, Người liên hệ khẩn cấp",
+        "Hỏi thông tin hỗ trợ sử dụng Cổng bệnh nhân"
+      ]
+    },
+    {
+      "landmarkId": "MAIN_ELEVATOR",
+      "nameVi": "Thang máy chính",
+      "nameEn": "Main Elevator Lobby",
+      "location": {
+        "floorNumber": 1,
+        "floorVi": "Tầng 1",
+        "floorEn": "Floor 1",
+        "wing": "Khu A",
+        "zoneLabelVi": "Tầng 1, Khu A — Trung tâm kết nối lên Tầng 2–3 và rẽ sang Khu B, Khu C",
+        "zoneLabelEn": "Floor 1, Wing A — Central vertical hub serving Floors 1–3 and Wing B / Wing C corridors"
+      },
+      "operatingHours": {
+        "is24x7": true,
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        "openTime": null,
+        "closeTime": null,
+        "scheduleVi": "Hoạt động 24/7",
+        "scheduleEn": "Operating 24/7",
+        "noteVi": "Kết nối trực tiếp Khu A Tầng 1 với Khoa Nội tổng hợp (Tầng 2, Khu A) và Khoa Ngoại tổng hợp (Tầng 3, Khu A); ngay giao lộ rẽ phải sang Khu B và rẽ trái sang Khu C."
+      },
+      "purposeVi": "Điểm trung chuyển chính để lên Tầng 2 (Khoa Nội tổng hợp, room-204), lên Tầng 3 (Khoa Ngoại tổng hợp, room-305), hoặc xác định lối rẽ sang Khu B và Khu C ở Tầng 1.",
+      "purposeEn": "Primary elevator bank to reach Floor 2 (Internal Medicine, room-204) and Floor 3 (General Surgery, room-305), and central junction to Wing B and Wing C on Floor 1.",
+      "directionsFromMainEntranceVi": "Từ Cổng chính đi thẳng qua Quầy Tiếp nhận khoảng 25 mét đến sảnh thang máy ở trục giữa tòa nhà.",
+      "directionsFromMainEntranceEn": "From the Main Entrance, walk straight past the Reception Desk for ~25 m to the central elevator bank.",
+      "relatedActionsVi": [
+        "Lên Tầng 2 — Khoa Nội tổng hợp (room-204)",
+        "Lên Tầng 3 — Khoa Ngoại tổng hợp (room-305)",
+        "Rẽ phải sang Khu B (Nhà thuốc, Xét nghiệm, Hồi sức)",
+        "Rẽ trái sang Khu C (Chẩn đoán hình ảnh)"
+      ]
+    },
+    {
+      "landmarkId": "PHARMACY",
+      "nameVi": "Nhà thuốc",
+      "nameEn": "Hospital Pharmacy",
+      "location": {
+        "floorNumber": 1,
+        "floorVi": "Tầng 1",
+        "floorEn": "Floor 1",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 1, Khu B — Đầu hành lang Khu B bên phải",
+        "zoneLabelEn": "Floor 1, Wing B — Beginning of Wing B corridor on the right"
+      },
+      "operatingHours": {
+        "is24x7": false,
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "openTime": "07:00",
+        "closeTime": "17:00",
+        "scheduleVi": "Thứ Hai – Thứ Bảy: 07:00 – 17:00 (Có quầy cấp phát thuốc cấp cứu nội viện trực 24/7)",
+        "scheduleEn": "Monday – Saturday: 07:00 – 17:00 (24/7 inpatient/emergency dispensing duty desk)",
+        "noteVi": "Thanh toán tại Quầy Thu ngân/BHYT (Tầng 1, Khu A) trước khi sang Nhà thuốc nhận thuốc theo đơn."
+      },
+      "purposeVi": "Cấp phát thuốc theo đơn ngoại trú/xuất viện (bao gồm đơn thuốc BHYT và tự túc) và tư vấn cách dùng thuốc an toàn bởi dược sĩ.",
+      "purposeEn": "Dispenses outpatient and discharge prescriptions (BHYT insurance and self-pay) with pharmacist medication counseling.",
+      "directionsFromMainEntranceVi": "Từ Cổng chính đi thẳng qua Quầy Tiếp nhận đến Thang máy chính, rẽ phải vào hành lang Khu B Tầng 1; Nhà thuốc nằm ngay bên phải.",
+      "directionsFromMainEntranceEn": "Walk straight from the Main Entrance past Reception to the Main Elevator, turn right into Floor 1 Wing B; the Pharmacy is immediately on the right.",
+      "relatedActionsVi": [
+        "Nộp biên lai/đơn thuốc để lĩnh thuốc ngoại trú",
+        "Nhận thuốc theo đơn xuất viện",
+        "Hỏi dược sĩ về liều dùng và tương tác thuốc"
+      ]
+    },
+    {
+      "landmarkId": "LAB_COLLECTION",
+      "nameVi": "Phòng lấy mẫu xét nghiệm",
+      "nameEn": "Laboratory Sample Collection Room",
+      "location": {
+        "floorNumber": 1,
+        "floorVi": "Tầng 1",
+        "floorEn": "Floor 1",
+        "wing": "Khu B",
+        "zoneLabelVi": "Tầng 1, Khu B — Hành lang Khu B, kế bên Nhà thuốc",
+        "zoneLabelEn": "Floor 1, Wing B — Wing B corridor, adjacent to the Pharmacy"
+      },
+      "operatingHours": {
+        "is24x7": false,
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "openTime": "06:30",
+        "closeTime": "16:00",
+        "scheduleVi": "Thứ Hai – Thứ Bảy: 06:30 – 16:00 (Ưu tiên lấy mẫu máu nhịn ăn buổi sáng từ 06:30–10:30)",
+        "scheduleEn": "Monday – Saturday: 06:30 – 16:00 (Fasting morning blood draws prioritized 06:30–10:30)",
+        "noteVi": "Cần có phiếu chỉ định xét nghiệm của bác sĩ và xác nhận tại Quầy Thu ngân/BHYT trước khi lấy mẫu."
+      },
+      "purposeVi": "Lấy mẫu xét nghiệm máu, nước tiểu và bệnh phẩm thường quy theo chỉ định bác sĩ phục vụ khám mới hoặc tái khám.",
+      "purposeEn": "Collects blood, urine, and routine laboratory specimens ordered by physicians for outpatient visits and follow-ups.",
+      "directionsFromMainEntranceVi": "Từ Cổng chính đi thẳng đến Thang máy chính, rẽ phải vào Khu B Tầng 1, đi qua Nhà thuốc khoảng 15 mét sẽ thấy Phòng lấy mẫu xét nghiệm cùng dãy.",
+      "directionsFromMainEntranceEn": "Walk straight from the Main Entrance to the Main Elevator, turn right into Floor 1 Wing B, and continue ~15 m past the Pharmacy to Lab Sample Collection.",
+      "relatedActionsVi": [
+        "Lấy mẫu xét nghiệm máu/nước tiểu theo phiếu chỉ định",
+        "Lấy số thứ tự xét nghiệm buổi sáng trước khi lên phòng khám tái khám"
+      ]
+    },
+    {
+      "landmarkId": "CASHIER_BHYT",
+      "nameVi": "Quầy Thu ngân/BHYT",
+      "nameEn": "Cashier & Health Insurance (BHYT) Counter",
+      "location": {
+        "floorNumber": 1,
+        "floorVi": "Tầng 1",
+        "floorEn": "Floor 1",
+        "wing": "Khu A",
+        "zoneLabelVi": "Tầng 1, Khu A — Sảnh chính, sát cạnh Quầy Tiếp nhận",
+        "zoneLabelEn": "Floor 1, Wing A — Main Lobby, directly adjacent to the Reception Desk"
+      },
+      "operatingHours": {
+        "is24x7": false,
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "openTime": "07:00",
+        "closeTime": "16:30",
+        "scheduleVi": "Thứ Hai – Thứ Bảy: 07:00 – 16:30 (Hỗ trợ thanh toán cấp cứu 24/7 tại bàn trực Khu A)",
+        "scheduleEn": "Monday – Saturday: 07:00 – 16:30 (24/7 emergency billing desk nearby in Wing A)",
+        "noteVi": "Mang theo thẻ BHYT (ví dụ mã định danh BHYT hiển thị trên Cổng bệnh nhân) hoặc CCCD gắn chip khi làm thủ tục hưởng chế độ BHYT."
+      },
+      "purposeVi": "Kiểm tra thông tuyến và quyền lợi Bảo hiểm y tế (BHYT), thu phí khám bệnh, xét nghiệm, chẩn đoán hình ảnh và xuất biên lai để nhận thuốc tại Nhà thuốc.",
+      "purposeEn": "Verifies BHYT health insurance eligibility, processes outpatient/diagnostic co-pays and deposits, and issues receipts for pharmacy pickup.",
+      "directionsFromMainEntranceVi": "Từ Cổng chính vào Sảnh Tầng 1 Khu A, đi tới Quầy Tiếp nhận rồi nhìn ngay sang dãy quầy bên phải kế bên là Quầy Thu ngân/BHYT.",
+      "directionsFromMainEntranceEn": "Enter the Main Entrance into Floor 1 Wing A lobby; the Cashier & BHYT Counter is directly to the right beside the Reception Desk.",
+      "relatedActionsVi": [
+        "Xuất trình thẻ BHYT / CCCD để xác nhận mức hưởng",
+        "Đóng phí khám, xét nghiệm, chụp chiếu",
+        "Nhận biên lai thanh toán trước khi lĩnh thuốc ở Nhà thuốc"
+      ]
+    }
+  ],
+  "bookingWalkthrough": {
+    "readOnlyBoundary": {
+      "assistantCanBookAutomatically": false,
+      "assistantCanCancelOrReschedule": false,
+      "disclaimerVi": "Lưu ý: Trợ lý Cổng bệnh nhân (phiên bản v1) chỉ hỗ trợ hướng dẫn quy trình theo chế độ CHỈ ĐỌC — trợ lý không thể tự đặt lịch hẹn, giữ số khám hay thay đổi lịch hẹn trên hệ thống bệnh viện.",
+      "disclaimerEn": "Note: The Patient Portal Assistant (v1) is strictly READ-ONLY — it cannot book, hold, cancel, or reschedule appointments automatically."
+    },
+    "outpatientNewVisit": {
+      "titleVi": "Hướng dẫn từng bước đặt lịch / đăng ký khám ngoại trú mới",
+      "titleEn": "Step-by-step new outpatient visit registration guide",
+      "portalTabReferenceVi": "1. Thông tin cá nhân (FHIR R4)",
+      "requiredDocumentsVi": [
+        "CCCD/CMND bản chính (hoặc định danh điện tử hợp lệ)",
+        "Thẻ BHYT (nếu khám theo diện Bảo hiểm y tế)",
+        "Mã hồ sơ bệnh nhân (BN-xxxxxx) nếu đã có tài khoản Cổng bệnh nhân",
+        "Kết quả khám, xét nghiệm hoặc đơn thuốc gần đây (nếu có)"
+      ],
+      "operatingHoursVi": "Khám ngoại trú tiếp nhận Thứ Hai – Thứ Bảy, 07:00 – 16:30.",
+      "steps": [
+        {
+          "stepNumber": 1,
+          "titleVi": "Chuẩn bị giấy tờ & kiểm tra thông tin cá nhân",
+          "instructionVi": "Chuẩn bị CCCD/CMND, thẻ BHYT (nếu có) và mã hồ sơ bệnh nhân (có thể xem sẵn trong Tab \"1. Thông tin cá nhân (FHIR R4)\" trên Cổng bệnh nhân).",
+          "locationLandmarkId": null
+        },
+        {
+          "stepNumber": 2,
+          "titleVi": "Xác định nhu cầu khám chuyên khoa phù hợp",
+          "instructionVi": "Chọn khoa phù hợp (ví dụ: Khoa Nội tổng hợp cho triệu chứng nội khoa/bệnh mạn tính; Khoa Ngoại tổng hợp cho vấn đề ngoại khoa/vết thương). Nếu có triệu chứng nguy kịch, không chờ đăng ký khám thường mà đến ngay Khoa Cấp cứu (Tầng 1, Khu A) hoặc gọi 115.",
+          "locationLandmarkId": null
+        },
+        {
+          "stepNumber": 3,
+          "titleVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A)",
+          "instructionVi": "Đến Quầy Tiếp nhận tại Sảnh Tầng 1 Khu A trong giờ làm việc (Thứ Hai – Thứ Bảy, 07:00–16:30) để nhân viên kiểm tra khung giờ trống của bác sĩ, lập phiếu khám và cấp số thứ tự.",
+          "locationLandmarkId": "RECEPTION_DESK"
+        },
+        {
+          "stepNumber": 4,
+          "titleVi": "Xác nhận BHYT và thanh toán tại Quầy Thu ngân/BHYT",
+          "instructionVi": "Di chuyển sang Quầy Thu ngân/BHYT ngay bên cạnh Quầy Tiếp nhận (Tầng 1, Khu A) để đối chiếu thẻ BHYT hoặc đóng phí khám theo hướng dẫn.",
+          "locationLandmarkId": "CASHIER_BHYT"
+        },
+        {
+          "stepNumber": 5,
+          "titleVi": "Di chuyển đến khoa khám bằng Thang máy chính",
+          "instructionVi": "Từ Thang máy chính (Tầng 1, Khu A), lên Tầng 2 Khu A (Khoa Nội tổng hợp, room-204) hoặc Tầng 3 Khu A (Khoa Ngoại tổng hợp, room-305) theo phòng ghi trên phiếu khám.",
+          "locationLandmarkId": "MAIN_ELEVATOR"
+        }
+      ]
+    },
+    "followUpVisit": {
+      "titleVi": "Hướng dẫn từng bước xác nhận và đi khám theo lịch tái khám",
+      "titleEn": "Step-by-step follow-up appointment walkthrough",
+      "portalTabReferenceVi": "2. Hồ sơ điều trị & Lịch tái khám",
+      "requiredDocumentsVi": [
+        "Mã hồ sơ bệnh nhân (BN-xxxxxx) hoặc CCCD/CMND",
+        "Đơn thuốc ngoại trú / giấy hẹn tái khám lần trước (nếu có)",
+        "Thẻ BHYT (nếu sử dụng BHYT)"
+      ],
+      "operatingHoursVi": "Thứ Hai – Thứ Bảy: 07:00 – 16:30 (Phòng lấy mẫu xét nghiệm mở sớm từ 06:30).",
+      "steps": [
+        {
+          "stepNumber": 1,
+          "titleVi": "Xem lại ngày giờ và bác sĩ tái khám trên Cổng bệnh nhân",
+          "instructionVi": "Mở Tab \"2. Hồ sơ điều trị & Lịch tái khám\" để xem chính xác mục \"Lịch tái khám dự kiến\", \"Khoa / Đơn vị quản lý\" và \"Bác sĩ phụ trách\".",
+          "locationLandmarkId": null
+        },
+        {
+          "stepNumber": 2,
+          "titleVi": "Đến Quầy Tiếp nhận trước giờ hẹn 15–30 phút",
+          "instructionVi": "Mang mã hồ sơ (BN-xxxxxx) và CCCD/BHYT đến Quầy Tiếp nhận (Tầng 1, Khu A) để xác nhận có mặt; nếu cần đổi ngày tái khám, báo trực tiếp tại Quầy Tiếp nhận (trợ lý v1 không tự dời lịch).",
+          "locationLandmarkId": "RECEPTION_DESK"
+        },
+        {
+          "stepNumber": 3,
+          "titleVi": "Thực hiện cận lâm sàng trước giờ khám (nếu bác sĩ đã dặn)",
+          "instructionVi": "Nếu có chỉ định xét nghiệm máu/nước tiểu hoặc chụp chiếu trước tái khám, qua Quầy Thu ngân/BHYT rồi đến Phòng lấy mẫu xét nghiệm (Tầng 1, Khu B, từ 06:30) hoặc Khoa Chẩn đoán hình ảnh (Tầng 1, Khu C).",
+          "locationLandmarkId": "LAB_COLLECTION"
+        },
+        {
+          "stepNumber": 4,
+          "titleVi": "Lên đúng khoa điều trị và nhận thuốc sau khám",
+          "instructionVi": "Dùng Thang máy chính lên khoa điều trị ghi trên hồ sơ (ví dụ Tầng 2 Khu A — Khoa Nội tổng hợp room-204). Sau khi bác sĩ kê đơn, thanh toán tại Quầy Thu ngân/BHYT và nhận thuốc tại Nhà thuốc (Tầng 1, Khu B).",
+          "locationLandmarkId": "PHARMACY"
+        }
+      ]
+    },
+    "urgentCareExceptionVi": "CẢNH BÁO KHẨN CẤP: Không chờ đặt lịch khám ngoại trú hoặc chờ đến giờ làm việc hành chính nếu có dấu hiệu nguy kịch (đau ngực dữ dội, khó thở nặng, ngất, yếu liệt, chảy máu nhiều). Hãy đến ngay Khoa Cấp cứu (Tầng 1, Khu A, room-101) hoạt động 24/7 hoặc gọi 115."
+  },
+  "infoChangeWalkthrough": {
+    "readOnlyBoundary": {
+      "assistantCanModifyPatientProfile": false,
+      "assistantCanToggleConsent": false,
+      "disclaimerVi": "Lưu ý: Trợ lý v1 hoạt động ở chế độ CHỈ ĐỌC và không tự động sửa hồ sơ cá nhân hay bật/tắt quyền đồng thuận thay bạn. Tuy nhiên, riêng phần Quyền đồng thuận có thể tự chỉnh trực tiếp trên Cổng bệnh nhân.",
+      "disclaimerEn": "Note: The v1 Assistant is READ-ONLY and cannot edit demographics or toggle consents on your behalf. Demographic edits happen at Reception; Consent toggles can be changed directly in Portal Tab 3."
+    },
+    "demographicAndContactUpdate": {
+      "titleVi": "Cập nhật số điện thoại, email, địa chỉ cư trú và người liên hệ khẩn cấp",
+      "titleEn": "Updating phone, email, residential address, and emergency contact",
+      "portalTabToCheckFirstVi": "1. Thông tin cá nhân (FHIR R4)",
+      "supportedFields": [
+        {
+          "fieldKey": "phone",
+          "fieldVi": "Số điện thoại (Telecom)",
+          "fhirPath": "Patient.telecom[system=phone]",
+          "visibleCardVi": "Thông tin cá nhân chuẩn HL7 FHIR R4 (Patient)"
+        },
+        {
+          "fieldKey": "email",
+          "fieldVi": "Email thông báo (Telecom)",
+          "fhirPath": "Patient.telecom[system=email]",
+          "visibleCardVi": "Thông tin cá nhân chuẩn HL7 FHIR R4 (Patient)"
+        },
+        {
+          "fieldKey": "address",
+          "fieldVi": "Địa chỉ cư trú (Address)",
+          "fhirPath": "Patient.address",
+          "visibleCardVi": "Thông tin cá nhân chuẩn HL7 FHIR R4 (Patient)"
+        },
+        {
+          "fieldKey": "emergencyContact",
+          "fieldVi": "Người liên hệ khẩn cấp (Họ tên, quan hệ, SĐT, địa chỉ)",
+          "fhirPath": "Patient.contact",
+          "visibleCardVi": "LIÊN HỆ KHẨN CẤP (FHIR Patient.contact)"
+        }
+      ],
+      "deskLocationVi": "Quầy Tiếp nhận — Tầng 1, Khu A (ngay Sảnh chính)",
+      "deskHoursVi": "Thứ Hai – Thứ Bảy: 07:00 – 16:30",
+      "requiredDocumentsVi": [
+        "CCCD/CMND bản chính của người bệnh (để xác minh danh tính trước khi sửa hồ sơ)",
+        "Mã hồ sơ bệnh nhân (BN-xxxxxx) hoặc thẻ BHYT",
+        "Thông tin chính xác cần cập nhật (số điện thoại 10 số theo đầu số Việt Nam, email hợp lệ, địa chỉ mới, thông tin người liên hệ khẩn cấp)"
+      ],
+      "nonClinicalUnitClarificationVi": "Lưu ý: Không gửi yêu cầu sửa hồ sơ cá nhân tới phòng CNTT — CNTT là đơn vị kỹ thuật nội bộ không tiếp đón bệnh nhân. Mọi thay đổi thông tin hành chính được tiếp nhận trực tiếp tại Quầy Tiếp nhận (Tầng 1, Khu A).",
+      "steps": [
+        {
+          "stepNumber": 1,
+          "titleVi": "Đối chiếu thông tin hiện tại trên Tab 1 của Cổng bệnh nhân",
+          "instructionVi": "Mở Tab \"1. Thông tin cá nhân (FHIR R4)\" để kiểm tra chính xác trường dữ liệu nào đang cũ hoặc sai (Số điện thoại, Email thông báo, Địa chỉ cư trú hoặc thẻ LIÊN HỆ KHẨN CẤP).",
+          "locationLandmarkId": null
+        },
+        {
+          "stepNumber": 2,
+          "titleVi": "Mang giấy tờ đến Quầy Tiếp nhận (Tầng 1, Khu A)",
+          "instructionVi": "Đem CCCD/CMND bản chính và mã hồ sơ bệnh nhân (BN-xxxxxx) đến Quầy Tiếp nhận tại Tầng 1, Khu A (Thứ Hai – Thứ Bảy, 07:00–16:30).",
+          "locationLandmarkId": "RECEPTION_DESK"
+        },
+        {
+          "stepNumber": 3,
+          "titleVi": "Xác minh danh tính và yêu cầu cập nhật dữ liệu FHIR R4",
+          "instructionVi": "Thông báo cho nhân viên tiếp nhận chi tiết SĐT, email, địa chỉ hoặc người liên hệ khẩn cấp mới; nhân viên sẽ đối chiếu giấy tờ tùy thân và cập nhật vào hệ thống.",
+          "locationLandmarkId": "RECEPTION_DESK"
+        },
+        {
+          "stepNumber": 4,
+          "titleVi": "Kiểm tra lại trên Cổng bệnh nhân",
+          "instructionVi": "Sau khi được xác nhận cập nhật xong, nhấn nút \"Làm mới dữ liệu\" trên thanh công cụ Cổng bệnh nhân và xem lại Tab 1 (hoặc \"Xem JSON chuẩn FHIR R4\").",
+          "locationLandmarkId": null
+        }
+      ]
+    },
+    "inPortalConsentSelfService": {
+      "titleVi": "Tự bật/tắt Quyền đồng thuận (Consent) trực tiếp trong Cổng bệnh nhân",
+      "titleEn": "Self-service Consent toggles inside the Patient Portal",
+      "canChangeInPortalDirectly": true,
+      "portalTabNameVi": "3. Quyền đồng thuận & Lịch sử truy cập",
+      "consentSectionTitleVi": "Quyền đồng thuận chia sẻ & giám sát (Consent)",
+      "auditHistorySectionTitleVi": "Lịch sử truy cập hồ sơ gần đây (Privacy & Audit)",
+      "availableConsentItems": [
+        {
+          "consentId": "CONSENT-CSI-01",
+          "categoryVi": "Giám sát an toàn phòng bệnh",
+          "titleVi": "Đồng ý giám sát hỗ trợ chuyển động phòng bệnh"
+        },
+        {
+          "consentId": "CONSENT-NOTIFY-02",
+          "categoryVi": "Thông báo cá nhân",
+          "titleVi": "Đồng ý nhận nhắc lịch tái khám qua Email/SMS"
+        },
+        {
+          "consentId": "CONSENT-CONSULT-03",
+          "categoryVi": "Chia sẻ hội chẩn nội bộ",
+          "titleVi": "Cho phép bác sĩ cùng khoa xem tóm tắt chăm sóc"
+        }
+      ],
+      "steps": [
+        {
+          "stepNumber": 1,
+          "titleVi": "Mở Tab 3 trên thanh điều hướng Cổng bệnh nhân",
+          "instructionVi": "Chọn nút \"3. Quyền đồng thuận & Lịch sử truy cập\" — thao tác này bệnh nhân tự thực hiện ngay trong cổng, không cần đến Quầy Tiếp nhận.",
+          "locationLandmarkId": null
+        },
+        {
+          "stepNumber": 2,
+          "titleVi": "Chọn mục đồng thuận muốn thay đổi",
+          "instructionVi": "Tại thẻ \"Quyền đồng thuận chia sẻ & giám sát (Consent)\", xem trạng thái hiện tại (\"● Đã đồng ý\" hoặc \"● Đang tắt\") rồi nhấn nút \"Bật đồng ý\" hoặc \"Tắt đồng ý\".",
+          "locationLandmarkId": null
+        },
+        {
+          "stepNumber": 3,
+          "titleVi": "Xác nhận hộp thoại & kiểm tra nhật ký kiểm toán",
+          "instructionVi": "Xác nhận trong hộp thoại \"Xác nhận thay đổi quyền đồng thuận\". Hệ thống sẽ tự động ghi nhận một dòng mới vào bảng \"Lịch sử truy cập hồ sơ gần đây (Privacy & Audit)\" ngay phía dưới.",
+          "locationLandmarkId": null
+        }
+      ]
+    }
+  },
+  "symptomToDepartmentGuidance": {
+    "nonDiagnosticDisclaimerVi": "LƯU Ý QUAN TRỌNG: Bảng gợi ý dưới đây CHỈ nhằm giúp bạn định hướng khoa tiếp nhận phù hợp tại bệnh viện, KHÔNG phải chẩn đoán y khoa và KHÔNG thay thế việc thăm khám trực tiếp bởi bác sĩ.",
+    "nonDiagnosticDisclaimerEn": "IMPORTANT DISCLAIMER: This routing table provides non-diagnostic department orientation only; it is NOT a medical diagnosis and does NOT replace clinical evaluation by a physician.",
+    "urgentCareReminderVi": "KHUYẾN CÁO KHẨN CẤP: Nếu bạn hoặc người thân xuất hiện bất kỳ dấu hiệu nguy kịch nào (đau ngực, khó thở nặng, ngất/lơ mơ, yếu liệt nửa người, méo miệng, chảy máu không cầm, chấn thương nặng, phản vệ), hãy ĐẾN NGAY KHOA CẤP CỨU (Tầng 1, Khu A, room-101) hoạt động 24/7 hoặc GỌI CẤP CỨU 115 ngay lập tức.",
+    "urgentCareReminderEn": "URGENT CARE REMINDER: For any red-flag or life-threatening symptoms (chest pain, severe dyspnea, syncope, stroke signs, uncontrolled bleeding, major trauma, anaphylaxis), go immediately to Emergency (Khoa Cấp cứu — Floor 1, Wing A, room-101) 24/7 or call 115.",
+    "emergencyDepartmentCode": "CAP_CUU",
+    "emergencyHotline": "115",
+    "routingTable": [
+      {
+        "guidanceId": "SYM-EMERGENCY-REDFLAG",
+        "urgencyLevel": "emergency",
+        "symptomGroupVi": "Dấu hiệu cấp cứu / nguy kịch tính mạng (Red-flag)",
+        "symptomGroupEn": "Urgent / life-threatening red-flag symptoms",
+        "exampleSymptomsVi": [
+          "Đau thắt ngực, tức nghẹn ngực dữ dội hoặc lan lên hàm/tay trái",
+          "Khó thở nặng, thở dốc, tím tái môi đầu chi",
+          "Ngất xỉu, mất ý thức, co giật hoặc lơ mơ bất thường",
+          "Yếu liệt tay chân một bên, méo miệng, nói ngọng đột ngột",
+          "Chảy máu nhiều không cầm, chấn thương nặng hoặc tai nạn",
+          "Sưng môi lưỡi, nổi mề đay kèm khó thở sau ăn/uống thuốc (nghi phản vệ)",
+          "Sốt cao li bì kèm cứng gáy hoặc đau bụng dữ dội đột ngột"
+        ],
+        "exampleSymptomsEn": [
+          "Severe chest pain or pressure",
+          "Severe shortness of breath or cyanosis",
+          "Loss of consciousness, fainting, or seizures",
+          "Sudden one-sided weakness, facial droop, or slurred speech",
+          "Uncontrolled heavy bleeding or major trauma",
+          "Signs of anaphylaxis (lip/tongue swelling with breathing difficulty)",
+          "High fever with stiff neck/confusion or sudden severe abdominal pain"
+        ],
+        "suggestedDepartmentCode": "CAP_CUU",
+        "suggestedDepartmentNameVi": "Khoa Cấp cứu",
+        "locationLabelVi": "Tầng 1, Khu A (room-101) — Mở cửa 24/7",
+        "requiresUrgentEscalation": true,
+        "requiresPhysicianOrder": false,
+        "explanationVi": "Đây là các dấu hiệu cảnh báo cần phân loại và can thiệp y khoa khẩn cấp ngay lập tức; không chờ đăng ký khám ngoại trú hay đợi giờ hành chính.",
+        "actionNoteVi": "Đến thẳng Khoa Cấp cứu (Tầng 1, Khu A, room-101) hoặc gọi ngay 115."
+      },
+      {
+        "guidanceId": "SYM-INTERNAL-GENERAL",
+        "urgencyLevel": "routine_outpatient",
+        "symptomGroupVi": "Triệu chứng nội khoa nhẹ đến vừa (không nguy kịch)",
+        "symptomGroupEn": "Non-urgent general internal medicine symptoms",
+        "exampleSymptomsVi": [
+          "Sốt nhẹ đến vừa, ớn lạnh không kèm lơ mơ hay khó thở",
+          "Ho khan, ho có đờm, đau rát họng, nghẹt mũi",
+          "Đau đầu nhẹ kéo dài, chóng mặt nhẹ, mệt mỏi",
+          "Đau thượng vị, ợ chua, buồn nôn hoặc rối loạn tiêu hóa nhẹ",
+          "Tiểu buốt, tiểu rắt nhẹ không sốt cao"
+        ],
+        "exampleSymptomsEn": [
+          "Mild-to-moderate fever without confusion or dyspnea",
+          "Cough, sore throat, nasal congestion",
+          "Mild persistent headache, mild dizziness, fatigue",
+          "Epigastric discomfort, heartburn, mild GI upset",
+          "Mild urinary discomfort without high fever"
+        ],
+        "suggestedDepartmentCode": "NOI_TONG_HOP",
+        "suggestedDepartmentNameVi": "Khoa Nội tổng hợp",
+        "locationLabelVi": "Tầng 2, Khu A (room-204) — Thứ Hai – Thứ Bảy 07:00–16:30",
+        "requiresUrgentEscalation": false,
+        "requiresPhysicianOrder": false,
+        "explanationVi": "Phù hợp để bác sĩ nội khoa thăm khám nguyên nhân, kê đơn điều trị bảo tồn hoặc chỉ định xét nghiệm máu/siêu âm cơ bản. Nếu triệu chứng đột ngột trở nặng ngoài giờ làm việc, hãy chuyển sang Khoa Cấp cứu / 115.",
+        "actionNoteVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A) rồi lên Khoa Nội tổng hợp (Tầng 2, Khu A)."
+      },
+      {
+        "guidanceId": "SYM-INTERNAL-CHRONIC-FOLLOWUP",
+        "urgencyLevel": "routine_outpatient",
+        "symptomGroupVi": "Theo dõi bệnh mạn tính & tái khám đơn thuốc nội khoa",
+        "symptomGroupEn": "Chronic disease monitoring & internal medicine follow-up",
+        "exampleSymptomsVi": [
+          "Tái khám kiểm soát huyết áp, nhịp tim ổn định",
+          "Tái khám đái tháo đường, kiểm tra đường huyết định kỳ",
+          "Hết thuốc điều trị bệnh mạn tính cần bác sĩ đánh giá lại đơn",
+          "Đọc lại kết quả xét nghiệm ngoại trú đã làm theo hẹn"
+        ],
+        "exampleSymptomsEn": [
+          "Routine blood pressure or heart rate follow-up",
+          "Diabetes and glycemic control check-up",
+          "Chronic medication review and refill evaluation",
+          "Reviewing scheduled outpatient lab results"
+        ],
+        "suggestedDepartmentCode": "NOI_TONG_HOP",
+        "suggestedDepartmentNameVi": "Khoa Nội tổng hợp",
+        "locationLabelVi": "Tầng 2, Khu A (room-204) — Thứ Hai – Thứ Bảy 07:00–16:30",
+        "requiresUrgentEscalation": false,
+        "requiresPhysicianOrder": false,
+        "explanationVi": "Khoa Nội tổng hợp quản lý điều trị lâu dài và hẹn tái khám ngoại trú cho bệnh nhân nội khoa. Mang theo đơn thuốc cũ hoặc kiểm tra trước lịch hẹn ở Tab 2 trên Cổng bệnh nhân.",
+        "actionNoteVi": "Kiểm tra Tab 2 Cổng bệnh nhân và xác nhận tái khám tại Quầy Tiếp nhận (Tầng 1, Khu A)."
+      },
+      {
+        "guidanceId": "SYM-SURGICAL-WOUND-INJURY",
+        "urgencyLevel": "routine_outpatient",
+        "symptomGroupVi": "Vấn đề ngoại khoa, chăm sóc vết mổ & chấn thương phần mềm nhẹ",
+        "symptomGroupEn": "General surgery issues, post-op wound care, and minor soft-tissue injuries",
+        "exampleSymptomsVi": [
+          "Thay băng, rửa vết thương hoặc cắt chỉ sau phẫu thuật",
+          "Đau, sưng nhẹ tại vết mổ cũ cần bác sĩ kiểm tra (không chảy máu ồ ạt)",
+          "Bong gân nhẹ, sưng đau phần mềm sau va chạm mức độ nhẹ",
+          "Khối u nhỏ dưới da, hạch/u phần mềm, nghi thoát vị bẹn hoặc sỏi mật cần khám ngoại khoa"
+        ],
+        "exampleSymptomsEn": [
+          "Post-operative dressing change or suture removal",
+          "Routine surgical wound check without severe bleeding",
+          "Minor sprain or soft-tissue swelling after mild bump",
+          "Subcutaneous lump, hernia evaluation, or non-urgent surgical consult"
+        ],
+        "suggestedDepartmentCode": "NGOAI_TONG_HOP",
+        "suggestedDepartmentNameVi": "Khoa Ngoại tổng hợp",
+        "locationLabelVi": "Tầng 3, Khu A (room-305) — Thứ Hai – Thứ Bảy 07:00–16:30",
+        "requiresUrgentEscalation": false,
+        "requiresPhysicianOrder": false,
+        "explanationVi": "Phù hợp để bác sĩ ngoại khoa đánh giá tình trạng liền vết thương, xử lý chăm sóc ngoại trú hoặc tư vấn hướng can thiệp. Nếu chảy máu nhiều, biến dạng chi hoặc đau dữ dội, hãy vào Khoa Cấp cứu / 115.",
+        "actionNoteVi": "Đăng ký tại Quầy Tiếp nhận (Tầng 1, Khu A) và đi Thang máy chính lên Tầng 3, Khu A."
+      },
+      {
+        "guidanceId": "SYM-IMAGING-ORDERED",
+        "urgencyLevel": "diagnostic_with_order",
+        "symptomGroupVi": "Thực hiện X-quang, Siêu âm, CT hoặc MRI theo chỉ định bác sĩ",
+        "symptomGroupEn": "Physician-ordered X-ray, Ultrasound, CT, or MRI",
+        "exampleSymptomsVi": [
+          "Đã có phiếu chỉ định chụp X-quang phổi hoặc xương khớp từ bác sĩ",
+          "Cần siêu âm kiểm tra lại theo hẹn tái khám của bác sĩ điều trị",
+          "Đã được bác sĩ chỉ định chụp CT Scanner hoặc MRI"
+        ],
+        "exampleSymptomsEn": [
+          "Have a doctor's X-ray referral slip",
+          "Scheduled follow-up ultrasound ordered by clinician",
+          "Physician-ordered CT or MRI scan"
+        ],
+        "suggestedDepartmentCode": "CHAN_DOAN_HINH_ANH",
+        "suggestedDepartmentNameVi": "Khoa Chẩn đoán hình ảnh",
+        "locationLabelVi": "Tầng 1, Khu C (Phạm vi Imaging) — Thứ Hai – Thứ Bảy 07:00–16:30",
+        "requiresUrgentEscalation": false,
+        "requiresPhysicianOrder": true,
+        "explanationVi": "Khoa Chẩn đoán hình ảnh thực hiện kỹ thuật cận lâm sàng dựa trên chỉ định của bác sĩ, không thay thế bước khám ban đầu. Nếu bạn chưa khám bác sĩ và có triệu chứng mới, hãy bắt đầu ở Khoa Nội tổng hợp, Khoa Ngoại tổng hợp hoặc Khoa Cấp cứu (nếu khẩn cấp).",
+        "actionNoteVi": "Hoàn tất thanh toán/BHYT tại Quầy Thu ngân/BHYT (nếu có) rồi sang Khu C Tầng 1 nộp phiếu chỉ định."
+      },
+      {
+        "guidanceId": "SYM-ICU-INPATIENT-INQUIRY",
+        "urgencyLevel": "inpatient_critical",
+        "symptomGroupVi": "Hỏi thông tin thăm bệnh nhân đang điều trị Hồi sức tích cực",
+        "symptomGroupEn": "Inpatient ICU transfer or family visiting inquiry",
+        "exampleSymptomsVi": [
+          "Người bệnh nặng đã được chuyển từ Cấp cứu/khoa lâm sàng sang nằm Hồi sức",
+          "Người nhà cần tìm đường và giờ thăm bệnh tại Khoa Hồi sức"
+        ],
+        "exampleSymptomsEn": [
+          "Patient transferred to ICU for continuous monitoring",
+          "Family inquiry about ICU location and visiting rules"
+        ],
+        "suggestedDepartmentCode": "HOI_SUC",
+        "suggestedDepartmentNameVi": "Khoa Hồi sức",
+        "locationLabelVi": "Tầng 1, Khu B (room-102) — Theo dõi 24/7; giờ thăm 10:30–11:30 & 16:30–18:00",
+        "requiresUrgentEscalation": false,
+        "requiresPhysicianOrder": false,
+        "explanationVi": "Khoa Hồi sức chỉ tiếp nhận bệnh nhân nặng qua chuyển khoa nội viện và kiểm soát ra vào nghiêm ngặt để chống nhiễm khuẩn. Nếu người bệnh đang ở nhà hoặc ngoài phòng khám xuất hiện triệu chứng nguy kịch, phải đến Khoa Cấp cứu hoặc gọi 115.",
+        "actionNoteVi": "Người nhà đến khu vực Khoa Hồi sức (Tầng 1, Khu B, room-102) đúng khung giờ thăm và đăng ký tại bàn điều dưỡng."
+      }
+    ]
+  }
+}

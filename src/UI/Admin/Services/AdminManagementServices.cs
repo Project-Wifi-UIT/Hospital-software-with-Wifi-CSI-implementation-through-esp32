@@ -5,6 +5,20 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
+internal sealed record DepartmentChoice(string? Name, string DisplayName)
+{
+    public static readonly DepartmentChoice None = new(null, "Không thuộc khoa");
+    public static IEnumerable<DepartmentChoice> Registration =>
+        DepartmentCatalog.Public.Departments.Select(d => new DepartmentChoice(d.Name, d.DisplayName));
+
+    public static string Label(string? name) => string.IsNullOrWhiteSpace(name)
+        ? None.DisplayName
+        : DepartmentCatalog.Public.Departments.FirstOrDefault(d =>
+            string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? name;
+
+    public override string ToString() => DisplayName;
+}
+
 // Hop dong doc danh sach nhat ky he thong, xem chi tiet theo ma va ghi nhan thao tac quan tri.
 public interface IAdminLogService : IAdminLogReader
 {
@@ -385,7 +399,8 @@ public sealed class SimulatedUserManagementService : IUserManagementService
                     a.StaffId.Contains(search, StringComparison.OrdinalIgnoreCase)
                     || a.FullName.Contains(search, StringComparison.OrdinalIgnoreCase)
                     || a.Email.Contains(search, StringComparison.OrdinalIgnoreCase)
-                    || a.Department.Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || a.Department?.Contains(search, StringComparison.OrdinalIgnoreCase) == true
+                    || DepartmentChoice.Label(a.Department).Contains(search, StringComparison.OrdinalIgnoreCase)
                     || a.Role.Contains(search, StringComparison.OrdinalIgnoreCase));
             }
 

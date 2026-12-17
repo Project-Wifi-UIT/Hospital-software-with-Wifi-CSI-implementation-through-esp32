@@ -11,7 +11,7 @@ namespace HospitalUsers.Services;
 public static class Validation
 {
     public static readonly string[] Roles = ["Doctor", "Nurse"];
-    public static readonly string[] Departments = ["Cấp cứu", "Nội tổng hợp", "Ngoại tổng hợp", "Hồi sức", "CNTT"];
+    public static string[] Departments => DepartmentCatalog.Public.Departments.Select(d => d.Name).ToArray();
     public static string EmailDomain => "hospitalX.vn";
     // Kiem tra ma nhan vien theo mau BV-XXXX..XXXXXXX.
     public static bool IsStaffId(string value) => Regex.IsMatch(value, @"\ABV-[A-Z0-9]{4,7}\z");
@@ -35,7 +35,8 @@ public static class Validation
         if (name.Length is < 2 or > 50 || !Regex.IsMatch(name, @"\A[\p{L}\p{M}]+(?: [\p{L}\p{M}]+)*\z"))
             errors["FullName"] = "Họ tên từ 2–50 ký tự, chỉ gồm chữ cái và khoảng trắng.";
         if (!IsEmail(input.Email.Trim())) errors["Email"] = "Nhập email do bệnh viện cung cấp cho mỗi nhân viên";
-        if (input.Department is not null && !Departments.Contains(input.Department)) errors["Department"] = "Vui lòng chọn khoa trong danh sách.";
+        if (input.Department is not null && !DepartmentCatalog.Public.Departments.Any(d => d.Name == input.Department))
+            errors["Department"] = "Vui lòng chọn khoa trong danh sách.";
         if (input.RequestedRole is null || !Roles.Contains(input.RequestedRole)) errors["Role"] = "Vui lòng chọn vai trò công tác.";
         if (!Regex.IsMatch(input.Phone.Trim(), @"\A0[35789][0-9]{8}\z")) errors["Phone"] = "Nhập 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.";
         string p = input.Password;

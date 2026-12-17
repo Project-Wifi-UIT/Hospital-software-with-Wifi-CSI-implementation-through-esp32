@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using HospitalApi;
 using HospitalEvidence;
 using Microsoft.Extensions.Configuration;
 
@@ -70,6 +71,30 @@ try
     Check(!(summary with { EventJson = summary.EventJson.Insert(1, "\"REJECTEDCOUNT\":1,") }).IsValid(), "reject case-insensitive duplicate field");
 
     await VerifierChecks.Run(authority, now, input, outcome, summary);
+    var assistantContext = new PatientAssistantAuditContext(Guid.NewGuid(), "BN-202601", "qa", "allowed",
+        "guard", "qa_allowed", "allowed", null, null);
+    var assistantDecisionSubmission = AuditEventFactory.CreateAssistantDecision(assistantContext, now);
+    var assistantOutcomeSubmission = AuditEventFactory.CreateAssistantOutcome(assistantContext with
+    {
+        Stage = "response",
+        Reason = "response_finished",
+        ResponseId = "mistral-response-1",
+        HttpStatus = 200
+    }, now);
+    var assistantDecision = ToSubmittedEvent(assistantDecisionSubmission);
+    var assistantOutcome = ToSubmittedEvent(assistantOutcomeSubmission);
+    foreach (var (submission, item) in new[]
+             {
+                 (assistantDecisionSubmission, assistantDecision),
+                 (assistantOutcomeSubmission, assistantOutcome)
+             })
+    {
+        var assistantReceipt = authority.Issue(item, now);
+        Check(item.IsValid() && authority.Verify(new(item, assistantReceipt)) &&
+            EvidenceStore.VerifyRetry(new(item, assistantReceipt), item, rotated) == (200, assistantReceipt),
+            $"Actual API PatientAssistant {JsonNode.Parse(submission.EventJson)!["eventType"]} event passes evidence issue, verify, and retry");
+    }
+    await VerifierChecks.Run(authority, now, assistantDecision, assistantOutcome, summary);
     bool rejected = false;
     try { authority.Issue(input, now.AddMinutes(3)); }
     catch (InvalidOperationException) { rejected = true; }
@@ -85,6 +110,9 @@ finally
 if (args.Length != 0 && args is not ["--sql"])
     throw new ArgumentException("Expected no arguments or --sql for the local integration checks.");
 await CertificateChecks.Run(args is ["--sql"]);
+
+static SubmittedEvent ToSubmittedEvent(EvidenceSubmission submission) =>
+    new(submission.EventId, submission.RequestId, submission.RecordedAtUtc, submission.EventJson);
 
 ReceiptAuthority Configure(string active)
 {

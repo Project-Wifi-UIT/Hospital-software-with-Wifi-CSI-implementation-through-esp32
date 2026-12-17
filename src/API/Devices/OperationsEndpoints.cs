@@ -56,6 +56,7 @@ public static class OperationsEndpoints
                 ? Results.Ok(new ApiResult(true, "Đã bỏ phân công phòng."))
                 : Results.Conflict(new ApiResult(false, "Điều dưỡng hiện không có phân công phòng phù hợp."));
         });
+        if (scopedEnabled) CsiConsole.Map(app, authenticated, admin);
         // Nhan ban ghi CSI tho tu thiet bi da cau hinh khoa rieng, khong dung JWT nguoi dung.
         app.MapPost("/api/csi/records", async (HttpContext ctx, DeviceApiKeyValidator keys, IOperationsRepository repo,
             ScopedAuthority scoped, IWorkflowStore workflow, TimeProvider clock) =>
@@ -106,6 +107,10 @@ public static class OperationsEndpoints
         {
             if (!CsiRules.IsName(room) || limit is < 1 or > 100) return Results.BadRequest(new CsiResponse(false, "Phòng hoặc số bản ghi không hợp lệ."));
             var user = Current(ctx);
+            if (ctx.Request.Query.ContainsKey("summary"))
+                return ctx.Request.Query["summary"].ToString() != "true" ? Results.BadRequest()
+                    : !scopedEnabled ? Results.StatusCode(403)
+                    : await CsiConsole.Summary(ctx, room, limit ?? 20, scoped, workflow, configuration, clock);
             if (scopedEnabled)
             {
                 if (user.IsAdmin || user.ApprovalStatus != "APPROVED" || repo is not IScopedAccountRepository scopedRepo)

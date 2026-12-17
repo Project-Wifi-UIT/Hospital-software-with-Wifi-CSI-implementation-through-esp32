@@ -52,6 +52,7 @@ public static class ApiHost
     {
         var builder = WebApplication.CreateBuilder(args);
         bool clinicalEnabled = builder.Configuration.GetValue<bool>("Clinical:Enabled");
+        bool assistantEnabled = builder.Configuration.GetValue<bool>("PatientAssistant:Enabled");
         if (clinicalEnabled && builder.Configuration["Clinical:AccessFile"] is { Length: > 0 } accessFile)
             builder.Configuration.AddJsonFile(Path.GetFullPath(accessFile), optional: false, reloadOnChange: true);
         builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 16384);
@@ -96,8 +97,40 @@ public static class ApiHost
         builder.Services.AddScoped<AuthService>();
         builder.Services.AddScoped<AdminService>();
         builder.Services.AddSingleton<IFhirObservationService>(sp => new FhirObservationService(sp.GetRequiredService<TimeProvider>()));
-        bool auditEnabled = clinicalEnabled && builder.Configuration.GetValue<bool>("Audit:Enabled");
+        // Tro ly cong benh nhan cung tham gia audit: bat Audit khi clinical HOAC assistant duoc bat.
+        bool auditEnabled = (clinicalEnabled || assistantEnabled) && builder.Configuration.GetValue<bool>("Audit:Enabled");
         if (auditEnabled) AuditDelivery.Register(builder.Services, builder.Configuration);
+        if (assistantEnabled)
+        {
+            // Dich vu cong benh nhan: kho phien rieng (JWE aud "HospitalPatientPortal"), kho ho so gia lap
+            // va proxy Mistral chi dang ky khi bat co. Token nhan vien va benh nhan khong dung chung store.
+            builder.Services.AddSingleton<IPatientPortalStore>(sp => new PatientPortalStore(sp.GetRequiredService<TimeProvider>()));
+            builder.Services.AddSingleton(sp => new PatientSessionStore(sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<JwtTokenManager>(), sp.GetRequiredService<IPatientPortalStore>()));
+            // Ket noi kho danh muc tinh va dich vu audit/evidence that cho tro ly cong benh nhan.
+            builder.Services.AddSingleton<IPatientAssistantReferenceStore, PatientAssistantReferenceStore>();
+            builder.Services.AddSingleton<IPatientAssistantAuditSink>(sp => new PatientAssistantAudit(
+                sp.GetService<AuditDelivery>(),
+                sp.GetRequiredService<TimeProvider>()));
+            builder.Services.AddSingleton<IPatientAssistantLlmClient, MistralPatientAssistantClient>();
+            builder.Services.AddSingleton<PatientAssistantService>();
+            // Khong redirect, khong cookie; timeout rieng tung cuoc goi, gioi han buffer phan hoi 64 KiB.
+            builder.Services.AddHttpClient("MistralPatientAssistant", client =>
+            {
+                client.MaxResponseContentBufferSize = 65536;
+                client.Timeout = Timeout.InfiniteTimeSpan;
+            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        }
+        // Kho doc nhat ky quan tri tro ly cong benh nhan: luon dang ky, khong phu thuoc co bat assistant.
+        // Che do doc: Audit:Enabled -> SQL (ke ca khi assistant tat), nguoc lai neu assistant bat -> bo nho, con lai -> disabled.
+        // Seam raw SQL dang ky rieng de smoke test co the thay bang gia lap ma van kiem thu anh xa that.
+        builder.Services.AddSingleton<IPatientAssistantAuditSqlExecutor, SqlPatientAssistantAuditSqlExecutor>();
+        builder.Services.AddSingleton(sp => new PatientAssistantAuditStore(
+            sp.GetRequiredService<IConfiguration>(),
+            sp.GetRequiredService<IPatientAssistantAuditSqlExecutor>(),
+            sp.GetService<AuditReplayProof>() ?? new AuditReplayProof(sp.GetRequiredService<IDataProtectionProvider>()),
+            sp.GetService<IPatientAssistantAuditSink>(),
+            sp.GetService<ILogger<PatientAssistantAuditStore>>()));
         if (clinicalEnabled)
         {
             bool phase2 = builder.Configuration.GetValue<bool>("Clinical:Phase2:Enabled");
@@ -111,7 +144,8 @@ public static class ApiHost
         }
         if (clinicalEnabled && builder.Configuration.GetValue<bool>("Clinical:RunRotationWorker"))
             builder.Services.AddHostedService<ClinicalRotationWorker>();
-        // Gioi han tan suat theo IP: 12 yeu cau/phut cho xac thuc, 60 yeu cau/phut cho luong thiet bi CSI-FHIR va 120 yeu cau/phut cho toan API.
+        // Gioi han tan suat theo IP: 12 yeu cau/phut cho xac thuc, 60 yeu cau/phut cho luong thiet bi CSI-FHIR,
+        // 20 yeu cau/phut cho tro ly cong benh nhan va 120 yeu cau/phut cho toan API.
         builder.Services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = 429;
@@ -120,6 +154,24 @@ public static class ApiHost
                 var ctx = rejection.HttpContext;
                 if (ObservationAudit.For(ctx) is { } audit)
                     await (await audit.HandleRateLimitedAsync()).ExecuteAsync(ctx);
+                else if (ctx.Request.Path.StartsWithSegments("/api/patient-assistant", StringComparison.OrdinalIgnoreCase)
+                    || ctx.Request.Path.StartsWithSegments("/api/patient", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Tuyen cong benh nhan nam ngoai ObservationAudit: tra JSON 429 co X-Request-ID, khong co noi dung nhay cam.
+                    var patientRequestId = Guid.NewGuid();
+                    ctx.Response.Headers["X-Request-ID"] = patientRequestId.ToString("D");
+                    ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                    await ctx.Response.WriteAsJsonAsync(new PatientAssistantApiResponse(
+                        false,
+                        "Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.",
+                        patientRequestId,
+                        null,
+                        PatientAssistantVerdicts.NotEvaluated,
+                        PatientAssistantPromptTopics.Unclassified,
+                        null,
+                        null,
+                        false));
+                }
             };
             o.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
@@ -127,6 +179,10 @@ public static class ApiHost
             o.AddPolicy("device-csi", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
                 { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
+            if (assistantEnabled)
+                o.AddPolicy("patient-assistant", context => RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+                    { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
             o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
@@ -200,6 +256,8 @@ public static class ApiHost
 
         // Cac tuyen cong khai kiem tra trang thai va xac thuc dang ky/dang nhap/TOTP.
         app.MapGet("/", () => Results.Content(StatusPageHtml, "text/html; charset=utf-8"));
+        var departmentCatalog = DepartmentCatalog.Public;
+        app.MapGet("/api/departments", () => Results.Ok(departmentCatalog));
         app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
         static IResult Reply((ApiResult Result, int Status) r) => Results.Json(r.Result, statusCode: r.Status);
         app.MapPost("/api/auth/register", async (Registration input, AuthenticatorService auth) => Reply(await auth.Register(input))).RequireRateLimiting("auth");
@@ -296,7 +354,8 @@ public static class ApiHost
                 ? await next(context) : Results.Json(new ApiResult(false, "Tài khoản này không có quyền quản trị."), statusCode: 403));
         admin.MapGet("/account-access", async (HttpContext ctx, ScopedAuthority authority) =>
             Results.Ok(new AccountAccess(scopedEnabled, scopedEnabled
-                ? await authority.ManagementAppointmentsAsync(Current(ctx), await authority.ReadAsync(ctx.RequestAborted)) : [])));
+                ? await authority.ManagementAppointmentsAsync(Current(ctx), await authority.ReadAsync(ctx.RequestAborted),
+                    includeAssistantAudit: ctx.Request.Query["includeAssistantAudit"] == "true") : [])));
         admin.MapGet("/users", (HttpContext ctx, IUserRepository users) =>
             ScopedAuthorityEndpoints.ListAccounts(ctx, users, scopedEnabled));
         admin.MapGet("/users/activity", (HttpContext ctx, IOperationsRepository repository, ScopedAuthority authority, long? id) =>
@@ -322,11 +381,16 @@ public static class ApiHost
         });
         OperationsEndpoints.Map(app, authenticated, admin, scopedEnabled);
         HandoffEndpoints.Map(authenticated);
+        // Nhat ky quan tri tro ly cong benh nhan nam trong nhom /api/admin da xac thuc san
+        // (ke thua Tailscale, lock pham vi, admin cu va 401 token benh nhan).
+        PatientAssistantEndpoints.MapAdmin(admin, scopedEnabled);
         if (clinicalEnabled)
         {
             ClinicalEndpoints.Map(authenticated);
             ClinicalGrantEndpoints.Map(admin);
         }
+        // Cac tuyen cong benh nhan map TRUC TIEP tren app, NGOAI nhom /api da xac thuc cua nhan vien.
+        if (assistantEnabled) PatientAssistantEndpoints.Map(app);
         return app;
     }
 

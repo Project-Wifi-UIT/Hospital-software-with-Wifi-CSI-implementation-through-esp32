@@ -29,6 +29,23 @@ partial class PatientPortalForm
     private Button btnTabPrivacy = null!;
     private Panel pnlNavDivider = null!;
 
+    private Button btnTabAssistant = null!;
+    private Panel pnlSecAssistant = null!;
+    private Panel pnlAssistantMessages = null!;
+    private TableLayoutPanel tlpAssistantFeed = null!;
+    private Panel pnlAssistantComposer = null!;
+    private TableLayoutPanel tblComposerLayout = null!;
+    private Panel pnlComposerInputCol = null!;
+    private FlowLayoutPanel flpComposerActions = null!;
+    private TextBox txtAssistantInput = null!;
+    private Label lblAssistantCharCount = null!;
+    private Label lblAssistantInputError = null!;
+    private Button btnAssistantSend = null!;
+    private Button btnAssistantReset = null!;
+    private Panel pnlAssistantQuickBar = null!;
+    private FlowLayoutPanel flpAssistantPrompts = null!;
+    private Panel pnlAssistantBanner = null!;
+
     private Panel pnlSectionHost = null!;
     private Panel pnlSecProfile = null!;
     private TableLayoutPanel tblProfileLayout = null!;
@@ -266,7 +283,8 @@ partial class PatientPortalForm
         btnTabProfile = CreateNavButton("btnTabProfile", "1. Thông tin cá nhân (FHIR R4)", 3);
         btnTabCare = CreateNavButton("btnTabCare", "2. Hồ sơ điều trị & Lịch tái khám", 4);
         btnTabPrivacy = CreateNavButton("btnTabPrivacy", "3. Quyền đồng thuận & Lịch sử truy cập", 5);
-        flpNavTabs.Controls.AddRange([btnTabProfile, btnTabCare, btnTabPrivacy]);
+        btnTabAssistant = CreateNavButton("btnTabAssistant", "4. Trợ lý hướng dẫn", 6);
+        flpNavTabs.Controls.AddRange([btnTabProfile, btnTabCare, btnTabPrivacy, btnTabAssistant]);
         pnlNavBar.Controls.Add(flpNavTabs);
 
         pnlNavDivider = new Panel
@@ -406,7 +424,7 @@ partial class PatientPortalForm
             BorderStyle = BorderStyle.FixedSingle,
             GridColor = CardBorder,
             EnableHeadersVisualStyles = false,
-            TabIndex = 6
+            TabIndex = 7
         };
         grdLichSuTruyCap.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(234, 244, 255);
         grdLichSuTruyCap.ColumnHeadersDefaultCellStyle.ForeColor = Navy;
@@ -432,6 +450,8 @@ partial class PatientPortalForm
         tblPrivacyLayout.Controls.Add(pnlAccessHistoryCard, 0, 1);
         pnlSecPrivacy.Controls.Add(tblPrivacyLayout);
 
+        InitializeAssistantSection();
+        pnlSectionHost.Controls.Add(pnlSecAssistant);
         pnlSectionHost.Controls.Add(pnlSecPrivacy);
         pnlSectionHost.Controls.Add(pnlSecCare);
         pnlSectionHost.Controls.Add(pnlSecProfile);
@@ -453,6 +473,101 @@ partial class PatientPortalForm
         Content.PerformLayout();
         ResumeLayout(false);
         PerformLayout();
+    }
+
+    private void InitializeAssistantSection()
+    {
+        pnlSecAssistant = new Panel
+        {
+            Name = nameof(pnlSecAssistant), Dock = DockStyle.Fill, BackColor = Color.White, Visible = false
+        };
+        pnlAssistantMessages = new Panel
+        {
+            Name = nameof(pnlAssistantMessages), Dock = DockStyle.Fill, AutoScroll = true, BorderStyle = BorderStyle.FixedSingle
+        };
+        tlpAssistantFeed = new TableLayoutPanel
+        {
+            Name = nameof(tlpAssistantFeed), Dock = DockStyle.Top, AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 0
+        };
+        tlpAssistantFeed.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        pnlAssistantMessages.Controls.Add(tlpAssistantFeed);
+
+        pnlAssistantComposer = new Panel
+        {
+            Name = nameof(pnlAssistantComposer), Dock = DockStyle.Bottom, AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Color.FromArgb(248, 251, 255),
+            Padding = new Padding(12, 10, 12, 10)
+        };
+        tblComposerLayout = CreateTwoColumnLayout(nameof(tblComposerLayout), 100, 0);
+        tblComposerLayout.ColumnStyles[1].SizeType = SizeType.AutoSize;
+        pnlComposerInputCol = new Panel
+        {
+            Name = nameof(pnlComposerInputCol), Dock = DockStyle.Top, AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink
+        };
+        txtAssistantInput = new TextBox
+        {
+            Name = nameof(txtAssistantInput), Dock = DockStyle.Top, Multiline = true, AcceptsReturn = true,
+            MaxLength = 1000, ScrollBars = ScrollBars.Vertical, WordWrap = true, Font = new Font("Segoe UI", 10F),
+            TabIndex = 8, AccessibleName = "Câu hỏi", PlaceholderText = "Enter để gửi, Shift+Enter để xuống dòng"
+        };
+        var meta = new FlowLayoutPanel { Name = "pnlComposerMetaRow", Dock = DockStyle.Top, AutoSize = true };
+        lblAssistantCharCount = new Label
+        {
+            Name = nameof(lblAssistantCharCount), Text = "0 / 1000 ký tự", ForeColor = Muted, AutoSize = true, UseMnemonic = false
+        };
+        lblAssistantInputError = new Label
+        {
+            Name = nameof(lblAssistantInputError), ForeColor = Red, AutoSize = true, UseMnemonic = false, Visible = false
+        };
+        meta.Controls.AddRange([lblAssistantCharCount, lblAssistantInputError]);
+        pnlComposerInputCol.Controls.AddRange([meta, txtAssistantInput]);
+        flpComposerActions = new FlowLayoutPanel
+        {
+            Name = nameof(flpComposerActions), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.TopDown, WrapContents = false
+        };
+        btnAssistantSend = CreateNavButton(nameof(btnAssistantSend), "Gửi câu hỏi", 9);
+        StyleNavButton(btnAssistantSend, true);
+        btnAssistantReset = CreateNavButton(nameof(btnAssistantReset), "Cuộc trò chuyện mới", 10);
+        flpComposerActions.Controls.AddRange([btnAssistantSend, btnAssistantReset]);
+        tblComposerLayout.Controls.Add(pnlComposerInputCol, 0, 0);
+        tblComposerLayout.Controls.Add(flpComposerActions, 1, 0);
+        pnlAssistantComposer.Controls.Add(tblComposerLayout);
+
+        pnlAssistantQuickBar = new Panel
+        {
+            Name = nameof(pnlAssistantQuickBar), Dock = DockStyle.Top, AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(0, 8, 0, 8)
+        };
+        flpAssistantPrompts = new FlowLayoutPanel
+        {
+            Name = nameof(flpAssistantPrompts), Dock = DockStyle.Top, AutoSize = true, WrapContents = true
+        };
+        AddPrompt("btnChipBooking", "Đặt lịch & tái khám", "Tôi cần làm gì để đặt lịch tái khám?");
+        AddPrompt("btnChipInfoChange", "Đổi thông tin / Đồng thuận", "Tôi cập nhật thông tin và quyền đồng thuận ở đâu?");
+        AddPrompt("btnChipWayfinding", "Chỉ đường Nội tổng hợp", "Xin chỉ đường đến khoa Nội tổng hợp.");
+        AddPrompt("btnChipSymptoms", "Triệu chứng nhẹ khám khoa nào?", "Tôi có triệu chứng nhẹ, nên đến khoa nào?");
+        AddPrompt("btnChipOwnDataQa", "Hỏi đáp hồ sơ của tôi", "Lịch tái khám tiếp theo trong hồ sơ của tôi là khi nào?");
+        pnlAssistantQuickBar.Controls.Add(flpAssistantPrompts);
+        pnlAssistantQuickBar.Controls.Add(new Label
+        {
+            Name = "lblQuickPromptHint", Text = "Gợi ý câu hỏi nhanh", Dock = DockStyle.Top,
+            UseMnemonic = false, AutoSize = true, ForeColor = Muted
+        });
+
+        pnlAssistantBanner = CreateCardPanel(nameof(pnlAssistantBanner), Color.FromArgb(234, 244, 255), CardBorder);
+        pnlAssistantBanner.Padding = new Padding(12, 6, 12, 6);
+        AddStripe(pnlAssistantBanner, Blue);
+        var body = AssistantLabel(assistantService is null
+            ? "Trợ lý chỉ khả dụng khi máy chủ API bật PatientAssistant:Enabled. Khẩn cấp, gọi 115."
+            : "Không thể đặt lịch hay sửa hồ sơ thay bạn. Khẩn cấp, gọi 115 hoặc đến Khoa Cấp cứu (24/7).", Navy);
+        body.Name = "lblAssistantBannerBody";
+        var title = AssistantLabel("Trợ lý hướng dẫn bệnh nhân (Chỉ đọc — Không chẩn đoán)", Navy, true);
+        title.Name = "lblAssistantBannerTitle";
+        pnlAssistantBanner.Controls.AddRange([body, title]);
+        pnlSecAssistant.Controls.AddRange([pnlAssistantMessages, pnlAssistantComposer, pnlAssistantQuickBar, pnlAssistantBanner]);
     }
 
     private static Label CreateBadgeLabel(string name, Color backColor, Color foreColor) => new()

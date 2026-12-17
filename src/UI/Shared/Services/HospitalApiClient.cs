@@ -8,12 +8,19 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
-public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IUserManagementService, IAdminLogReader, IDoctorObservationService, IDisposable
+public interface IPatientAssistantAuditReader
+{
+    Task<PatientAssistantAdminAuditResponse> GetPatientAssistantAuditAsync(User admin, Guid? requestId = null);
+}
+
+public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IUserManagementService, IAdminLogReader, IPatientAssistantAuditReader, IDoctorObservationService, IDisposable
 {
     public const string Unavailable = "Không thể kết nối máy chủ bệnh viện. Hãy kiểm tra Internet và thử lại.";
     private readonly HttpClient http;
+    internal string BaseUrl => http.BaseAddress!.AbsoluteUri;
     private string? token;
     internal Guid? AccountAppointmentId { get; set; }
+    internal bool AuditOnly { get; set; }
     internal bool ScopedAccounts { get; private set; }
 
     async Task<IReadOnlyList<AdminSystemLogEntry>> IAdminLogReader.GetLogsAsync(User admin, string? keyword,
@@ -37,6 +44,15 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
         return (await ReadAccountActivityAsync(FormattableString.Invariant($"?id={id}"))).SingleOrDefault();
     }
 
+    public async Task<PatientAssistantAdminAuditResponse> GetPatientAssistantAuditAsync(User admin, Guid? requestId = null)
+    {
+        var query = requestId is Guid id ? $"?requestId={id:D}" : "";
+        using var response = await SendAsync(HttpMethod.Get, "api/admin/patient-assistant/audit" + query);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException(ErrorFor(response.StatusCode));
+        var audit = await response.Content.ReadFromJsonAsync<PatientAssistantAdminAuditResponse>();
+        return audit?.Entries is not null ? audit : throw new InvalidOperationException(Unavailable);
+    }
+
     private async Task<AdminSystemLogEntry[]> ReadAccountActivityAsync(string query)
     {
         using var response = await SendAsync(HttpMethod.Get, "api/admin/users/activity" + query);
@@ -47,10 +63,11 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
     internal async Task<AccountAccess> GetAccountAccessAsync()
     {
         AccountAppointmentId = null;
+        AuditOnly = false;
         ScopedAccounts = false;
         try
         {
-            using var response = await SendAsync(HttpMethod.Get, "api/admin/account-access");
+            using var response = await SendAsync(HttpMethod.Get, "api/admin/account-access?includeAssistantAudit=true");
             if (!response.IsSuccessStatusCode) throw new InvalidOperationException(ErrorFor(response.StatusCode));
             var access = await response.Content.ReadFromJsonAsync<AccountAccess>() ?? throw new InvalidOperationException(Unavailable);
             ScopedAccounts = access.Scoped;
@@ -181,7 +198,7 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
     {
         try { using var response = await SendAsync(HttpMethod.Post, "api/auth/logout"); }
         catch (Exception ex) when (IsNetworkFailure(ex)) { }
-        finally { token = null; AccountAppointmentId = null; ScopedAccounts = false; }
+        finally { token = null; AuditOnly = false; AccountAppointmentId = null; ScopedAccounts = false; }
     }
 
     // Ung dung gui JWT de may chu giai ma va kiem tra.
@@ -454,7 +471,9 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
         if (path.StartsWith("api/admin/", StringComparison.Ordinal))
         {
             request.Headers.Add("X-Hospital-Client-Version", typeof(HospitalApiClient).Assembly.GetName().Version!.ToString(3));
-            if (AccountAppointmentId is Guid id && path.StartsWith("api/admin/users", StringComparison.Ordinal))
+            if (AccountAppointmentId is Guid id &&
+                (path.StartsWith("api/admin/users", StringComparison.Ordinal) ||
+                 path.StartsWith("api/admin/patient-assistant/audit", StringComparison.Ordinal)))
                 request.Headers.Add("X-Authority-Appointment", id.ToString("N"));
         }
         if (body is not null) request.Content = JsonContent.Create(body);

@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\API\HospitalApi.csproj" />
     <ProjectReference Include="..\..\..\src\Audit_Evidence\HospitalEvidence\HospitalEvidence.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />

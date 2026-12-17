@@ -97,7 +97,8 @@ public partial class AccountManagementForm : AppForm
                 bool match = a.StaffId.Contains(keyword, StringComparison.OrdinalIgnoreCase)
                              || a.FullName.Contains(keyword, StringComparison.OrdinalIgnoreCase)
                              || a.Email.Contains(keyword, StringComparison.OrdinalIgnoreCase)
-                             || a.Department.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                             || a.Department?.Contains(keyword, StringComparison.OrdinalIgnoreCase) == true
+                             || DepartmentChoice.Label(a.Department).Contains(keyword, StringComparison.OrdinalIgnoreCase)
                              || FormatRole(a.Role).Contains(keyword, StringComparison.OrdinalIgnoreCase);
                 if (!match) return false;
             }
@@ -115,7 +116,7 @@ public partial class AccountManagementForm : AppForm
                 acc.StaffId,
                 acc.FullName,
                 acc.Email,
-                acc.Department,
+                DepartmentChoice.Label(acc.Department),
                 FormatRole(acc.Role),
                 statusText);
 
@@ -194,7 +195,7 @@ public partial class AccountManagementForm : AppForm
         string selfNotice = isSelf ? "  [Tài khoản đang đăng nhập — Không thể tự chặn hoặc tự xóa]" : "";
 
         lblSelectedInfo.Text =
-            $"Đang chọn: {selected.FullName} ({selected.StaffId})  |  Khoa: {selected.Department}  |  Vai trò: {FormatRole(selected.Role)}  |  SĐT: {selected.Phone}  |  Đăng nhập gần nhất: {lastLoginText}{selfNotice}{deleteNotice}";
+            $"Đang chọn: {selected.FullName} ({selected.StaffId})  |  Khoa: {DepartmentChoice.Label(selected.Department)}  |  Vai trò: {FormatRole(selected.Role)}  |  SĐT: {selected.Phone}  |  Đăng nhập gần nhất: {lastLoginText}{selfNotice}{deleteNotice}";
 
         btnChanBoChan.Text = isBlocked ? "Bỏ chặn tài khoản" : "Chặn tài khoản";
 
@@ -262,7 +263,7 @@ public partial class AccountManagementForm : AppForm
         }
 
         var confirm = MessageBox.Show(this,
-            $"CẢNH BÁO: Bạn có chắc chắn muốn XÓA tài khoản {selected.FullName} ({selected.StaffId}) khỏi hệ thống?\n\nEmail: {selected.Email}\nKhoa: {selected.Department}\n\nThao tác này không thể hoàn tác.",
+            $"CẢNH BÁO: Bạn có chắc chắn muốn XÓA tài khoản {selected.FullName} ({selected.StaffId}) khỏi hệ thống?\n\nEmail: {selected.Email}\nKhoa: {DepartmentChoice.Label(selected.Department)}\n\nThao tác này không thể hoàn tác.",
             "Xác nhận xóa tài khoản",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning,

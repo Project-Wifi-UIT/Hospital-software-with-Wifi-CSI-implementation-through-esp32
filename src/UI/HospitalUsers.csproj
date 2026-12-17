@@ -16,6 +16,7 @@
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
     <PackageReference Include="QRCoder" Version="1.8.1" />
     <PackageReference Include="fo-dicom.Imaging.Desktop" Version="5.2.6" />
+    <InternalsVisibleTo Include="HospitalApi.SmokeTests" />
     <InternalsVisibleTo Include="HospitalUsers.ImagingSmokeTests" />
   </ItemGroup>
   <ItemGroup>

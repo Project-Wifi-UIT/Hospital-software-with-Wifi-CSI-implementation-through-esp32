@@ -10,6 +10,7 @@ public partial class PatientLoginForm : AppForm
 {
     // SubmitAsync goi service de xac thuc thong tin benh nhan.
     private readonly IPatientAuthService service;
+    private PatientPortalService? offlineFallbackService;
     // SetBusy va SubmitAsync dung busy de ngan gui trung va dong form khi dang xu ly.
     private bool busy;
 
@@ -61,7 +62,17 @@ public partial class PatientLoginForm : AppForm
         SetBusy(true);
 
         // result chua ket qua dang nhap de SubmitAsync hien loi hoac mo ho so.
-        var result = await service.LoginAsync(txtMaBenhNhan.Text, txtMatKhauBenhNhan.Text);
+        string identifier = txtMaBenhNhan.Text;
+        string password = txtMatKhauBenhNhan.Text;
+        IPatientAuthService authService = service;
+        var result = await authService.LoginAsync(identifier, password);
+        if (!result.Success && service is PatientPortalApiService apiService && apiService.EndpointUnavailable)
+        {
+            offlineFallbackService ??= new PatientPortalService();
+            authService = offlineFallbackService;
+            result = await offlineFallbackService.LoginAsync(identifier, password);
+        }
+        bool usingFallback = ReferenceEquals(authService, offlineFallbackService) && offlineFallbackService is not null;
         txtMatKhauBenhNhan.Clear();
         SetBusy(false);
 
@@ -81,10 +92,13 @@ public partial class PatientLoginForm : AppForm
 
         chkHienMatKhau.Checked = false;
         Hide();
-        var portalService = service as IPatientPortalService ?? new PatientPortalService();
-        using (var portal = new PatientPortalForm(result.Patient, portalService))
+        var portalService = usingFallback
+            ? offlineFallbackService!
+            : authService as IPatientPortalService ?? new PatientPortalService();
+        using (var portal = new PatientPortalForm(result.Patient, portalService,
+                   usingFallback ? null : service as IPatientAssistantService))
             portal.ShowDialog(this);
-        await service.LogoutAsync();
+        await authService.LogoutAsync();
         Show();
         txtMatKhauBenhNhan.Focus();
     }

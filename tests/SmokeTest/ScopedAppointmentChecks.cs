@@ -79,6 +79,7 @@ internal static class ScopedAppointmentChecks
             settings.AddRange([prefix + "AccountId=" + id, prefix + "Scopes:0=" + (id == 8 ? "Surgery" : "Imaging")]);
             // A 0.9.1 configured root Owner can have only a named unit in People.
             if (id is 9 or 10) settings.Add(prefix + "Scopes:1=Surgery");
+            if (id == 10) settings.Add(prefix + "Scopes:2=DA_LIEU");
         }
         foreach (var (id, account, role, power) in configured)
         {
@@ -185,6 +186,27 @@ internal static class ScopedAppointmentChecks
         }
         Task<JsonElement> Decide(Guid grant, string operation, int actor, Guid appointment, int expected) =>
             Send(HttpMethod.Post, $"{grants}/{grant}/{operation}", actor, expected, appointment: appointment);
+
+        if (accountChecksOnly)
+        {
+            async Task IssueDepartment(string scope, string departmentCode, int status, int actor = 1, int target = 10)
+            {
+                var result = await Send(HttpMethod.Post, grants, actor, status, new
+                {
+                    targetStaffId = users.Users[target].StaffId, role = "Administrator", capabilities = "ManageAccounts",
+                    delegable = "None", scope, departmentCode, validUntil = dayEnd.AddMinutes(-1), kind = "Appointment"
+                }, owner);
+                if (status == 201 && result.GetProperty("id").GetGuid() == Guid.Empty)
+                    throw new Exception("Missing department grant ID.");
+            }
+            foreach (var code in new[] { "UNKNOWN", "CNTT", "da_lieu", "*", "" })
+                await IssueDepartment(code, code, 400);
+            await IssueDepartment("DA_LIEU", "TIM_MACH", 400);
+            await IssueDepartment("DA_LIEU", "DA_LIEU", 403, actor: 99);
+            await IssueDepartment("DA_LIEU", "DA_LIEU", 403, target: 8);
+            await IssueDepartment("DA_LIEU", "DA_LIEU", 201);
+            await Issue(1, owner, 10, "Administrator", "ManageAccounts", "None", scope: "Surgery");
+        }
 
         await Issue(1, owner, 1, "Administrator", "ManageAccounts", "None", 403);
         await Issue(99, owner, 2, "Administrator", "ManageAccounts", "None", 403);

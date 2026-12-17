@@ -1,6 +1,7 @@
 // Thu bam phim, chuyen man hinh va xu ly mat ket noi SQL.
 // Chi dung voi database thu rieng; script co dung va mo lai container thu.
 using System.Reflection;
+using System.Runtime.InteropServices;
 using HospitalUsers.Data;
 using HospitalUsers.Forms;
 using HospitalUsers.Services;
@@ -8,7 +9,7 @@ using HospitalUsers.Services;
 namespace HospitalUsers.Diagnostics;
 
 // Kiem thu tuong tac ban phim (Tab/Enter/Escape), chuyen form va mat ket noi SQL
-internal static class UiWorkflowTest
+internal static partial class UiWorkflowTest
 {
     // Khoi chay form an thuc thi kich ban UI va ghi ui-test.txt
     internal static void Run(string output)
@@ -24,6 +25,169 @@ internal static class UiWorkflowTest
         };
         Application.Run(host);
     }
+    private sealed class DashboardReader : IAdminLogReader, IPatientAssistantAuditReader
+    {
+        public Guid Id { get; } = Guid.NewGuid();
+        public Guid? Inspected { get; private set; }
+
+        public Task<IReadOnlyList<Models.AdminSystemLogEntry>> GetLogsAsync(Models.User admin,
+            string? keyword = null, string? severity = null, string? status = null) =>
+            Task.FromResult<IReadOnlyList<Models.AdminSystemLogEntry>>(
+                [new("account", DateTimeOffset.UtcNow, "TEST", "Test", "Admin", "Login",
+                    "INFO", "SUCCESS", null, "/login", "", "{}", "")]);
+
+        public Task<Models.AdminSystemLogEntry?> GetLogByIdAsync(Models.User admin, string logId) =>
+            throw new InvalidOperationException("Unexpected account lookup.");
+
+        public Task<Models.PatientAssistantAdminAuditResponse> GetPatientAssistantAuditAsync(
+            Models.User admin, Guid? requestId = null)
+        {
+            Inspected = requestId;
+            var decision = new Models.PatientAssistantAdminAuditEvent(Guid.NewGuid(), Id, DateTimeOffset.UtcNow,
+                "decision", Guid.NewGuid(), "guard", "emergency", "allow", "emergency",
+                "emergency_escalated", null, null, false, null);
+            var outcome = decision with { EventId = Guid.NewGuid(), EventType = "outcome",
+                Stage = "response", PolicyDecision = null, HttpStatus = 200 };
+            return Task.FromResult(new Models.PatientAssistantAdminAuditResponse("memory",
+                [new(Id, outcome.RecordedAtUtc, decision.ResourceId, decision.PromptTopicClass,
+                    decision.GuardVerdict, 200, null, true, false, null, "CRITICAL", "SUCCESS", decision, outcome)]));
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowRect(Rectangle bounds)
+    {
+        public int Left = bounds.Left, Top = bounds.Top, Right = bounds.Right, Bottom = bounds.Bottom;
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint SendMessageW(nint window, uint message, nuint wParam, ref WindowRect lParam);
+
+    private static void CheckAssistantDashboard(Models.User admin)
+    {
+        var reader = new DashboardReader();
+        using var form = new AdminDashboardForm(admin, logService: reader) { ShowInTaskbar = false, Opacity = 0 };
+        form.Show();
+        Application.DoEvents();
+        var grid = C<DataGridView>(form, "grdLogs");
+        var source = C<ComboBox>(form, "cboNguonLog");
+        var filters = C<TableLayoutPanel>(form, "tblLogFilters");
+        var info = C<TableLayoutPanel>(form, "tblAdminInfo");
+        var summary = C<Label>(form, "lblLogSummary");
+        var body = C<Panel>(form, "pnlBody");
+        int originalDpi = form.DeviceDpi;
+        CheckWidths(originalDpi);
+        Rectangle originalBounds = form.Bounds;
+        int targetDpi = originalDpi == 120 ? 96 : 120;
+        try
+        {
+            var scaledSize = Size.Round(originalBounds.Size * ((float)targetDpi / originalDpi));
+            ChangeDpi(targetDpi, new Rectangle(originalBounds.Location, scaledSize));
+            CheckWidths(targetDpi);
+        }
+        finally
+        {
+            ChangeDpi(originalDpi, originalBounds);
+        }
+        CheckWidths(originalDpi);
+
+        void ChangeDpi(int dpi, Rectangle bounds)
+        {
+            // Synthetic top-level transition only. Send synchronously so the suggested RECT stays valid.
+            const uint WM_DPICHANGED = 0x02E0;
+            var suggested = new WindowRect(bounds);
+            SendMessageW(form.Handle, WM_DPICHANGED, (nuint)(dpi | (dpi << 16)), ref suggested);
+            Application.DoEvents();
+            AssertDpi(dpi);
+        }
+
+        void AssertDpi(int expected)
+        {
+            if (form.DeviceDpi != expected)
+                throw new InvalidOperationException($"Expected dashboard DPI {expected}, got {form.DeviceDpi}.");
+        }
+
+        void CheckWidths(int dpi)
+        {
+            foreach (int width in new[] { 1260, 760, 800, 799, 1260 })
+                CheckLayout(width, dpi);
+        }
+
+        void CheckLayout(int width, int dpi)
+        {
+            // The native window frame still uses the monitor DPI during a synthetic transition.
+            Size client = form.LogicalToDeviceUnits(new Size(width, 740));
+            form.Size = client + (form.Size - form.ClientSize);
+            Application.DoEvents();
+            AssertDpi(dpi);
+            if (form.ClientSize != client)
+                throw new InvalidOperationException($"Expected dashboard client {client}, got {form.ClientSize} at {dpi} DPI.");
+            string size = $"requested {width}, actual {form.ClientSize} at {form.DeviceDpi} DPI";
+            bool narrow = form.ClientSize.Width < form.LogicalToDeviceUnits(800);
+            if (narrow != (width < 800) || info.ColumnCount != (narrow ? 1 : 3) ||
+                (narrow && filters.RowCount < 2) || (width == 1260 && filters.RowCount != 1))
+                throw new InvalidOperationException($"Unexpected dashboard layout ({size}, {info.ColumnCount} info columns, {filters.RowCount} filter rows).");
+
+            var controls = filters.Controls.Cast<Control>().ToArray();
+            if (!filters.Parent!.ClientRectangle.Contains(filters.Bounds) ||
+                controls.Length != 5 || controls.Any(c => !c.Visible || c.Width <= 0 || c.Height <= 0 ||
+                !filters.ClientRectangle.Contains(c.Bounds) ||
+                controls.Any(other => c != other && c.Bounds.IntersectsWith(other.Bounds))))
+                throw new InvalidOperationException($"Dashboard filters overlap or clip ({size}).");
+
+            if (!summary.Visible || string.IsNullOrWhiteSpace(summary.Text) ||
+                summary.Width <= 0 || summary.Height < summary.Font.Height ||
+                !grid.Visible || grid.Width <= 0 || grid.Height < grid.ColumnHeadersHeight + grid.RowTemplate.Height ||
+                !body.ClientRectangle.Contains(summary.Bounds) || !body.ClientRectangle.Contains(grid.Bounds) ||
+                summary.Bottom > grid.Top)
+                throw new InvalidOperationException($"Dashboard summary or grid obscured ({size}, summary {summary.Bounds}, grid {grid.Bounds}).");
+        }
+        void Expect(int count)
+        {
+            if (grid.Rows.Count != count)
+                throw new InvalidOperationException($"Expected {count} logs, got {grid.Rows.Count}.");
+        }
+        Expect(2);
+        source.SelectedIndex = 1;
+        Expect(1);
+        if (grid.Rows[0].Tag is not Models.AdminSystemLogEntry { LogId: "account" })
+            throw new InvalidOperationException("Account filter failed.");
+        source.SelectedIndex = 2;
+        Expect(1);
+        C<ComboBox>(form, "cboLocMucDo").SelectedIndex = 1;
+        Expect(0);
+        C<ComboBox>(form, "cboLocMucDo").SelectedIndex = 3;
+        Expect(1);
+        C<ComboBox>(form, "cboLocTrangThai").SelectedIndex = 3;
+        Expect(0);
+        C<ComboBox>(form, "cboLocTrangThai").SelectedIndex = 1;
+        Expect(1);
+        var style = grid.Rows[0].DefaultCellStyle;
+        if (style.Font?.Bold != true || style.ForeColor.R <= style.ForeColor.G ||
+            !C<Label>(form, "lblLogSummary").Text.Contains("memory"))
+            throw new InvalidOperationException("Critical assistant styling or memory warning missing.");
+        grid.CurrentCell = grid.Rows[0].Cells[0];
+        grid.Rows[0].Selected = true;
+        string? payload = null;
+        form.BeginInvoke(() =>
+        {
+            using var detail = Application.OpenForms.OfType<LogDetailForm>().SingleOrDefault();
+            if (detail is null) return;
+            payload = C<TextBoxBase>(detail, "txtPayload").Text;
+            detail.Close();
+        });
+        C<Button>(form, "btnKiemTraLog").PerformClick();
+        if (reader.Inspected != reader.Id || payload is null)
+            throw new InvalidOperationException("Assistant detail routing failed.");
+        using var document = System.Text.Json.JsonDocument.Parse(payload);
+        var json = document.RootElement;
+        if (json.GetProperty("requestId").GetGuid() != reader.Id ||
+            json.GetProperty("storageMode").GetString() != "memory" ||
+            json.GetProperty("decision").GetProperty("stage").GetString() != "guard" ||
+            json.GetProperty("outcome").GetProperty("httpStatus").GetInt32() != 200)
+            throw new InvalidOperationException("Invalid assistant detail payload.");
+    }
+
     internal static void CheckDashboardLogs()
     {
         var admin = new Models.User(1, "TEST", "Test administrator", "", null, null, null,
@@ -57,6 +221,8 @@ internal static class UiWorkflowTest
         if (LogDetailForm.FormatSeverity(null) != "Chưa ghi nhận" || LogDetailForm.FormatStatus(null) != "Chưa ghi nhận")
             throw new InvalidOperationException("Log details must label missing severity and status values.");
 
+        CheckAssistantDashboard(admin);
+
         var delayed = new PreviewLogChecks.DelayedLogService();
         using var refreshing = new AdminDashboardForm(admin, logService: delayed)
             { ShowInTaskbar = false, Opacity = 0 };
@@ -84,6 +250,7 @@ internal static class UiWorkflowTest
         grid.ClearSelection();
         if (toggle.Enabled || toggle.BackColor != Color.FromArgb(0, 108, 239))
             throw new InvalidOperationException("Clearing account selection must reset and disable the block action.");
+        CheckDepartmentWorkflows(admin);
     }
 
     // Helpers tim control theo ten, mo phong phim tat dialog, cho trang thai va chup anh

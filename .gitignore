@@ -93,3 +93,14 @@ docs/issues/friend-integration.md
 Desktop.ini
 Thumbs.db
 .DS_Store
+
+# Local tooling & non-project files (not related to GitHub repo)
+.github/mcp.json
+.github/skills/
+.skillshare/
+OutputTesting/
+Report/
+graphify-out/
+help
+nul
+skills-lock.json

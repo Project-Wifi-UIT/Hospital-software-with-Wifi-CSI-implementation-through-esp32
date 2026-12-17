@@ -37,7 +37,9 @@ public sealed record ManagedAccountSummary(
 
 public sealed record AccountAppointment(Guid Id, string Role, string Scope)
 {
-    public override string ToString() => $"{Role} ({Scope})";
+    public override string ToString() => DepartmentCatalog.Find(Scope) is { } department
+        ? $"{Role} — {department.Summary.DisplayName} ({Scope})"
+        : $"{Role} ({Scope})";
 }
 
 public sealed record AccountAccess(bool Scoped, AccountAppointment[] Appointments);

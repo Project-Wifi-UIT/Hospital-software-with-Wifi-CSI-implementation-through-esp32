@@ -43,6 +43,50 @@ public sealed class JwtTokenManager
         return CompactJwe.Encrypt(key, body);
     }
 
+    // Ma hoa JWT rieng cho cong benh nhan: aud "HospitalPatientPortal" va typ "patient".
+    // sub la ma benh nhan (1..32 ky tu), khong dung chung phien voi nhan vien.
+    public string IssuePatient(string patientId, DateTimeOffset expiry)
+    {
+        if (string.IsNullOrWhiteSpace(patientId) || patientId.Length > 32)
+            throw new ArgumentOutOfRangeException(nameof(patientId), "Patient id must be 1..32 characters.");
+        // now va body giong Issue nhung mang claims rieng biet cho cong benh nhan.
+        long now = clock.GetUtcNow().ToUnixTimeSeconds();
+        var body = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            iss = "HospitalApi", aud = "HospitalPatientPortal", typ = "patient", sub = patientId,
+            jti = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
+            iat = now, nbf = now, exp = expiry.ToUnixTimeSeconds()
+        });
+        return CompactJwe.Encrypt(key, body);
+    }
+
+    // Xac thuc JWE cua cong benh nhan: yeu cau dung aud "HospitalPatientPortal" va typ "patient".
+    // Token nhan vien (aud "HospitalUsers", khong typ) se khong bao gio qua ham nay.
+    public bool TryValidatePatient(string? token, out string patientId)
+    {
+        patientId = "";
+        if (token is null || token.Length is < 1 or > 2048) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(CompactJwe.Decrypt(key, token));
+            var p = doc.RootElement;
+            // Tu choi payload co khoa JSON trung lap giong TryValidate cua nhan vien.
+            if (p.EnumerateObject().Select(x => x.Name).Distinct().Count() != p.EnumerateObject().Count()) return false;
+            if (p.GetProperty("iss").GetString() != "HospitalApi"
+                || p.GetProperty("aud").GetString() != "HospitalPatientPortal"
+                || p.GetProperty("typ").GetString() != "patient") return false;
+            long now = clock.GetUtcNow().ToUnixTimeSeconds();
+            long start = p.GetProperty("nbf").GetInt64(), issued = p.GetProperty("iat").GetInt64(), end = p.GetProperty("exp").GetInt64();
+            if (start > now || issued > now || end <= now || start != issued || end <= issued || end - (decimal)issued > 28800) return false;
+            string? id = p.GetProperty("sub").GetString(), nonce = p.GetProperty("jti").GetString();
+            if (string.IsNullOrWhiteSpace(id) || id.Length > 32 || nonce?.Length != 64 || !nonce.All(Uri.IsHexDigit)) return false;
+            patientId = id;
+            return true;
+        }
+        catch (Exception ex) when (ex is CryptographicException or FormatException or JsonException or KeyNotFoundException or InvalidOperationException or OverflowException)
+        { return false; }
+    }
+
     // Xac thuc va giai ma JWE, sau do kiem tra claims va han toi da 8 gio.
     public bool TryValidate(string? token, out string staffId)
     {

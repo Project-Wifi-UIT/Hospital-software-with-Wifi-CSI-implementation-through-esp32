@@ -23,6 +23,7 @@ partial class AdminDashboardForm
     private Label lblAdminPhoneCaption = null!;
     private Label lblAdminPhoneValue = null!;
     private TableLayoutPanel tblLogFilters = null!;
+    private ComboBox cboNguonLog = null!;
     private TextBox txtTimKiemLog = null!;
     private ComboBox cboLocMucDo = null!;
     private ComboBox cboLocTrangThai = null!;
@@ -73,6 +74,7 @@ partial class AdminDashboardForm
         lblAdminPhoneCaption = new Label();
         lblAdminPhoneValue = new Label();
         tblLogFilters = new TableLayoutPanel();
+        cboNguonLog = new ComboBox();
         txtTimKiemLog = new TextBox();
         cboLocMucDo = new ComboBox();
         cboLocTrangThai = new ComboBox();
@@ -256,8 +258,9 @@ partial class AdminDashboardForm
         pnlAdminInfoCard.Controls.Add(tblAdminInfo);
 
         // Thanh tim kiem va loc danh sach Log he thong.
-        tblLogFilters.ColumnCount = 4;
-        tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44F));
+        tblLogFilters.ColumnCount = 5;
+        tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 16F));
+        tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28F));
         tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 21F));
         tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
         tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15F));
@@ -274,8 +277,17 @@ partial class AdminDashboardForm
         txtTimKiemLog.ForeColor = Color.FromArgb(21, 49, 89);
         txtTimKiemLog.Margin = new Padding(0, 2, 10, 2);
         txtTimKiemLog.Name = "txtTimKiemLog";
-        txtTimKiemLog.PlaceholderText = "Tìm theo Mã log, Người thực hiện, Hành động, IP...";
+        txtTimKiemLog.PlaceholderText = "Tìm nhật ký";
         txtTimKiemLog.TabIndex = 0;
+
+        cboNguonLog.Dock = DockStyle.Fill;
+        cboNguonLog.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboNguonLog.Font = new Font("Segoe UI", 9.75F, FontStyle.Regular);
+        cboNguonLog.ForeColor = Color.FromArgb(21, 49, 89);
+        cboNguonLog.Items.AddRange(["Tất cả nhật ký", "Nhật ký tài khoản", "Nhật ký Trợ lý bệnh nhân"]);
+        cboNguonLog.Name = "cboNguonLog";
+        cboNguonLog.SelectedIndex = 0;
+        cboNguonLog.TabIndex = 1;
 
         cboLocMucDo.Dock = DockStyle.Fill;
         cboLocMucDo.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -285,7 +297,7 @@ partial class AdminDashboardForm
         cboLocMucDo.Margin = new Padding(0, 2, 10, 2);
         cboLocMucDo.Name = "cboLocMucDo";
         cboLocMucDo.SelectedIndex = 0;
-        cboLocMucDo.TabIndex = 1;
+        cboLocMucDo.TabIndex = 2;
 
         cboLocTrangThai.Dock = DockStyle.Fill;
         cboLocTrangThai.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -295,7 +307,7 @@ partial class AdminDashboardForm
         cboLocTrangThai.Margin = new Padding(0, 2, 10, 2);
         cboLocTrangThai.Name = "cboLocTrangThai";
         cboLocTrangThai.SelectedIndex = 0;
-        cboLocTrangThai.TabIndex = 2;
+        cboLocTrangThai.TabIndex = 3;
 
         btnLamMoiLog.BackColor = Color.FromArgb(241, 246, 255);
         btnLamMoiLog.Cursor = Cursors.Hand;
@@ -306,14 +318,15 @@ partial class AdminDashboardForm
         btnLamMoiLog.ForeColor = Color.FromArgb(14, 98, 214);
         btnLamMoiLog.Margin = new Padding(0, 2, 0, 2);
         btnLamMoiLog.Name = "btnLamMoiLog";
-        btnLamMoiLog.TabIndex = 3;
+        btnLamMoiLog.TabIndex = 4;
         btnLamMoiLog.Text = "Làm mới";
         btnLamMoiLog.UseVisualStyleBackColor = false;
 
         tblLogFilters.Controls.Add(txtTimKiemLog, 0, 0);
-        tblLogFilters.Controls.Add(cboLocMucDo, 1, 0);
-        tblLogFilters.Controls.Add(cboLocTrangThai, 2, 0);
-        tblLogFilters.Controls.Add(btnLamMoiLog, 3, 0);
+        tblLogFilters.Controls.Add(cboNguonLog, 1, 0);
+        tblLogFilters.Controls.Add(cboLocMucDo, 2, 0);
+        tblLogFilters.Controls.Add(cboLocTrangThai, 3, 0);
+        tblLogFilters.Controls.Add(btnLamMoiLog, 4, 0);
 
         pnlHeader.Controls.Add(lblKicker);
         pnlHeader.Controls.Add(lblPageTitle);

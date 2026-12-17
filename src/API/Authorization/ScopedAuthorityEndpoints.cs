@@ -17,10 +17,13 @@ namespace HospitalApi;
 /// <param name="ValidUntil">Hạn UTC hữu hạn, nằm trong thời hạn của bổ nhiệm cha.</param>
 /// <param name="Kind">Appointment hoặc Delegation.</param>
 /// <param name="Reissues">Khóa bổ nhiệm cũ đã mất hiệu lực, nếu đây là lần cấp lại.</param>
+/// <param name="ValidFrom">Thời điểm bắt đầu quyền tạm thời.</param>
+/// <param name="Reason">Lý do cấp quyền tạm thời.</param>
+/// <param name="DepartmentCode">Mã khoa được phép bổ nhiệm, nếu cung cấp phải trùng khớp với Scope.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record AuthorityRequest(string? TargetStaffId, string Role, string Capabilities, string Delegable,
     string Scope, DateTimeOffset ValidUntil, string Kind, Guid? Reissues,
-    DateTimeOffset? ValidFrom = null, string? Reason = null);
+    DateTimeOffset? ValidFrom = null, string? Reason = null, string? DepartmentCode = null);
 
 internal static class ScopedAuthorityEndpoints
 {
@@ -141,7 +144,7 @@ internal static class ScopedAuthorityEndpoints
         IUserRepository users, TimeProvider clock, CancellationToken cancellationToken)
     {
         if (input.TargetStaffId is not { } targetStaffId || !Validation.IsStaffId(targetStaffId) ||
-            (input.Scope != "*" && !ScopedAuthority.ValidScope(input.Scope)) ||
+            !ScopedAuthority.ValidIssueScope(input.Scope, input.DepartmentCode) ||
             !Enum.TryParse<AuthorityKind>(input.Kind, out var kind) || kind.ToString() != input.Kind ||
             !Enum.TryParse<AuthorityRole>(input.Role, out var role) || role.ToString() != input.Role ||
             kind != AuthorityKind.Acting && input.ValidFrom is not null ||

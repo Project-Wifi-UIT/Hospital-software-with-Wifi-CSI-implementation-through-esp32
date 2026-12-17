@@ -26,6 +26,8 @@ public partial class AdminForm : AppForm
         this.admin = admin;
         this.service = service;
         InitializeComponent();
+        cboLocKhoa.Items.Add(DepartmentChoice.None);
+        cboLocKhoa.Items.AddRange(DepartmentChoice.Registration.ToArray());
         if (service is HospitalApiClient api)
         {
             var clinical = new Button { Text = "Quyền hồ sơ và phòng", AutoSize = true, Anchor = AnchorStyles.Top | AnchorStyles.Right };
@@ -74,6 +76,12 @@ public partial class AdminForm : AppForm
         lblThongBao.Text = "";
         var (users, error) = await service.LoadPendingAsync(admin);
         allPendingUsers = users ?? [];
+        // Older values remain filterable without becoming registration options.
+        var known = cboLocKhoa.Items.OfType<DepartmentChoice>().Select(d => d.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var user in allPendingUsers)
+            if (!string.IsNullOrWhiteSpace(user.Department) && known.Add(user.Department))
+                cboLocKhoa.Items.Add(new DepartmentChoice(user.Department, user.Department));
         ApplyFilter();
 
         lblThongBao.ForeColor = error is null ? Color.FromArgb(24, 114, 76) : Red;
@@ -87,7 +95,7 @@ public partial class AdminForm : AppForm
     private void ApplyFilter()
     {
         string keyword = txtTimKiem.Text.Trim();
-        string selectedDept = cboLocKhoa.SelectedIndex > 0 ? Convert.ToString(cboLocKhoa.SelectedItem) ?? "" : "";
+        var selectedDept = cboLocKhoa.SelectedItem as DepartmentChoice;
         string selectedRole = cboLocVaiTro.SelectedIndex > 0 ? Convert.ToString(cboLocVaiTro.SelectedItem) ?? "" : "";
 
         var filtered = allPendingUsers.Where(u =>
@@ -99,7 +107,8 @@ public partial class AdminForm : AppForm
                              || u.Email.Contains(keyword, StringComparison.OrdinalIgnoreCase);
                 if (!match) return false;
             }
-            if (!string.IsNullOrEmpty(selectedDept) && !string.Equals(u.Department, selectedDept, StringComparison.OrdinalIgnoreCase))
+            if (selectedDept is not null && !string.Equals(
+                string.IsNullOrWhiteSpace(u.Department) ? null : u.Department, selectedDept.Name, StringComparison.OrdinalIgnoreCase))
                 return false;
             if (!string.IsNullOrEmpty(selectedRole) && !string.Equals(u.RequestedRole, selectedRole, StringComparison.OrdinalIgnoreCase))
                 return false;
@@ -114,7 +123,7 @@ public partial class AdminForm : AppForm
                 u.StaffId,
                 u.FullName,
                 u.Email,
-                u.Department ?? "Không thuộc khoa",
+                DepartmentChoice.Label(u.Department),
                 u.RequestedRole ?? "Chưa chọn",
                 u.CreatedAt.ToString("dd/MM/yyyy"));
             grdYeuCauChoDuyet.Rows[rowIndex].Height = grdYeuCauChoDuyet.RowTemplate.Height;
@@ -142,7 +151,7 @@ public partial class AdminForm : AppForm
 
         lblChiTietHoSo.Text =
             $"Hồ sơ đang chọn: {user.FullName} ({user.StaffId})  |  SĐT: {user.Phone ?? "N/A"}  |  " +
-            $"Khoa: {user.Department ?? "Không thuộc khoa"}  |  Đề nghị: {user.RequestedRole}  |  " +
+            $"Khoa: {DepartmentChoice.Label(user.Department)}  |  Đề nghị: {user.RequestedRole}  |  " +
             $"Cam kết bảo mật: {(user.Consent ? "Đã đồng ý" : "Chưa đồng ý")}";
     }
 

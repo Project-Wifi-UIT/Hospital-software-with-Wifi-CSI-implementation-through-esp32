@@ -20,6 +20,9 @@ public partial class RegisterForm : AppForm
     {
         service = auth;
         InitializeComponent();
+        cboKhoaPhong.Items.Add(DepartmentChoice.None);
+        cboKhoaPhong.Items.AddRange(DepartmentChoice.Registration.ToArray());
+        cboKhoaPhong.SelectedIndex = 0;
         lnkThoaThuan.LinkClicked += (_, _) =>
         {
             using var agreement = new ConfidentialityForm();
@@ -64,9 +67,9 @@ public partial class RegisterForm : AppForm
     private string Value(string key) => fields[key].Text;
     private Registration Read()
     {
-        int department = ((ComboBox)fields["Department"]).SelectedIndex;
+        string? department = (cboKhoaPhong.SelectedItem as DepartmentChoice)?.Name;
         int role = ((ComboBox)fields["Role"]).SelectedIndex;
-        return new(Value("StaffId"), Value("FullName"), Value("Email"), department > 0 ? Validation.Departments[department - 1] : null,
+        return new(Value("StaffId"), Value("FullName"), Value("Email"), department,
             role > 0 ? Validation.Roles[role - 1] : null, Value("Phone"), Value("Password"), Value("Confirmation"), ((CheckBox)fields["Consent"]).Checked);
     }
     private void ValidateField(string key) => errors[key].Text = Validation.Register(Read()).GetValueOrDefault(key, "");
@@ -83,7 +86,9 @@ public partial class RegisterForm : AppForm
         btnDangKy.Enabled = btnHuy.Enabled = false;
         btnDangKy.Text = "Đang xử lý...";
         UseWaitCursor = true;
-        var result = await service.RegisterAsync(input);
+        var result = service is HospitalApiClient api
+            ? await api.RegisterWithDepartmentCheckAsync(input)
+            : await service.RegisterAsync(input);
         if (service is IOtpAuthService otp && (result.DeliveryTicket is not null || result.ChallengeId is not null))
             result = OtpForm.Complete(this, otp, result, input.Email);
         busy = false;

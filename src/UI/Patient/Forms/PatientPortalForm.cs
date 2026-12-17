@@ -11,10 +11,15 @@ public partial class PatientPortalForm : AppForm
     {
         Profile,
         Care,
-        Privacy
+        Privacy,
+        Assistant
     }
 
     private readonly IPatientPortalService portalService;
+    private readonly IPatientAssistantService? assistantService;
+    private readonly List<Label> assistantWrappableLabels = [];
+    private string? activeConversationId;
+    private int assistantScrollY;
     private PatientProfile currentPatient;
     private PortalSection activeSection = PortalSection.Profile;
     private bool busy;
@@ -33,7 +38,13 @@ public partial class PatientPortalForm : AppForm
 
     // Khoi tao Dashboard cong benh nhan voi ho so FHIR R4 va service tra cuu.
     public PatientPortalForm(PatientProfile patient, IPatientPortalService service)
+        : this(patient, service, service as IPatientAssistantService)
     {
+    }
+
+    public PatientPortalForm(PatientProfile patient, IPatientPortalService service, IPatientAssistantService? assistantService = null)
+    {
+        this.assistantService = assistantService;
         currentPatient = patient ?? throw new ArgumentNullException(nameof(patient));
         portalService = service ?? throw new ArgumentNullException(nameof(service));
 
@@ -43,13 +54,33 @@ public partial class PatientPortalForm : AppForm
         btnTabCare.Click += (_, _) => SelectSection(PortalSection.Care);
         btnTabPrivacy.Click += (_, _) => SelectSection(PortalSection.Privacy);
 
+        btnTabAssistant.Click += (_, _) => SelectSection(PortalSection.Assistant);
+        btnAssistantSend.Click += async (_, _) => await SendCurrentAssistantInputAsync();
+        btnAssistantReset.Click += async (_, _) => await ResetAssistantConversationAsync();
+        txtAssistantInput.TextChanged += (_, _) =>
+        {
+            lblAssistantCharCount.Text = $"{txtAssistantInput.TextLength} / 1000 ký tự";
+            lblAssistantCharCount.ForeColor = txtAssistantInput.TextLength >= 950 ? Red : Muted;
+            if (!string.IsNullOrWhiteSpace(txtAssistantInput.Text)) lblAssistantInputError.Visible = false;
+        };
+        txtAssistantInput.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter || e.Shift) return;
+            e.SuppressKeyPress = true;
+            await SendCurrentAssistantInputAsync();
+        };
+        ResetAssistantConversation();
+        SetBusy(false);
+
         btnLamMoi.Click += async (_, _) => await RefreshPatientDataAsync();
         btnXemFhirJson.Click += (_, _) => ShowFhirJsonPopup();
         btnDangXuat.Click += (_, _) => ConfirmAndLogout();
 
+        pnlSecAssistant.SizeChanged += (_, _) => UpdateAssistantViewport();
         Content.Resize += (_, _) => ApplyResponsiveLayout();
         Resize += (_, _) => ApplyResponsiveLayout();
         FormClosing += (_, e) => { if (busy) e.Cancel = true; };
+        FormClosed += (_, _) => RetireAssistantActions();
 
         BindPatient(currentPatient);
         SelectSection(PortalSection.Profile);
@@ -79,6 +110,11 @@ public partial class PatientPortalForm : AppForm
         float scale = Math.Max(1f, DeviceDpi / 96f);
         ScaleDataGridView(grdLichSuTruyCap, scale, header96: 40, row96: 38);
         grdLichSuTruyCap.Height = LogicalToDeviceUnits(240);
+        txtAssistantInput.MinimumSize = new Size(0, ScalePx(64));
+        txtAssistantInput.Height = ScalePx(68);
+        SizeButtonToText(btnAssistantSend, 118, 36, 24, 12);
+        SizeButtonToText(btnAssistantReset, 148, 34, 22, 10);
+        btnTabAssistant.Margin = ScalePadding(0, 2, 8, 2);
     }
 
     // Do du lieu ho so HL7 FHIR R4 vao toan bo 3 khu vuc cua Dashboard.
@@ -508,7 +544,11 @@ public partial class PatientPortalForm : AppForm
     // Chuyen doi giua 3 khu vuc Dashboard va cap nhat trang thai nut dieu huong.
     private void SelectSection(PortalSection section)
     {
+        if (activeSection == PortalSection.Assistant)
+            assistantScrollY = -pnlAssistantMessages.AutoScrollPosition.Y;
         activeSection = section;
+        pnlSecAssistant.Visible = section == PortalSection.Assistant;
+        StyleNavButton(btnTabAssistant, section == PortalSection.Assistant);
         pnlSecProfile.Visible = section == PortalSection.Profile;
         pnlSecCare.Visible = section == PortalSection.Care;
         pnlSecPrivacy.Visible = section == PortalSection.Privacy;
@@ -522,6 +562,11 @@ public partial class PatientPortalForm : AppForm
         StyleNavButton(btnTabPrivacy, section == PortalSection.Privacy);
 
         ApplyResponsiveLayout();
+        if (section == PortalSection.Assistant)
+        {
+            UpdateAssistantViewport();
+            pnlAssistantMessages.AutoScrollPosition = new Point(0, assistantScrollY);
+        }
     }
 
     private static void StyleNavButton(Button btn, bool active)
@@ -540,8 +585,12 @@ public partial class PatientPortalForm : AppForm
         try
         {
             var latest = await portalService.GetProfileAsync(currentPatient.PatientId);
-            if (latest is not null)
-                BindPatient(latest);
+            if (latest is null)
+            {
+                lblStatusInfo.Text = "Không thể tải hồ sơ. Hãy kiểm tra kết nối hoặc đăng nhập lại.";
+                return;
+            }
+            BindPatient(latest);
             lblStatusInfo.Text = $"Đã làm mới dữ liệu lúc {DateTime.Now:HH:mm:ss} • Nguồn: Cổng bệnh nhân (mô phỏng HL7 FHIR R4).";
         }
         finally
@@ -570,7 +619,9 @@ public partial class PatientPortalForm : AppForm
         try
         {
             var updated = await portalService.UpdateConsentAsync(currentPatient.PatientId, item.ConsentId, nextState);
-            if (updated is not null)
+            if (updated is null)
+                lblStatusInfo.Text = "Không thể cập nhật quyền đồng thuận. Hãy làm mới hồ sơ hoặc đăng nhập lại.";
+            else
             {
                 BindPatient(updated);
                 SelectSection(PortalSection.Privacy);
@@ -706,12 +757,16 @@ public partial class PatientPortalForm : AppForm
     private void SetBusy(bool value, string? statusText = null)
     {
         busy = value;
+        if (activeAssistantActions is not null) activeAssistantActions.Enabled = !value;
         btnLamMoi.Enabled = !value;
         btnXemFhirJson.Enabled = !value;
         btnDangXuat.Enabled = !value;
         btnTabProfile.Enabled = !value;
         btnTabCare.Enabled = !value;
         btnTabPrivacy.Enabled = !value;
+        btnTabAssistant.Enabled = !value;
+        flpAssistantPrompts.Enabled = txtAssistantInput.Enabled = btnAssistantSend.Enabled =
+            btnAssistantReset.Enabled = !value && assistantService is not null;
         UseWaitCursor = value;
         if (!string.IsNullOrWhiteSpace(statusText))
             lblStatusInfo.Text = statusText;
@@ -738,13 +793,16 @@ public partial class PatientPortalForm : AppForm
             pnlFooter.Padding = new Padding(headerPadX, LogicalToDeviceUnits(6), headerPadX, LogicalToDeviceUnits(8));
             pnlSectionHost.Padding = new Padding(hostPad, LogicalToDeviceUnits(12), hostPad, LogicalToDeviceUnits(12));
 
-            ConfigureResponsiveHeader(isNarrow);
+            pnlHeaderLeft.Visible = activeSection != PortalSection.Assistant;
+            ConfigureResponsiveHeader(isNarrow || activeSection == PortalSection.Assistant);
             ConfigureTwoColumnPair(tblProfileLayout, pnlFhirCoreCard, tblProfileRight, isNarrow, 58F, 42F, cardGap);
             ConfigureTwoColumnPair(tblCareLayout, pnlTreatmentCard, pnlSensorCard, isNarrow, 58F, 42F, cardGap);
 
-            int hostInnerW = Math.Max(LogicalToDeviceUnits(240), pnlSectionHost.ClientSize.Width - hostPad * 2);
+            int hostInnerW = Math.Max(LogicalToDeviceUnits(240), Content.ClientSize.Width - hostPad * 2);
 
-            int navAvailW = Math.Max(LogicalToDeviceUnits(200), pnlNavBar.ClientSize.Width - pnlNavBar.Padding.Horizontal);
+            ConfigureAssistantLayout(isNarrow, hostInnerW);
+
+            int navAvailW = Math.Max(LogicalToDeviceUnits(200), Content.ClientSize.Width - pnlNavBar.Padding.Horizontal);
             flpNavTabs.MaximumSize = new Size(navAvailW, 0);
 
             int headerLeftW = pnlHeaderLeft.ClientSize.Width > LogicalToDeviceUnits(80)
@@ -759,6 +817,9 @@ public partial class PatientPortalForm : AppForm
             int fallbackConsentTextW = Math.Max(LogicalToDeviceUnits(160),
                 hostInnerW - LogicalToDeviceUnits(isNarrow ? 180 : 210));
 
+            // Batch the label changes so each nested profile table reflows once.
+            var containers = wrappableLabels.Select(label => label.Parent!).Distinct().ToArray();
+            foreach (var container in containers) container.SuspendLayout();
             foreach (var lbl in wrappableLabels)
             {
                 if (lbl.IsDisposed) continue;
@@ -782,6 +843,7 @@ public partial class PatientPortalForm : AppForm
                 lbl.MaximumSize = new Size(Math.Max(LogicalToDeviceUnits(90), maxW), 0);
             }
 
+            foreach (var container in containers) container.ResumeLayout(true);
             Content.ResumeLayout(true);
             ResumeLayout(true);
             PerformLayout();
@@ -790,6 +852,331 @@ public partial class PatientPortalForm : AppForm
         {
             isUpdatingLayout = false;
         }
+    }
+
+    private void AddPrompt(string name, string caption, string prompt)
+    {
+        var button = CreateNavButton(name, caption, flpAssistantPrompts.Controls.Count);
+        button.Padding = new Padding(6, 2, 6, 2);
+        button.Click += (_, _) =>
+        {
+            txtAssistantInput.Text = prompt;
+            txtAssistantInput.SelectionStart = prompt.Length;
+            txtAssistantInput.Focus();
+        };
+        flpAssistantPrompts.Controls.Add(button);
+    }
+
+    private void UpdateAssistantViewport()
+    {
+        if (activeSection != PortalSection.Assistant || pnlSecAssistant.Width <= 0) return;
+        int width = pnlSecAssistant.ClientSize.Width;
+        ConfigureAssistantLayout(IsNarrowWindow, width);
+        int remaining = pnlSecAssistant.ClientSize.Height - pnlAssistantBanner.Height - pnlAssistantComposer.Height;
+        pnlAssistantQuickBar.Visible = remaining >= pnlAssistantQuickBar.GetPreferredSize(new Size(width, 0)).Height + ScalePx(115);
+    }
+
+    private void ConfigureAssistantLayout(bool narrow, int hostWidth)
+    {
+        bool assistant = activeSection == PortalSection.Assistant;
+        bool compact = assistant && ClientSize.Height < ScalePx(650);
+        pnlHeader.Visible = pnlFooter.Visible = !compact;
+        pnlAssistantComposer.Padding = ScalePadding(8, 3, 8, 3);
+        flpComposerActions.Margin = Padding.Empty;
+        btnAssistantSend.Padding = btnAssistantReset.Padding = ScalePadding(8, 2, 8, 2);
+        if (assistant) pnlHeader.Padding = ScalePadding(8, 0, 8, 0);
+        foreach (Button tab in flpNavTabs.Controls)
+            tab.Padding = assistant ? ScalePadding(7, 2, 7, 2) : ScalePadding(14, 7, 14, 7);
+        if (compact)
+        {
+            pnlSectionHost.Padding = ScalePadding(12, 2, 12, 2);
+            pnlNavBar.Padding = ScalePadding(12, 2, 12, 2);
+        }
+        flpAssistantPrompts.MaximumSize = new Size(hostWidth, 0);
+        if (tblComposerLayout.ColumnCount != (narrow ? 1 : 2))
+        {
+            tblComposerLayout.SuspendLayout();
+            tblComposerLayout.ColumnCount = narrow ? 1 : 2;
+            tblComposerLayout.RowCount = narrow ? 2 : 1;
+            tblComposerLayout.ColumnStyles.Clear();
+            tblComposerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            if (!narrow) tblComposerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tblComposerLayout.RowStyles.Clear();
+            tblComposerLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            if (narrow) tblComposerLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tblComposerLayout.SetCellPosition(flpComposerActions, narrow ? new(0, 1) : new(1, 0));
+            flpComposerActions.FlowDirection = narrow ? FlowDirection.LeftToRight : FlowDirection.TopDown;
+            flpComposerActions.WrapContents = narrow;
+            tblComposerLayout.ResumeLayout(true);
+        }
+
+        int width = Math.Max(ScalePx(220), hostWidth - SystemInformation.VerticalScrollBarWidth - ScalePx(8));
+        tlpAssistantFeed.SuspendLayout();
+        tlpAssistantFeed.MaximumSize = new Size(width, 0);
+        tlpAssistantFeed.Width = width;
+        foreach (TableLayoutPanel row in tlpAssistantFeed.Controls)
+        {
+            bool user = row.GetColumn(row.Controls[0]) == 1;
+            float percent = narrow ? (user ? 96 : 98) : (float)row.Tag!;
+            row.ColumnStyles[user ? 1 : 0].Width = percent;
+            row.ColumnStyles[user ? 0 : 1].Width = 100 - percent;
+        }
+        foreach (var label in assistantWrappableLabels)
+        {
+            int available = label.Parent == pnlAssistantBanner
+                ? hostWidth - pnlAssistantBanner.Padding.Horizontal
+                : (int)(width * (narrow ? .94 : .75)) - ScalePx(56);
+            label.MaximumSize = new Size(Math.Max(ScalePx(120), available), 0);
+        }
+        SizeAssistantActions((int)(width * (narrow ? .98 : .84)) - ScalePx(30));
+        tlpAssistantFeed.ResumeLayout(true);
+    }
+
+    private Label AssistantLabel(string text, Color color, bool bold = false)
+    {
+        var label = new Label
+        {
+            Text = text, ForeColor = color, AutoSize = true, Dock = DockStyle.Top,
+            Font = new Font("Segoe UI", 9.5F, bold ? FontStyle.Bold : FontStyle.Regular),
+            Padding = ScalePadding(3, 3, 3, 3), UseMnemonic = false
+        };
+        assistantWrappableLabels.Add(label);
+        label.Disposed += (_, _) => assistantWrappableLabels.Remove(label);
+        return label;
+    }
+
+    private void AddStripe(Panel panel, Color accent, bool right = false, bool emergency = false)
+    {
+        panel.Paint += (_, e) =>
+        {
+            int stripe = ScalePx(emergency ? 6 : 4);
+            using var brush = new SolidBrush(accent);
+            e.Graphics.FillRectangle(brush, right ? panel.Width - stripe : 0, 0, stripe, panel.Height);
+            if (!emergency) return;
+            using var pen = new Pen(Red, ScalePx(2)) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset };
+            e.Graphics.DrawRectangle(pen, 0, 0, panel.Width - 1, panel.Height - 1);
+        };
+    }
+
+    private Panel MessageCard(string name, Color fill, Color border, Color accent, params Control[] lines)
+    {
+        var card = CreateCardPanel(name, fill, border);
+        card.Padding = ScalePadding(14, 9, 14, 9);
+        AddStripe(card, accent, right: name == "pnlUserBubble", emergency: name == "pnlEmergency");
+        foreach (var line in lines.Reverse()) card.Controls.Add(line);
+        return card;
+    }
+
+    private Panel DisclaimerStrip(string text)
+    {
+        Color amber = Color.FromArgb(217, 119, 6);
+        return MessageCard("pnlDisclaimerStrip", Color.FromArgb(255, 248, 235), Color.FromArgb(232, 194, 122),
+            amber, AssistantLabel(text, Navy));
+    }
+
+    private Panel CreateWelcomeCard() =>
+        MessageCard("pnlAssistantWelcomeCard", Color.White, CardBorder, Blue,
+            AssistantLabel("Tôi có thể hướng dẫn gì cho bạn?", Navy, true),
+            AssistantLabel("Bạn có thể hỏi về lịch khám, đường đi, khoa phù hợp hoặc thông tin trong hồ sơ của mình.", Muted));
+
+    private Panel CreateUserBubbleCard(string text, DateTimeOffset at) =>
+        MessageCard("pnlUserBubble", Color.FromArgb(234, 244, 255), Color.FromArgb(185, 212, 246), Blue,
+            AssistantLabel($"Bạn ({currentPatient.PatientId}) • {at:HH:mm}", Blue, true), AssistantLabel(text, Navy));
+
+    private Panel CreateAssistantReplyCard(PatientAssistantResponse result)
+    {
+        var topic = AssistantLabel($"Trợ lý hướng dẫn • {result.PromptTopicClass}", Blue, true);
+        topic.BackColor = Color.FromArgb(234, 244, 255);
+        var lines = new List<Control> { topic };
+        AddAssistantContent(lines, result);
+        string id = result.RequestId ?? "";
+        lines.Add(AssistantLabel($"{result.GuardVerdict} • {result.PromptTopicClass} • {id[..Math.Min(id.Length, 8)]}", Muted));
+        return MessageCard("pnlAssistantReply", Color.FromArgb(249, 251, 255), CardBorder, Blue, lines.ToArray());
+    }
+
+    private Panel CreateRefusalCard(PatientAssistantResponse result) =>
+        MessageCard("pnlRefusal", Color.FromArgb(246, 248, 251), Color.FromArgb(203, 216, 234), Muted,
+            AssistantLabel("Ngoài phạm vi • off_topic", Muted, true), AssistantLabel(AssistantPlainText(result.Message), Navy),
+            AssistantLabel("Hãy hỏi về lịch khám, đường đi, lựa chọn khoa hoặc hồ sơ của bạn.", Muted));
+
+    private Label AlertBadge(string text)
+    {
+        var badge = AssistantLabel(text, Color.White, true);
+        badge.BackColor = Red;
+        return badge;
+    }
+
+    private Panel CreateEmergencyCard(PatientAssistantResponse result, bool isAuditDegraded503)
+    {
+        var location = AssistantLabel("Khoa Cấp cứu — Tầng 1, Khu A, room-101, 24/7", Navy, true);
+        location.BackColor = Color.White;
+        string disclaimer = string.IsNullOrWhiteSpace(result.Disclaimer)
+            ? "Trợ lý không chẩn đoán và không thay thế nhân viên y tế." : AssistantPlainText(result.Disclaimer);
+        return MessageCard("pnlEmergency", Color.FromArgb(255, 248, 248), Red, Red,
+            AlertBadge(isAuditDegraded503 ? "HTTP 503 • KHẨN CẤP 115" : "KHẨN CẤP • GỌI 115 NGAY"),
+            AssistantLabel("CẢNH BÁO KHẨN CẤP — GỌI NGAY 115 HOẶC ĐẾN KHOA CẤP CỨU", Red, true),
+            location, AssistantLabel(WithoutDisclaimer(result.Message, disclaimer), Navy),
+            DisclaimerStrip(disclaimer),
+            AssistantLabel($"X-Request-ID: {result.RequestId}", Muted));
+    }
+
+    private Panel CreateServiceErrorCard(PatientAssistantResponse result) =>
+        result.IsEmergency ? CreateEmergencyCard(result, true) :
+        MessageCard("pnlAssistantError", Color.FromArgb(255, 248, 248), Color.FromArgb(236, 196, 200), Red,
+            AlertBadge($"HTTP {result.HttpStatus} • Dịch vụ gián đoạn"), AssistantLabel(AssistantPlainText(result.Message), Navy),
+            AssistantLabel("Vui lòng liên hệ Quầy Tiếp nhận (Tầng 1, Khu A).", Navy),
+            AssistantLabel($"X-Request-ID: {result.RequestId}", Muted));
+
+    private Panel CreateLoadingPlaceholderCard() =>
+        MessageCard("pnlAssistantLoading", Color.FromArgb(245, 249, 255), CardBorder, Blue,
+            AssistantLabel("Đang xử lý câu hỏi... Đang kiểm tra an toàn và đối chiếu hướng dẫn bệnh viện.", Muted));
+
+    private void AppendCard(Panel card, float percent = 84, bool user = false)
+    {
+        var row = CreateTwoColumnLayout("tblAssistantRow", user ? 100 - percent : percent, user ? percent : 100 - percent);
+        row.Tag = percent;
+        row.Margin = ScalePadding(0, 4, 0, 4);
+        row.Controls.Add(card, user ? 1 : 0, 0);
+        tlpAssistantFeed.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        tlpAssistantFeed.Controls.Add(row, 0, tlpAssistantFeed.RowCount++);
+        UpdateAssistantViewport();
+        int bottom = pnlAssistantMessages.DisplayRectangle.Height;
+        pnlAssistantMessages.AutoScrollPosition = new Point(0, bottom);
+        if (!user && row.Height > pnlAssistantMessages.ClientSize.Height)
+            pnlAssistantMessages.AutoScrollPosition = new Point(0, row.Top);
+    }
+
+    private void RemoveLastCard()
+    {
+        int index = tlpAssistantFeed.RowCount - 1;
+        tlpAssistantFeed.Controls[index].Dispose();
+        tlpAssistantFeed.RowStyles.RemoveAt(index);
+        tlpAssistantFeed.RowCount = index;
+    }
+
+    private async Task ResetAssistantConversationAsync()
+    {
+        if (busy || IsDisposed || Disposing) return;
+        var conversationId = activeConversationId;
+        ResetAssistantConversation();
+        if (conversationId is null || assistantService is not IPatientAssistantResetService reset) return;
+
+        SetBusy(true, "Đang xóa cuộc trò chuyện...");
+        int status;
+        try
+        {
+            status = await reset.ResetConversationAsync(conversationId);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or ObjectDisposedException)
+        {
+            status = 503;
+        }
+        finally
+        {
+            if (!IsDisposed && !Disposing) SetBusy(false);
+        }
+
+        if (IsDisposed || Disposing) return;
+        if (status == 401)
+        {
+            MessageBox.Show(this, "Phiên đã hết hạn. Vui lòng đăng nhập lại.", "Cổng bệnh nhân",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Close();
+            return;
+        }
+        lblStatusInfo.Text = status switch
+        {
+            204 => "Đã xóa cuộc trò chuyện.",
+            404 => "Đã bắt đầu cuộc trò chuyện mới trên thiết bị này.",
+            _ => "Đã xóa trên thiết bị này. Chưa xác nhận được việc xóa trên máy chủ."
+        };
+        txtAssistantInput.Focus();
+    }
+
+    private void ResetAssistantConversation()
+    {
+        if (busy) return;
+        RetireAssistantActions();
+        activeConversationId = null;
+        assistantScrollY = 0;
+        txtAssistantInput.Clear();
+        lblAssistantInputError.Visible = false;
+        while (tlpAssistantFeed.RowCount > 0) RemoveLastCard();
+        AppendCard(CreateWelcomeCard());
+        if (activeSection == PortalSection.Assistant) txtAssistantInput.Focus();
+    }
+
+    private Task SendCurrentAssistantInputAsync() => SendAssistantMessageAsync(txtAssistantInput.Text, fromInput: true);
+
+    private async Task SendAssistantMessageAsync(string draft, bool fromInput)
+    {
+        if (busy || IsDisposed || Disposing || assistantService is null) return;
+        string message = draft.Trim();
+        if (message.Length is 0 or > 1000 || draft.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t')))
+        {
+            lblAssistantInputError.Text = "Nhập 1–1000 ký tự hợp lệ.";
+            lblAssistantInputError.Visible = true;
+            txtAssistantInput.Focus();
+            return;
+        }
+
+        SetBusy(true, "Đang xử lý câu hỏi với Trợ lý hướng dẫn...");
+        RetireAssistantActions();
+        if (tlpAssistantFeed.Controls[0].Controls[0].Name == "pnlAssistantWelcomeCard") RemoveLastCard();
+        AppendCard(CreateUserBubbleCard(message, DateTimeOffset.Now), 80, user: true);
+        if (fromInput) txtAssistantInput.Clear();
+        AppendCard(CreateLoadingPlaceholderCard(), 75);
+        PatientAssistantResponse result;
+        try
+        {
+            result = await assistantService.AskAsync(message, activeConversationId);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
+        {
+            result = new(503, false, HospitalApiClient.Unavailable, null, null,
+                PatientAssistantVerdicts.NotEvaluated, PatientAssistantPromptTopics.Unclassified, null, null, false);
+        }
+        finally
+        {
+            if (!IsDisposed && !Disposing)
+            {
+                RemoveLastCard();
+                SetBusy(false);
+            }
+        }
+
+        if (IsDisposed || Disposing) return;
+        if (result.HttpStatus == 200 && !string.IsNullOrWhiteSpace(result.ConversationId))
+            activeConversationId = result.ConversationId;
+        lblStatusInfo.Text = $"Trợ lý hướng dẫn • HTTP {result.HttpStatus} • {DateTime.Now:HH:mm:ss}";
+        txtAssistantInput.Focus();
+        if (result.IsEmergency || result.GuardVerdict == PatientAssistantVerdicts.EmergencyEscalated)
+        {
+            AppendCard(CreateEmergencyCard(result, result.HttpStatus == 503), 88);
+        }
+        else if (result.HttpStatus is 400 or 401 or 429)
+        {
+            AppendCard(MessageCard("pnlAssistantWarning", Color.White, CardBorder, Red,
+                AssistantLabel(AssistantPlainText(result.Message), Red, true), AssistantLabel($"X-Request-ID: {result.RequestId}", Muted)));
+            if (result.HttpStatus == 401)
+            {
+                MessageBox.Show(this, "Phiên đã hết hạn. Vui lòng đăng nhập lại.", "Cổng bệnh nhân",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Close();
+                return;
+            }
+            if (fromInput)
+            {
+                txtAssistantInput.Text = draft;
+                txtAssistantInput.SelectionStart = draft.Length;
+            }
+        }
+        else if (result.HttpStatus == 200 && result.GuardVerdict == PatientAssistantVerdicts.Refused)
+            AppendCard(CreateRefusalCard(result));
+        else if (result.HttpStatus == 200 && result.Success && result.GuardVerdict == PatientAssistantVerdicts.Allowed)
+            AppendCard(CreateAssistantReplyCard(result));
+        else
+            AppendCard(CreateServiceErrorCard(result));
     }
 
     private void ConfigureResponsiveHeader(bool isNarrow)

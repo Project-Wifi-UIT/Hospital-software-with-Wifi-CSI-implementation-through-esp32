@@ -4,6 +4,12 @@ using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
 
+if (args is ["--patient-assistant"])
+{
+    await PatientAssistantChecks.Run();
+    return;
+}
+
 if (args.Contains("--audit-only") || args.Contains("--audit-live"))
 {
     int toolArg = Array.IndexOf(args, "--clinical-tool");
@@ -115,8 +121,10 @@ try
     else
     {
         await OperationsChecks.Run();
+        await CsiConsoleChecks.Run();
         await AuthenticatorChecks.Run();
         await ImagingImportChecks.Run();
+        await PatientAssistantChecks.Run();
         int clinical = Array.IndexOf(args, "--clinical-tool");
         if (clinical >= 0)
         {

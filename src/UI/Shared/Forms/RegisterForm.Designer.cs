@@ -236,8 +236,7 @@ partial class RegisterForm
         cboKhoaPhong.ForeColor = Color.FromArgb(21, 49, 89);
         cboKhoaPhong.TabIndex = 4;
         cboKhoaPhong.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboKhoaPhong.Items.AddRange(new object[] { "Không thuộc khoa", "Cấp cứu", "Nội tổng hợp", "Ngoại tổng hợp", "Hồi sức", "CNTT" });
-        cboKhoaPhong.SelectedIndex = 0;
+        cboKhoaPhong.DropDownWidth = 620;
         Content.Controls.Add(cboKhoaPhong);
         lblErrorDepartment = new Label();
         lblErrorDepartment.Name = "lblErrorDepartment";

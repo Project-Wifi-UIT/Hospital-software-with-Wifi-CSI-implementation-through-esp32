@@ -7,6 +7,7 @@
     <AssemblyName>HospitalApp.Shared</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Data\patient-assistant-reference.json" LogicalName="Hospital.DepartmentCatalog.json" />
     <InternalsVisibleTo Include="HospitalApi" />
     <InternalsVisibleTo Include="HospitalUsers" />
     <InternalsVisibleTo Include="HospitalApi.SmokeTests" />
@@ -17,5 +18,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
   </ItemGroup>
 </Project>

@@ -162,7 +162,7 @@ partial class AdminForm
         cboLocKhoa.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
         cboLocKhoa.ForeColor = Color.FromArgb(21, 49, 89);
         cboLocKhoa.Items.Add("Tất cả khoa/phòng");
-        cboLocKhoa.Items.AddRange(HospitalUsers.Services.Validation.Departments);
+        cboLocKhoa.DropDownWidth = 620;
         cboLocKhoa.Margin = new Padding(0, 2, 10, 2);
         cboLocKhoa.Name = "cboLocKhoa";
         cboLocKhoa.SelectedIndex = 0;

@@ -54,6 +54,8 @@ public partial class MainForm : AppForm
     {
         adminService = service;
         this.authService = authService;
+        if (authService is HospitalApiClient client)
+            CsiNavigation.Attach(this, pnlBottom, console, client, ApplyResponsiveLayout);
         monitoringService = monitoring ?? new SimulatedMonitoringService();
         BindUser(user);
         if (IsAuthorized(user))
@@ -314,6 +316,7 @@ public partial class MainForm : AppForm
             SizeButtonToText(btnQuanTri, 192, 42);
             SizeButtonToText(btnGuiQuanSat, 260, 42);
             SizeButtonToText(handoffs, 144, 42);
+            SizeButtonToText(console, 128, 42);
 
             btnDangXuat.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             btnQuanTri.Anchor = AnchorStyles.Top | AnchorStyles.Left;
@@ -367,6 +370,18 @@ public partial class MainForm : AppForm
                 maxBottom = Math.Max(maxBottom, handoffs.Bottom);
             }
 
+            if (console.Visible)
+            {
+                int x = handoffs.Visible ? handoffs.Right + btnGap : cursorX;
+                if (x + console.Width > padX + availW ||
+                    btnGuiQuanSat.Visible && btnGuiQuanSat.Top == btnY && x + console.Width > btnGuiQuanSat.Left)
+                {
+                    x = padX;
+                    btnY = maxBottom + ScalePx(8);
+                }
+                console.Location = new Point(x, btnY);
+                maxBottom = Math.Max(maxBottom, console.Bottom);
+            }
             pnlBottom.Height = maxBottom + ScalePx(14);
         }
         finally

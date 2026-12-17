@@ -149,7 +149,7 @@ internal sealed record AuthorityLedger(Dictionary<Guid, AuthorityGrant> Grants)
 /// <param name="workflow">Kho ghi bổ nhiệm, ủy quyền và lịch sử quyết định.</param>
 /// <param name="clock">Đồng hồ UTC phục vụ kiểm tra hiệu lực.</param>
 /// <param name="enabled">Cờ bật rõ ràng cho chế độ bổ nhiệm theo đơn vị.</param>
-internal sealed class ScopedAuthority(IConfiguration configuration, IUserRepository users, IWorkflowStore workflow,
+internal sealed partial class ScopedAuthority(IConfiguration configuration, IUserRepository users, IWorkflowStore workflow,
     TimeProvider clock, bool enabled) : IDisposable
 {
     internal const string StateKey = "authority/scoped/v1";
@@ -166,6 +166,22 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
     private sealed record Snapshot(AuthorityLedger? Ledger, TransitionLedger? Transition);
 
     public static bool ValidScope(string? scope) => CsiRules.IsName(scope);
+
+    // Only new requests use the catalog. Existing grants retain their original scope and lifecycle.
+    public static bool ValidIssueScope(string? scope, string? departmentCode)
+    {
+        if (departmentCode is not null)
+            return string.Equals(scope, departmentCode, StringComparison.Ordinal) &&
+                DepartmentCatalog.Find(departmentCode) is { ScopeEnabled: true };
+
+        if (scope == "*") return true; // ValidTerms and Eligible enforce hospital-wide authority.
+        if (!ValidScope(scope)) return false;
+
+        // Older clients send only scope. Reserve catalog codes, leaving other units to the verified directory.
+        var department = DepartmentCatalog.All.FirstOrDefault(d =>
+            string.Equals(d.Summary.Code, scope, StringComparison.OrdinalIgnoreCase));
+        return department is null || (department.ScopeEnabled && department.Summary.Code == scope);
+    }
 
     public string[] Scopes(User user) =>
         people.TryGetValue(user.StaffId, out var person) && person.AccountId == user.UserId ? person.Scopes : [];
@@ -243,11 +259,12 @@ internal sealed class ScopedAuthority(IConfiguration configuration, IUserReposit
         return false;
     }
 
-    public async Task<AccountAppointment[]> ManagementAppointmentsAsync(User user, AuthorityLedger? ledger)
+    public async Task<AccountAppointment[]> ManagementAppointmentsAsync(User user, AuthorityLedger? ledger, bool includeAssistantAudit = false)
     {
         var result = new List<AccountAppointment>();
         foreach (var grant in roots.Values.Concat(ledger?.Grants.Values.AsEnumerable() ?? []))
-            if (grant.AccountId == user.UserId && grant.StaffId == user.StaffId && grant.Has(AuthorityPower.ManageAccounts)
+            if (grant.AccountId == user.UserId && grant.StaffId == user.StaffId &&
+                (grant.Has(AuthorityPower.ManageAccounts) || (includeAssistantAudit && grant.Has(AuthorityPower.AuditAccess)))
                 && await ResolveAsync(grant.Id, ledger) is not null)
                 result.Add(new(grant.Id, grant.Role.ToString(), grant.Scope));
         return result.ToArray();

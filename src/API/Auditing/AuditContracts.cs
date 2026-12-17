@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace HospitalApi;
@@ -159,5 +161,68 @@ internal static class AuditEventFactory
             reason = "rate_limited_overflow"
         };
         return new(eventId, eventId, utc, JsonSerializer.Serialize(payload, JsonSerializerOptions.Web));
+    }
+
+    // Ma tai nguyen chi lien ket hai su kien cua cung mot yeu cau, khong dinh danh benh nhan.
+    public static Guid AssistantResourceId(Guid requestId)
+    {
+        if (requestId == Guid.Empty) throw new ArgumentException("Missing request ID.", nameof(requestId));
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"hospital-patient-assistant-exchange-v2:{requestId:N}"));
+        return new Guid(hash.AsSpan(0, 16));
+    }
+
+    public static EvidenceSubmission CreateAssistantDecision(
+        PatientAssistantAuditContext context,
+        DateTimeOffset recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return CreateAssistantEvent(context, recordedAtUtc, "decision", context.PolicyDecision, null, null);
+    }
+
+    public static EvidenceSubmission CreateAssistantOutcome(
+        PatientAssistantAuditContext context,
+        DateTimeOffset recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return CreateAssistantEvent(context, recordedAtUtc, "outcome", null, context.ResponseId, context.HttpStatus);
+    }
+
+    private static EvidenceSubmission CreateAssistantEvent(
+        PatientAssistantAuditContext context,
+        DateTimeOffset recordedAtUtc,
+        string eventType,
+        string? policyDecision,
+        string? responseId,
+        int? httpStatus)
+    {
+        if (context.RequestId == Guid.Empty)
+            throw new ArgumentException("Patient assistant requestId must be non-empty.", nameof(context));
+
+        var utc = recordedAtUtc.ToUniversalTime();
+        var eventId = Guid.NewGuid();
+        var payload = new
+        {
+            eventId,
+            requestId = context.RequestId,
+            recordedAtUtc = utc,
+            eventType,
+            resourceType = "PatientAssistant",
+            resourceId = AssistantResourceId(context.RequestId),
+            staffId = (string?)null,
+            action = "patient_assistant",
+            stage = context.Stage,
+            reason = context.Reason,
+            policyDecision,
+            promptTopicClass = context.PromptTopicClass,
+            guardVerdict = context.GuardVerdict,
+            responseId = MistralPatientAssistantClient.NormalizeResponseId(responseId),
+            httpStatus
+        };
+        var eventJson = JsonSerializer.Serialize(payload, JsonSerializerOptions.Web);
+        if (Encoding.UTF8.GetByteCount(eventJson) > 32768)
+            throw new InvalidOperationException("Patient assistant audit event exceeds the evidence payload limit.");
+
+        return new(eventId, context.RequestId, utc, eventJson);
     }
 }

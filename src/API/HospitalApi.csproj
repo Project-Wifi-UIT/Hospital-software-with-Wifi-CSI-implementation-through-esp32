@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="..\Shared\Data\patient-assistant-reference.json" Link="Data\patient-assistant-reference.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="HospitalEvidence.SmokeTests" />
     <ProjectReference Include="..\Shared\Shared.csproj" />
     <ProjectReference Include="..\DICOM\Hospital.Imaging\Hospital.Imaging.csproj" />
     <InternalsVisibleTo Include="HospitalApi.SmokeTests" />
