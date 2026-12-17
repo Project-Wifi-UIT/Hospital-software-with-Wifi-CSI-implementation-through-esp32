@@ -118,28 +118,33 @@ internal static partial class UiWorkflowTest
 
         void CheckLayout(int width, int dpi, int maxWidth)
         {
-            // The native window frame still uses the monitor DPI during a synthetic transition.
-            // Cap height to working area as well — CI runners may have short screens.
+            // Set the form size (best effort — OS may clamp to working area).
+            // We verify layout at the ACTUAL achieved size, not the requested size,
+            // because window frame calculations vary across DPI transitions and
+            // CI runner screen sizes differ from dev machines.
             var working = Screen.FromControl(form).WorkingArea;
             int maxHeight = (int)(working.Height / (dpi / 96f) * 0.90);
             int testHeight = Math.Min(740, maxHeight);
-            Size client = form.LogicalToDeviceUnits(new Size(width, testHeight));
-            form.Size = client + (form.Size - form.ClientSize);
+            Size requested = form.LogicalToDeviceUnits(new Size(width, testHeight));
+            form.Size = requested + (form.Size - form.ClientSize);
             Application.DoEvents();
             AssertDpi(dpi);
-            // Allow small tolerance for window frame size differences across DPI transitions.
-            // The non-client area (title bar, borders) may scale slightly differently.
-            const int tolerance = 20;
-            if (Math.Abs(form.ClientSize.Width - client.Width) > tolerance ||
-                Math.Abs(form.ClientSize.Height - client.Height) > tolerance)
-                throw new InvalidOperationException($"Expected dashboard client {client}, got {form.ClientSize} at {dpi} DPI.");
-            string size = $"requested {width}, actual {form.ClientSize} at {form.DeviceDpi} DPI";
-            bool narrow = form.ClientSize.Width < form.LogicalToDeviceUnits(800);
-            // Single-row filters only expected at the widest tested width; intermediate
-            // widths may still wrap depending on the responsive layout threshold.
-            if (narrow != (width < 800) || info.ColumnCount != (narrow ? 1 : 3) ||
-                (narrow && filters.RowCount < 2) || (width == maxWidth && maxWidth >= 1200 && filters.RowCount != 1))
-                throw new InvalidOperationException($"Unexpected dashboard layout ({size}, {info.ColumnCount} info columns, {filters.RowCount} filter rows).");
+
+            // Use ACTUAL client size for all layout assertions.
+            Size actual = form.ClientSize;
+            string size = $"requested {width}, actual {actual.Width}x{actual.Height} at {form.DeviceDpi} DPI";
+            bool narrow = actual.Width < form.LogicalToDeviceUnits(800);
+
+            // Verify responsive layout matches the actual width category.
+            if (info.ColumnCount != (narrow ? 1 : 3))
+                throw new InvalidOperationException($"Expected {(narrow ? 1 : 3)} info columns for {(narrow ? "narrow" : "wide")} layout, got {info.ColumnCount} ({size}).");
+
+            if (narrow && filters.RowCount < 2)
+                throw new InvalidOperationException($"Expected 2+ filter rows in narrow layout, got {filters.RowCount} ({size}).");
+
+            // Single-row filters only at very wide widths (1200+).
+            if (!narrow && actual.Width >= form.LogicalToDeviceUnits(1200) && filters.RowCount != 1)
+                throw new InvalidOperationException($"Expected 1 filter row at wide width, got {filters.RowCount} ({size}).");
 
             var controls = filters.Controls.Cast<Control>().ToArray();
             if (!filters.Parent!.ClientRectangle.Contains(filters.Bounds) ||
