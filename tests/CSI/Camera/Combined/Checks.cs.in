@@ -1,0 +1,424 @@
+using System.Diagnostics;
+using Csi.Research;
+using Csi.Research.Studio;
+using static SyntheticSession;
+
+internal static class Checks
+{
+    private const string Study = @"X:\synthetic\recordings\rounds"; // Lexical input only.
+    private static int passed;
+
+    [STAThread]
+    private static int Main()
+    {
+        Control.CheckForIllegalCrossThreadCalls = true;
+        using var context = new WindowsFormsSynchronizationContext();
+        SynchronizationContext.SetSynchronizationContext(context);
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            Run("idle and denied permissions", Permissions);
+            Run("GPU fallback, gaps and stall", Telemetry);
+            Run("withdraw active preview, stop unconfirmed", WithdrawPreview);
+            Run("cancel pending preview and switch owner", PreviewCancellation);
+            Run("similar references", () => AcquisitionFailure(true));
+            Run("recording interruption", () => AcquisitionFailure(false));
+            Run("retry and cancel on the same adapter", RetryRound);
+            Run("late review after session replacement", Replacement);
+            Run("unknown approval outcome", () => Decision(false));
+            Run("explicit approval control", () => Decision(true));
+            Check(Application.OpenForms.Count == 0, "no forms opened");
+            Console.WriteLine($"PASS {passed} assertions in {clock.ElapsedMilliseconds} ms");
+            return 0;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"FAIL after {passed} assertions: {error}");
+            return 1;
+        }
+    }
+
+    private static void Run(string name, Action scenario)
+    {
+        scenario();
+        Console.WriteLine($"PASS {name}");
+    }
+
+    private static void Check(bool condition, string label)
+    {
+        if (!condition) throw new InvalidOperationException(label);
+        passed++;
+    }
+
+    private static void Finish(this Task task)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!task.IsCompleted && clock.ElapsedMilliseconds < 3000) Application.DoEvents();
+        if (!task.IsCompleted) throw new TimeoutException("Page did not settle");
+        task.GetAwaiter().GetResult();
+    }
+
+    private static T Find<T>(this Control page, string name) where T : Control =>
+        (T)page.Controls.Find(name, true).Single();
+    private static CheckBox Box(this CalibrationPage page, string name) => page.Find<CheckBox>(name);
+    private static Button Button(this CalibrationPage page, string name) => page.Find<Button>(name);
+    private static PreviewBox Image(this CalibrationPage page) => page.Find<PreviewBox>("Preview");
+    private static string Detail(this CalibrationPage page) => page.Find<Label>("Detail").Text;
+    private static bool Blank(this CameraPage page) => !page.PreviewHasImage && page.FrameBufferIsClear;
+
+    private static void Setup(this CalibrationPage page, int split = 0)
+    {
+        page.Find<TextBox>("Study").Text = Study;
+        page.Find<ComboBox>("Split").SelectedIndex = split;
+        page.Find<ComboBox>("Create").SelectedIndex = 0;
+        page.Box("Record").Checked = page.Box("Camera").Checked = true;
+    }
+
+    private static void StartRound(this CalibrationPage page, int split = 0)
+    {
+        page.Setup(split);
+        Check(page.Button("Start").Enabled, "explicit setup enables calibration");
+        page.Button("Start").PerformClick();
+    }
+
+    private static void StartPreview(this CameraPage page)
+    {
+        page.Consent.Checked = true;
+        Check(page.Start.Enabled, "consent enables preview");
+        page.Start.PerformClick();
+    }
+
+    private static void Unchanged(this SyntheticSession session)
+    {
+        Check(session.Writes.Count == 0, "no approval calls");
+        Check(session.Dataset.SequenceEqual(["prior-train", "prior-validation", "prior-test"]),
+            "retained inventory unchanged");
+    }
+
+    private sealed class Pair : IDisposable
+    {
+        internal readonly SyntheticSession Session = new();
+        internal readonly CameraPage Camera;
+        internal readonly CalibrationPage Wizard;
+        internal readonly CancellationTokenSource Activation = new();
+        private int cues;
+
+        internal Pair()
+        {
+            Camera = new(Session);
+            Wizard = new(Session, playCue: () => cues++);
+            // Unparented controls only. No Form, Show, audio or settings store.
+            Camera.CreateControl();
+            Wizard.CreateControl();
+            Camera.ActivateAsync(Activation.Token).Finish();
+            Wizard.ActivateAsync(Activation.Token).Finish();
+            Camera.Poll();
+            Wizard.PollAsync().Finish();
+            Check(Session.PreviewStarts == 0 && Session.PreviewCopies == 0 && Session.Starts.Count == 0 &&
+                Session.Reads == 0 && Session.RoundCopies == 0 && Session.Writes.Count == 0, "idle on activation");
+        }
+
+        public void Dispose()
+        {
+            var attempts = (Session.PreviewStarts, Session.Starts.Count, Session.Writes.Count);
+            Camera.Dispose();
+            Wizard.Dispose();
+            Activation.Dispose();
+            Check(attempts == (Session.PreviewStarts, Session.Starts.Count, Session.Writes.Count),
+                "disposal starts no preview, capture or write");
+            Check(cues == 0 && Session.InvalidCalls == 0, "silent, scoped adapter calls");
+        }
+    }
+
+    private static void Permissions()
+    {
+        using var pair = new Pair();
+        var (s, c, w) = (pair.Session, pair.Camera, pair.Wizard);
+        c.Start.PerformClick();
+        c.Consent.Checked = true;
+        w.Setup();
+        c.Poll();
+        w.PollAsync().Finish();
+        Check(c.Start.Enabled && w.Button("Start").Enabled && s.PreviewStarts == 0 && s.Starts.Count == 0 &&
+            s.PreviewCopies == 0 && s.Reads == 0 && s.RoundCopies == 0, "permissions alone start nothing");
+        c.Consent.Checked = false;
+        foreach (string permission in new[] { "Camera", "Record" })
+        {
+            w.Setup();
+            w.Box(permission).Checked = false;
+            Check(!w.Button("Start").Enabled, $"requires {permission}");
+            w.StartAsync().Finish();
+        }
+        Check(!c.Start.Enabled && s.PreviewStarts == 0 && s.Starts.Count == 0, "missing permissions block both");
+        s.PreviewAdmission = Task.FromResult(Error("denied"));
+        c.StartPreview();
+        Check(s.PreviewStarts == 1 && s.PreviewStops == 1 && s.PreviewToken.IsCancellationRequested &&
+            s.PreviewCopies == 0 && c.Blank() && !c.Consent.Checked && c.MessageText.Contains("denied"),
+            "preview denied before first frame");
+        s.Admission = Error("denied");
+        w.StartRound();
+        Check(s.Starts.Count == 1 && s.Cancels.SequenceEqual([s.Round]) && s.Lifetime.IsCancellationRequested &&
+            s.Reads == 0 && s.RoundCopies == 0 && w.Detail().Contains("denied") &&
+            !w.Box("Record").Checked && !w.Box("Camera").Checked, "calibration denied before first read");
+        w.ApproveAsync().Finish();
+        s.Unchanged();
+    }
+
+    private static void Telemetry()
+    {
+        using var pair = new Pair();
+        var (s, c) = (pair.Session, pair.Camera);
+        // The producer chooses a backend before publishing its first frame.
+        using (var gpu = new Pair())
+        {
+            gpu.Camera.StartPreview();
+            Check(gpu.Session.PreviewStarts == 1 && gpu.Camera.RenderedPixel(0, 0).R == gpu.Session.Pixel &&
+                gpu.Camera.BackendBadgeText == "GPU", "initial CUDA frame");
+            gpu.Camera.DeactivateAsync().Finish();
+            Check(gpu.Session.PreviewStops == 1 && gpu.Camera.Blank(), "CUDA control drained");
+            gpu.Session.Unchanged();
+        }
+        s.Status = s.Status with { Backend = "cpu" };
+        c.StartPreview();
+        Check(s.PreviewStarts == 1 && c.BackendBadgeText == "CPU" && c.RenderedPixel(0, 0).R == s.Pixel,
+            "fallback begins on CPU before the first published frame");
+        s.Pixel++;
+        s.Status = s.Status with { Sequence = 3, ElapsedUs = 166667, Dropped = 1 };
+        c.Poll();
+        Check(c.BackendBadgeText == "CPU" && c.DroppedText == "1" && c.RenderedPixel(639, 359).R == s.Pixel &&
+            c.RateText.Contains("10.0") && c.FpsText.Contains("30.0"), "CPU fallback and distinct scoring rate");
+        s.Missing = true;
+        c.Poll();
+        Check(c.Blank() && c.HasRun && s.PreviewStops == 0, "missing frame erases old image");
+        s.Missing = false;
+        s.Status = s.Status with { Sequence = 4, ElapsedUs = 200000 };
+        c.Poll();
+        Check(c.PreviewHasImage && s.PreviewStarts == 1, "recovers without another start");
+        s.Status = new("stalled");
+        c.Poll();
+        int copies = s.PreviewCopies;
+        s.Status = new("running", "cpu", 5, 233333, 1, 10, 30);
+        c.Poll();
+        Check(c.Blank() && !c.HasRun && !c.Consent.Checked && c.MessageText.Contains("stalled") &&
+            s.PreviewToken.IsCancellationRequested && s.PreviewStops == 1 && s.PreviewCopies == copies,
+            "stall cancels and late frame stays hidden");
+        Check(s.PreviewStarts == 1 && s.Starts.Count == 0, "preview never starts capture");
+        s.Unchanged();
+    }
+
+    private static void WithdrawPreview()
+    {
+        using var pair = new Pair();
+        var (s, c) = (pair.Session, pair.Camera);
+        s.PreviewBarrier = Task.FromResult(Error("unavailable"));
+        c.StartPreview();
+        Check(c.PreviewHasImage && s.PreviewCopies == 1, "live synthetic pixels before withdrawal");
+        c.Consent.Checked = false;
+        Check(c.Blank() && !c.HasRun && s.PreviewToken.IsCancellationRequested && s.PreviewStops == 1 &&
+            c.MessageText.Contains("Stop failed"), "withdrawal clears pixels even when stop fails");
+        c.Poll();
+        c.Consent.Checked = true;
+        c.Start.PerformClick();
+        Check(!c.Start.Enabled && s.PreviewStarts == 1 && s.PreviewCopies == 1 && s.Starts.Count == 0,
+            "no restart, late pixels or capture after unconfirmed stop");
+        bool failed = false;
+        try { c.DeactivateAsync().Finish(); }
+        catch (InvalidOperationException) { failed = true; }
+        Check(failed && s.PreviewStops == 1, "exit reports the same failed stop");
+        s.Unchanged();
+    }
+
+    private static void PreviewCancellation()
+    {
+        using var pair = new Pair();
+        var (s, c, w) = (pair.Session, pair.Camera, pair.Wizard);
+        var admission = new TaskCompletionSource<BackendReply>();
+        var barrier = new TaskCompletionSource<BackendReply>();
+        s.PreviewAdmission = admission.Task;
+        s.PreviewBarrier = barrier.Task;
+        c.StartPreview();
+        c.Emergency.PerformClick();
+        Check(s.PreviewToken.IsCancellationRequested && s.PreviewStops == 1 && !c.HasRun && !c.Start.Enabled,
+            "emergency stop revokes pending admission before navigation");
+        var leaving = c.DeactivateAsync();
+        Check(!leaving.IsCompleted && s.PreviewToken.IsCancellationRequested && s.PreviewStops == 1 &&
+            s.PreviewCopies == 0 && s.Starts.Count == 0 && c.Blank(), "pending preview cancelled once, wait for stop");
+        barrier.SetResult(Ok);
+        leaving.Finish();
+        w.StartRound();
+        w.PollAsync().Finish();
+        Check(w.Image().HasImage && s.Starts.Count == 1 && !s.Lifetime.IsCancellationRequested, "wizard owns preview");
+        admission.SetResult(Ok);
+        Application.DoEvents();
+        c.Poll();
+        Check(c.Blank() && !c.HasRun && s.PreviewCopies == 0 && s.PreviewStops == 1 && s.Cancels.Count == 0 &&
+            w.Image().HasImage, "late preview start cannot disturb wizard");
+        c.ActivateAsync(pair.Activation.Token).Finish();
+        s.PreviewAdmission = Task.FromResult(Error("busy"));
+        c.StartPreview();
+        Check(c.Blank() && s.PreviewStarts == 2 && s.PreviewStops == 1 && s.PreviewCopies == 0 &&
+            s.Cancels.Count == 0 && !s.Lifetime.IsCancellationRequested, "busy preview cannot stop calibration");
+        pair.Activation.Cancel();
+        Check(s.Lifetime.IsCancellationRequested && s.Cancels.SequenceEqual([s.Round]) && !w.Image().HasImage,
+            "activation revocation alone cancels the round and clears the wizard");
+        w.DeactivateAsync().Finish();
+        Check(s.Lifetime.IsCancellationRequested && s.Cancels.SequenceEqual([s.Round]) &&
+            !w.Image().HasImage && s.Starts.Count == 1, "session cancellation drains correct round");
+        s.Unchanged();
+    }
+
+    private static void AcquisitionFailure(bool similar)
+    {
+        using var pair = new Pair();
+        var (s, w) = (pair.Session, pair.Wizard);
+        w.StartRound();
+        Check(s.Starts.Single().Request == new CalibrationRequest(Study, "train", false, true, true),
+            "existing study permissions only");
+        w.PollAsync().Finish();
+        Check(w.Image().RenderedPixel(0, 0).R == s.Pixel && w.Find<ProgressBar>("Difference").Value == 250,
+            "reference with distinct frame");
+        s.Missing = true;
+        w.PollAsync().Finish();
+        Check(!w.Image().HasImage, "wizard clears missing frame");
+        s.Missing = false;
+        // Identical synthetic references have zero difference. The backend owns
+        // rejection, just as it owns interruption when CSI disappears mid-trial.
+        s.Calibration = similar
+            ? Reference with { Round = s.Round, Cue = "sitting", Step = 3, Difference = 0 }
+            : Reference with { Round = s.Round, Phase = "trial", Cue = "walking", Step = 6,
+                Quality = 0, RadioReady = false };
+        w.PollAsync().Finish();
+        Check(w.Image().HasImage && !w.Button("Approve").Enabled && (similar
+            ? w.Find<ProgressBar>("Difference").Value == 0 && w.Find<Label>("Metrics").Text.StartsWith("Framing difference 0.0%", StringComparison.Ordinal)
+            : w.Detail().Contains("Radio not ready") && w.Find<Label>("Metrics").Text.Contains("CSI quality 0.0%")),
+            "zero difference or missing CSI is reported during acquisition");
+        s.NextStatus = Task.FromResult<(BackendReply, CalibrationStatus?)>((Error("unavailable"), null));
+        w.PollAsync().Finish();
+        w.ApproveAsync().Finish();
+        w.StartAsync().Finish();
+        Check(w.Detail().Contains("unavailable") && !w.Image().HasImage && !w.Button("Approve").Enabled &&
+            !w.Box("Record").Checked && !w.Box("Camera").Checked && s.Cancels.SequenceEqual([s.Round]) &&
+            s.Lifetime.IsCancellationRequested, "terminal failure revokes round and permissions");
+        Check(s.Starts.Count == 1 && s.PreviewStarts == 0 && s.Reads == 5 && s.RoundCopies == 4,
+            "no implicit retry or standalone preview");
+        s.Unchanged();
+    }
+
+    private static void RetryRound()
+    {
+        using var pair = new Pair();
+        var (s, w) = (pair.Session, pair.Wizard);
+        w.StartRound();
+        var first = s.Starts.Single();
+        w.PollAsync().Finish();
+        Check(w.Image().HasImage, "preview before retry");
+        w.Button("Retry").PerformClick();
+        w.StartAsync().Finish();
+        Check(first.Token.IsCancellationRequested && s.Cancels.SequenceEqual([first.Id]) &&
+            !w.Image().HasImage && !w.Box("Record").Checked && !w.Box("Camera").Checked &&
+            !w.Button("Start").Enabled && s.Starts.Count == 1, "retry requires new permissions");
+
+        // Reuse the frame sequence on a different split. Its pixels must belong to the new round.
+        s.Pixel++;
+        w.StartRound(split: 1);
+        w.PollAsync().Finish();
+        Check(s.Starts.Count == 2 && s.Round != first.Id && s.Lifetime != first.Token &&
+            s.Starts[1].Request == new CalibrationRequest(Study, "validation", false, true, true) &&
+            w.Image().RenderedPixel(0, 0).R == s.Pixel, "fresh validation round with no study creation");
+        var pending = new TaskCompletionSource<(BackendReply, CalibrationStatus?)>();
+        s.NextStatus = pending.Task;
+        var read = w.PollAsync();
+        Check(!read.IsCompleted && s.Reads == 5 && s.RoundCopies == 3, "validation read in flight");
+        w.Button("Cancel").PerformClick();
+        Check(s.Lifetime.IsCancellationRequested && s.Cancels.SequenceEqual([first.Id, s.Round]) &&
+            !w.Image().HasImage, "cancel revokes only the remaining round before its reply");
+        pending.SetResult((Ok, Review(s.Round)));
+        read.Finish();
+        w.PollAsync().Finish();
+        w.ApproveAsync().Finish();
+        Check(!w.Button("Approve").Enabled && !w.Image().HasImage && w.Detail().Contains("Cancelled") &&
+            s.Starts.Count == 2 && s.Reads == 5 && s.RoundCopies == 3 && s.PreviewStarts == 0,
+            "late review cannot restart, copy or publish after cancel");
+        s.Unchanged();
+    }
+
+    private static void Replacement()
+    {
+        using var pair = new Pair();
+        var (old, c, w) = (pair.Session, pair.Camera, pair.Wizard);
+        w.StartRound();
+        var pending = new TaskCompletionSource<(BackendReply, CalibrationStatus?)>();
+        var barrier = new TaskCompletionSource<BackendReply>();
+        old.NextStatus = pending.Task;
+        old.RoundBarrier = barrier.Task;
+        var read = w.PollAsync();
+        Check(!read.IsCompleted && old.RoundCopies == 1, "old status pending after frame copy");
+        var next = new SyntheticSession { Pixel = 0xA4 };
+        w.Bind(next);
+        c.Bind(next);
+        var leaving = w.DeactivateAsync();
+        Check(!leaving.IsCompleted && !w.Image().HasImage && old.Lifetime.IsCancellationRequested &&
+            old.Cancels.SequenceEqual([old.Round]) && !w.Button("Start").Enabled, "replacement awaits old cleanup");
+        barrier.SetResult(Ok);
+        leaving.Finish();
+        w.ActivateAsync(default).Finish();
+        Check(!w.Box("Record").Checked && !w.Box("Camera").Checked && !c.Consent.Checked &&
+            next.Starts.Count == 0 && next.PreviewStarts == 0, "replacement requires fresh consent");
+        w.StartRound();
+        w.PollAsync().Finish();
+        Check(next.Round != old.Round && w.Image().RenderedPixel(0, 0).R == next.Pixel, "new round and pixels");
+        pending.SetResult((Ok, Review(old.Round)));
+        read.Finish();
+        w.ApproveAsync().Finish();
+        Check(!w.Button("Approve").Enabled && w.Image().RenderedPixel(0, 0).R == next.Pixel &&
+            next.Cancels.Count == 0 && !next.Lifetime.IsCancellationRequested && old.Reads == 2,
+            "retired review cannot replace, approve or cancel current session");
+        next.Calibration = Review(old.Round);
+        w.PollAsync().Finish();
+        Check(w.Detail().Contains("Invalid status") && !w.Image().HasImage && next.Lifetime.IsCancellationRequested &&
+            next.Cancels.SequenceEqual([next.Round]) && next.InvalidCalls == 0, "wrong round fails closed");
+        Check(old.Starts.Count == 1 && next.Starts.Count == 1 && old.PreviewStarts + next.PreviewStarts == 0,
+            "one requested capture per session");
+        old.Unchanged();
+        next.Unchanged();
+    }
+
+    private static void Decision(bool success)
+    {
+        using var pair = new Pair();
+        var (s, w) = (pair.Session, pair.Wizard);
+        w.StartRound();
+        w.PollAsync().Finish();
+        s.Calibration = Review(s.Round);
+        w.PollAsync().Finish();
+        Check(!w.Image().HasImage && w.Detail().Contains("11/12"), "blinded review after acquisition");
+        foreach (string box in new[] { "Standing", "Sitting", "Walking", "Train", "Evaluate" })
+        {
+            w.ApproveAsync().Finish();
+            Check(s.Writes.Count == 0, $"no write before {box}");
+            w.Box(box).Checked = true;
+        }
+        s.Unchanged();
+        Check(w.Button("Approve").Enabled, "explicit decision available");
+        if (!success) s.Publication = Error("indeterminate");
+        w.Button("Approve").PerformClick();
+        w.ApproveAsync().Finish();
+        w.PollAsync().Finish();
+        Check(s.Writes.Single() == (s.Round, new CalibrationApproval(true, true, true, true, true)) &&
+            s.Starts.Count == 1 && s.PreviewStarts == 0, "one scoped decision, no replay");
+        if (success)
+        {
+            Check(w.Detail().Contains("Approved and saved") && s.Cancels.Count == 0 &&
+                s.Dataset.SequenceEqual(["prior-train", "prior-validation", "prior-test", s.Round.ToString("D")]),
+                "positive control appends exactly one approved round");
+        }
+        else
+        {
+            w.Setup();
+            w.StartAsync().Finish();
+            Check(w.Detail().Contains("Do not resubmit") && !w.Button("Start").Enabled &&
+                s.Cancels.SequenceEqual([s.Round]) && s.Lifetime.IsCancellationRequested &&
+                s.Writes.Count == 1 && s.Starts.Count == 1, "uncertain publication blocks resubmission");
+        }
+    }
+}

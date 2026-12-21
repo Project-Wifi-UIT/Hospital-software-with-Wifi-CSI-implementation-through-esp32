@@ -45,14 +45,9 @@ internal static partial class CsiConsole
     private static bool Clinical(AuthorityGrant grant) =>
         grant.Kind != AuthorityKind.Delegation && (grant.IsNursing || grant.Role == AuthorityRole.AttendingDoctor);
 
-    private static bool Technical(AuthorityGrant grant) => grant.Role switch
-    {
-        AuthorityRole.DeviceTechnician => grant.Has(AuthorityPower.ManageDevices),
-        AuthorityRole.ItManager => grant.Has(AuthorityPower.AuthorizeMaintenance),
-        AuthorityRole.ServerAdministrator => grant.Has(AuthorityPower.MaintainHost),
-        AuthorityRole.DatabaseAdministrator => grant.Has(AuthorityPower.MaintainDatabase),
-        _ => false
-    };
+    // Fleet discovery, reads and commands require the same scoped ESP engineer grant.
+    private static bool Technical(AuthorityGrant grant) =>
+        grant.Role == AuthorityRole.DeviceTechnician && grant.Has(AuthorityPower.ManageDevices);
 
     private static bool Covers(AuthorityGrant actor, string room, IConfiguration config) =>
         Deployment.ContainsKey(room) && NursingShiftEndpoints.RoomScope(config, room) is { } ward && actor.Covers(ward);
