@@ -8,15 +8,15 @@ suites), `--clinical-assignment`, `--verify-role-seed`, `--audit-only` (`Observa
 `ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj -- --audit-support`. `OperationsSqlChecks`
 is part of the explicit `--sql-integration` mode and requires migrations 002–005 on matching
 disposable databases; `Run-AuditMilestone.ps1` runs live synthetic Observation audit verification.
-See [local Observation audit guide](../docs/OBSERVATION-AUDIT-LOCAL.md) and
-[API deployment guide](../API/README.md).
+See [local Observation audit guide](../../docs/OBSERVATION-AUDIT-LOCAL.md) and
+[API deployment guide](../../src/API/README.md).
 
 Run from the repository root with .NET 10:
 
 ```powershell
-dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release
-dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --audit-only
-dotnet run --project SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --rate-limit-sql Database
+dotnet run --project tests/SmokeTest/HospitalApi.SmokeTests.csproj -c Release
+dotnet run --project tests/SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --audit-only
+dotnet run --project tests/SmokeTest/HospitalApi.SmokeTests.csproj -c Release -- --rate-limit-sql Database
 git diff --check
 ```
 

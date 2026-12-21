@@ -14,10 +14,10 @@ if (-not $ApiUrl) { $ApiUrl = 'https://api.uitenglishclub.link' }
 $uri = $null
 if (-not [Uri]::TryCreate($ApiUrl, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -ne 'https' -or
     $uri.UserInfo -or $uri.Query -or $uri.Fragment) {
-    throw 'Specify your HTTPS API address: .\Launcher\Start-InternetApp.ps1 -ApiUrl https://your-api-address'
+    throw 'Specify your HTTPS API address: .\scripts\Start-InternetApp.ps1 -ApiUrl https://your-api-address'
 }
 # Build ban Release, dat bien moi truong API va khoi phuc lai trang thai cu sau khi dong ung dung.
-$project = Join-Path $repoRoot 'UI\HospitalUsers.csproj'
+$project = Join-Path $repoRoot 'src\UI\HospitalUsers.csproj'
 & dotnet build $project -c Release --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw 'Build failed. Install the .NET 10 SDK, then retry.' }
 $previousApi = $env:HOSPITAL_API_URL

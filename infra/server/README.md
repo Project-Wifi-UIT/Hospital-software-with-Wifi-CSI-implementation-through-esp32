@@ -2,7 +2,7 @@
 
 ## Overview
 
-These Python scripts and systemd user-unit templates configure and launch the Ubuntu API. Follow the [API deployment runbook](../README.md) for installation, database migrations, named Cloudflare Tunnel routing, and rollback. The tunnel unit in this directory is the historical temporary Quick Tunnel, not the named connector used by that runbook.
+These Python scripts and systemd user-unit templates configure and launch the Ubuntu API. Follow the [API deployment runbook](../../src/API/README.md) for installation, database migrations, named Cloudflare Tunnel routing, and rollback. The tunnel unit in this directory is the historical temporary Quick Tunnel, not the named connector used by that runbook.
 
 ## Interface
 
@@ -12,7 +12,7 @@ These Python scripts and systemd user-unit templates configure and launch the Ub
 | [start-api.py](./start-api.py): `allowed`, `HOSPITAL_API_RELEASE` | Optionally imports `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_FROM`, `SMTP_PASSWORD`, and `HOSPITAL_EMAIL_DOMAINS` from `~/.config/hospital-api/smtp.env`. Runs `~/hospital-api/current/HospitalApi`, or `~/hospital-api/releases/<HOSPITAL_API_RELEASE>/HospitalApi` when the selector is set, forwarding all CLI arguments. |
 | [configure-smtp.py](./configure-smtp.py): `--sender` | Prompts privately for a Gmail app password, authenticates with Gmail over STARTTLS, sends a message to the sender, then saves SMTP configuration. Requires a sender ending in `@gmail.com` without CR/LF and a 16-character ASCII alphanumeric password after spaces are removed. |
 | [hospital-api.service](./hospital-api.service): `ExecStart` | Runs the Python API launcher as a user service. Replace its `/home/khim` installation path for another account as described in the runbook. |
-| [hospital-bootstrap-tunnel.service](./hospital-bootstrap-tunnel.service): `ExecStart` | Runs `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:18081` from a fixed installation path. This template exposes a temporary public address. |
+| [../tunnel/hospital-bootstrap-tunnel.service](../tunnel/hospital-bootstrap-tunnel.service): `ExecStart` | Runs `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:18081` from a fixed installation path. This template exposes a temporary public address. |
 
 ## Invariants
 
@@ -32,4 +32,4 @@ These Python scripts and systemd user-unit templates configure and launch the Ub
 
 ## Verification
 
-There is no separate automated test target for these helpers. The [parent runbook](../README.md) documents live checks. In particular, forwarding `--check-otp-config` through `start-api.py` queries SQL permissions and checks SMTP settings; it does not send mail. Running `configure-smtp.py --sender <gmail-address>` performs real authentication and delivery and writes configuration. These deployment operations were not executed during documentation verification.
+There is no separate automated test target for these helpers. The [API runbook](../../src/API/README.md) documents live checks. In particular, forwarding `--check-otp-config` through `start-api.py` queries SQL permissions and checks SMTP settings; it does not send mail. Running `configure-smtp.py --sender <gmail-address>` performs real authentication and delivery and writes configuration. These deployment operations were not executed during documentation verification.

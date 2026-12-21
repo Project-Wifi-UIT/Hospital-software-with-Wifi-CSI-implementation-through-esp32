@@ -1,4 +1,4 @@
-# Hospital App launcher — 0.8.3
+# Hospital App launcher — 0.9.5
 
 `HospitalLauncher.exe` is a self-contained Windows x64 executable with a bundled client. It installs per user under `%LOCALAPPDATA%\HospitalApp`, creates a Desktop shortcut, and checks the configured repository's latest public GitHub Release each time it opens.
 
@@ -7,7 +7,7 @@ An update requires a three-part version tag such as `v0.8.3`, an asset named `Ho
 Build from the repository root with .NET 10 SDK on Windows:
 
 ```powershell
-./Publish-Launcher.ps1
+./scripts/Publish-Launcher.ps1
 ```
 
 The script publishes the client and launcher, embeds the client, and verifies its version and SHA-256 through `HospitalLauncher.exe --verify-bundle`. The verification command does not install files, create shortcuts, contact GitHub, or start the client. Output files are under `artifacts/launcher/win-x64/`:

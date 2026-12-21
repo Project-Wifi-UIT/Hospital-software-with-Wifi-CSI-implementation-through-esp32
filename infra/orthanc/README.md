@@ -1,4 +1,4 @@
-# Orthanc Encrypted Storage & Gateway (`DICOM/Orthanc/`)
+# Orthanc Encrypted Storage & Gateway (`infra/orthanc/`)
 
 Deployment and container assets for running Orthanc with encrypted DICOM envelopes and private mTLS access:
 

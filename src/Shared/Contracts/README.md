@@ -1,3 +1,8 @@
-# Data Access (`UI/Data/`)
+# Shared Contracts (`src/Shared/Contracts/`)
 
-Parameterized SQL Server repository layer (`UserRepository.cs`) shared between `UI/` and `API/` (via compile link) for user profile lookup, registration, approval decisions, and password reset stored-procedure calls.
+Shared request/response records and domain contracts compiled into `HospitalApp.Shared`:
+
+- `AdminManagementContracts.cs`, `ApiContracts.cs`, `OperationsContracts.cs`, `ServiceContracts.cs` — Auth, admin account management, operations, and service interfaces.
+- `ClinicalContracts.cs`, `HandoffContracts.cs`, `MonitoringAndPatientContracts.cs` — Clinical permissions, nursing room handoffs, CSI monitoring, and patient DTOs.
+- `DepartmentCatalog.cs`, `PatientAssistantContracts.cs` — Vietnamese department routing catalog and Patient Assistant API contracts.
+- `User.cs` — Core staff user record.

@@ -1,7 +1,7 @@
-# Application Services (`UI/Services/`)
+# Shared UI Services (`src/UI/Shared/Services/`)
 
-Client and shared business services:
+Client HTTP and domain helper services for `HospitalUsers`:
 
-- `HospitalApiClient.cs`, `HospitalApiClient.Imaging.cs` — HTTPS API client for auth, `/api/me`, admin, CSI, observations, and encrypted DICOM imaging.
-- `AuthService.cs`, `AdminService.cs`, `PasswordAttempts.cs`, `Validation.cs`, `ServiceContracts.cs`, `CsiService.cs`, `DomainExtensions.cs` — Shared validation, lockout tracking, auth/admin orchestration, and CSI helpers.
-- *(Note: FHIR R4 observation services live in `../../FHIR_R4/` and are linked into `UI/` and `API/`.)*
+- `HospitalApiClient.cs`, `HospitalApiClient.Departments.cs` — HTTPS API client for auth, `/api/me`, admin, CSI, observations, encrypted DICOM imaging, and department routing endpoints.
+- `DomainExtensions.cs` — UI-side extension and service interfaces (`IPatientAssistantService`, `IPatientAssistantResetService`).
+- *(Note: shared DTOs, validation, and `UserRepository` live in `../../../Shared/Shared.csproj`; patient portal services live in `../../Patient/Services/`.)*
