@@ -1,0 +1,102 @@
+using Csi.Research;
+using Csi.Research.Studio;
+
+// Both pages share one instrumented boundary. Count even rejected attempts, before
+// returning any reply. Leave stale pixels available to catch reads after cancellation.
+internal sealed class SyntheticSession : ICameraPreviewAdapter, ICalibrationAdapter
+{
+    internal static readonly BackendReply Ok = new(true, "ok", null);
+    internal static BackendReply Error(string code) => new(false, code, null);
+    internal static readonly CalibrationStatus Reference = new(Guid.Empty, "reference", "standing",
+        500, 2, true, true, 0.25, 1, 0, 0, 0, true);
+    internal static CalibrationStatus Review(Guid round) =>
+        new(round, "review", null, 0, 6, false, false, null, null, 12, 11, 10, true);
+
+    public IReadOnlyList<CameraChoice> Cameras { get; } = [new("fake", "Synthetic")];
+    public PreviewStatus Status { get; set; } = new("running", "cuda", 1, 100000, 0, 10, 30);
+    public CalibrationStatus? Calibration { get; set; }
+
+    internal Task<BackendReply> PreviewAdmission = Task.FromResult(Ok);
+    internal Task<BackendReply> PreviewBarrier = Task.FromResult(Ok);
+    internal BackendReply Admission = Ok, Publication = Ok;
+    internal Task<BackendReply> RoundBarrier = Task.FromResult(Ok);
+    internal Task<(BackendReply, CalibrationStatus?)>? NextStatus;
+    internal bool Missing;
+    internal byte Pixel = 0x52;
+    internal int PreviewStarts, PreviewStops, PreviewCopies, Reads, RoundCopies;
+    internal CancellationToken PreviewToken;
+    internal readonly List<(Guid Id, CalibrationRequest Request, CancellationToken Token)> Starts = [];
+    internal readonly List<Guid> Cancels = [];
+    internal readonly List<(Guid Id, CalibrationApproval Decision)> Writes = [];
+    internal readonly List<string> Dataset = ["prior-train", "prior-validation", "prior-test"];
+    internal Guid Round => Starts[^1].Id;
+    internal CancellationToken Lifetime => Starts[^1].Token;
+    internal int InvalidCalls;
+
+    public Task<BackendReply> StartAsync(string camera, bool consent, CancellationToken ct)
+    {
+        PreviewStarts++;
+        PreviewToken = ct;
+        if (camera != "fake" || !consent || ct.IsCancellationRequested) InvalidCalls++;
+        return PreviewAdmission;
+    }
+
+    public Task<BackendReply> StopAsync()
+    {
+        PreviewStops++;
+        return PreviewBarrier;
+    }
+
+    public bool TryCopyLatest(Span<byte> target, out PreviewStatus snapshot)
+    {
+        PreviewCopies++;
+        if (PreviewToken.IsCancellationRequested) InvalidCalls++;
+        return Copy(target, out snapshot);
+    }
+
+    public Task<BackendReply> StartAsync(Guid round, CalibrationRequest request, CancellationToken lifetime)
+    {
+        Starts.Add((round, request, lifetime));
+        if (round == Guid.Empty || !request.Record || !request.Camera || lifetime.IsCancellationRequested)
+            InvalidCalls++;
+        Calibration = Reference with { Round = round };
+        return Task.FromResult(Admission);
+    }
+
+    public Task<(BackendReply, CalibrationStatus?)> StatusAsync(Guid round, CancellationToken ct)
+    {
+        Reads++;
+        if (round != Round || ct != Lifetime || ct.IsCancellationRequested) InvalidCalls++;
+        return NextStatus ?? Task.FromResult((Ok, Calibration));
+    }
+
+    public bool TryCopyLatest(Guid round, Span<byte> target, out PreviewStatus snapshot)
+    {
+        RoundCopies++;
+        if (round != Round || Lifetime.IsCancellationRequested) InvalidCalls++;
+        return Copy(target, out snapshot);
+    }
+
+    private bool Copy(Span<byte> target, out PreviewStatus snapshot)
+    {
+        snapshot = Status;
+        if (Missing || snapshot.State != "running") return false;
+        target.Fill(Pixel);
+        return true;
+    }
+
+    public Task<BackendReply> CancelAsync(Guid round)
+    {
+        Cancels.Add(round);
+        if (round != Round) InvalidCalls++;
+        return RoundBarrier;
+    }
+
+    public Task<BackendReply> ApproveAsync(Guid round, CalibrationApproval approval, CancellationToken ct)
+    {
+        Writes.Add((round, approval));
+        if (round != Round || ct != Lifetime || ct.IsCancellationRequested) InvalidCalls++;
+        if (Publication.Ok) Dataset.Add(round.ToString("D"));
+        return Task.FromResult(Publication);
+    }
+}

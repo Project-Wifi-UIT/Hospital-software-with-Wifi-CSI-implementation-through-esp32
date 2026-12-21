@@ -9,4 +9,8 @@
   <Project Path="tests/SmokeTest/EvidenceSmokeTests/HospitalEvidence.SmokeTests.csproj" />
   <Project Path="tests/SmokeTest/ImagingSmokeTests/HospitalUsers.ImagingSmokeTests.csproj" />
   <Project Path="src/Launcher/HospitalLauncher/HospitalLauncher.csproj" />
+  <Project Path="src/CSI/ResearchCore/ResearchCore.csproj" />
+  <Project Path="src/CSI/ResearchStudio/ResearchStudio.csproj" />
+  <Project Path="tests/CSI/Transport/Transport.csproj" />
+  <Project Path="tests/CSI/ResearchChecks/ResearchChecks.csproj" />
 </Solution>

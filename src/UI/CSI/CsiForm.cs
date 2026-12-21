@@ -1,246 +1,422 @@
-using System.Diagnostics;
+using System.Net;
 using System.Text.Json;
 using Hospital.Csi;
+using HospitalUsers.Forms.CsiControls;
 using HospitalUsers.Services;
 
 namespace HospitalUsers.Forms;
 
-internal sealed class CsiForm : Form
+internal sealed partial class CsiForm : Form
 {
-    private static readonly Color Navy = Color.FromArgb(22, 47, 76);
-    private static readonly Color Teal = Color.FromArgb(0, 112, 98);
-    private static readonly Color Amber = Color.FromArgb(148, 82, 8);
     private readonly HospitalApiClient api;
-    private readonly ComboBox appointments = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 375 };
-    private readonly Label badge = TextLine("Đang đồng bộ…", Navy);
-    private readonly FlowLayoutPanel cards = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new(12) };
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
-    private readonly CancellationTokenSource lifetime = new();
-    private readonly Stopwatch elapsed = new();
-    private readonly Font headingFont = new("Segoe UI", 14, FontStyle.Bold);
-    private TimeSpan requestAge;
-    private readonly List<(Label Label, DateTimeOffset? Seen, DateTimeOffset Server)> samples = [];
-    private bool busy;
-    private TimeSpan expires;
+    private readonly TimeProvider clock;
+    // Direct private entry may include independently verified nursing appointments.
+    private readonly HashSet<Guid>? privateNursing;
+    private readonly Font body = CsiDesign.Body();
+    private readonly ComboBox appointments = new()
+    {
+        DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill,
+        AccessibleName = "Chọn nhiệm vụ", TabIndex = 0
+    };
     private readonly Button refresh = ActionButton("Làm mới");
+    private readonly Label retryNotice = new()
+    {
+        AutoSize = true, Dock = DockStyle.Fill, Visible = false, ForeColor = CsiDesign.Amber,
+        AccessibleRole = AccessibleRole.Alert, LiveSetting = System.Windows.Forms.Automation.AutomationLiveSetting.Assertive
+    };
+    private readonly ClinicalDashboard clinical = new() { Dock = DockStyle.Fill, Visible = false, TabIndex = 1 };
+    private readonly FleetDashboard fleet = new() { Dock = DockStyle.Fill, Visible = false, TabIndex = 1 };
+    private readonly StatePanel status = new() { Dock = DockStyle.Fill, TabIndex = 1 };
+    private readonly System.Windows.Forms.Timer timer = new() { Interval = 250 };
+
+    private (Guid Id, bool Fleet)? selected;
+    private ConsoleSnapshot? displayed;
+    private TimeSpan transport;
+    private long lastRefresh;
+    private long lastDiscovery;
+    private long receiptStarted;
+    private readonly byte[]? login;
+    private CancellationTokenSource? active;
+    private (long Started, TimeSpan Lifetime)? readingWindow;
+    private bool pending;
+    private bool stopped;
+    private bool updatingChoices;
 
     internal CsiForm(HospitalApiClient client, ConsoleAccess[] choices)
+        : this(client, choices, TimeProvider.System, false) { }
+
+    internal CsiForm(HospitalApiClient client, ConsoleAccess[] choices, TimeProvider clock, bool fleetOnly)
     {
         api = client;
+        login = api.CsiTokenFingerprint();
+        Activated += (_, _) => CheckLogin();
+        this.clock = clock;
+        if (fleetOnly)
+            privateNursing = choices.Where(a => !a.Fleet).Select(a => a.Appointment).ToHashSet();
+        // Navigation is a hint only. Never render cached appointment labels on open.
+        if (choices.FirstOrDefault() is { } first) selected = (first.Appointment, first.Fleet);
         Text = "Bảng CSI  |  Bệnh viện";
         StartPosition = FormStartPosition.CenterParent;
-        Font = new Font("Segoe UI", 10);
+        Font = body;
         AutoScaleMode = AutoScaleMode.Dpi;
-        MinimumSize = new Size(720, 500);
-        ClientSize = new Size(1020, 690);
-        BackColor = Color.FromArgb(238, 244, 249);
-        var header = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new(16), BackColor = Color.White };
-        appointments.DataSource = choices;
-        header.Controls.AddRange([appointments, refresh, badge]);
-        Controls.Add(cards);
-        Controls.Add(header);
-        Shown += async (_, _) => await Sync();
-        appointments.SelectionChangeCommitted += async (_, _) => { Clear(); await Sync(); };
-        refresh.Click += async (_, _) => await Sync();
-        timer.Tick += async (_, _) =>
+        BackColor = CsiDesign.Stage;
+        var header = new TableLayoutPanel
         {
-            if (samples.Count != 0 && elapsed.Elapsed >= expires)
-            {
-                Clear();
-                badge.ForeColor = Amber;
-                badge.Text = "Đã hết thời hạn hiển thị";
-            }
-            UpdateBadge();
-            if (!busy && elapsed.Elapsed >= TimeSpan.FromSeconds(10)) await Sync();
+            Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10, 6, 10, 6),
+            ColumnCount = 2, RowCount = 4, BackColor = Color.White, TabIndex = 0
         };
-        FormClosed += (_, _) => { timer.Dispose(); lifetime.Cancel(); lifetime.Dispose(); headingFont.Dispose(); };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        refresh.TabIndex = 1;
+        appointments.Margin = new Padding(4, 7, 6, 4);
+        header.Controls.Add(appointments, 0, 0);
+        header.Controls.Add(refresh, 1, 0);
+        header.Controls.Add(retryNotice, 0, 1);
+        header.SetColumnSpan(retryNotice, 2);
+        header.Controls.Add(confirmTransfer, 0, 2);
+        header.SetColumnSpan(confirmTransfer, 2);
+        header.Controls.Add(receipt, 0, 3);
+        header.SetColumnSpan(receipt, 2);
+        header.SizeChanged += (_, _) => receipt.MaximumSize = new Size(
+            Math.Max(1, header.ClientSize.Width - header.Padding.Horizontal - receipt.Margin.Horizontal), 0);
+        confirmTransfer.TabIndex = 2;
+        confirmTransfer.Visible = false;
+        confirmTransfer.Click += (_, _) => ConfirmTransfer();
+        Controls.AddRange([clinical, fleet, status, header]);
+        AppForm.FitToWorkingArea(this, 1020, 690, 540, 440, enlargeOnHiRes: true);
+        Load += (_, _) => AppForm.FitToWorkingArea(this, 1020, 690, 540, 440, enlargeOnHiRes: true);
+        appointments.DropDown += (_, _) => SizeDropDown();
+        appointments.SelectedIndexChanged += async (_, _) =>
+        {
+            if (updatingChoices || stopped) return;
+            selected = appointments.SelectedItem is ConsoleAccess a ? (a.Appointment, a.Fleet) : null;
+            CancelActive();
+            Clear("Đang đồng bộ…", CsiTone.Neutral);
+            if (active != null) pending = true;
+            else await RefreshAsync();
+        };
+        Shown += async (_, _) => { timer.Start(); await RefreshAsync(); };
+        timer.Tick += async (_, _) => await TickAsync();
+        refresh.Click += async (_, _) => await RefreshAsync();
+        fleet.ActionRequested += Execute;
+        FormClosed += (_, _) => Stop();
+        // Reopen within the same authenticated session: surface any pending
+        // mutation outcome recorded before the previous console closed.
+        ShowPendingNotice();
     }
-
-    private static Label TextLine(string text, Color color) => new()
-    {
-        Text = text, ForeColor = color, AutoSize = true, Margin = new(6, 5, 6, 5), MaximumSize = new Size(405, 0)
-    };
 
     private static Button ActionButton(string text) => new()
     {
-        AutoSize = true, Text = text, BackColor = Navy, ForeColor = Color.White, FlatStyle = FlatStyle.Flat,
-        Padding = new(6, 2, 6, 2), Margin = new(5, 2, 5, 2)
+        AutoSize = true, Text = text, BackColor = CsiDesign.Blue, ForeColor = Color.White,
+        FlatStyle = FlatStyle.Flat, Padding = new Padding(6, 2, 6, 2)
     };
 
-    private void Clear()
+    private void SizeDropDown()
     {
-        samples.Clear();
-        while (cards.Controls.Count != 0) cards.Controls[0].Dispose();
+        var width = appointments.Items.Cast<ConsoleAccess>()
+            .Select(a => TextRenderer.MeasureText(a.ToString(), appointments.Font).Width)
+            .DefaultIfEmpty().Max() + SystemInformation.VerticalScrollBarWidth + LogicalToDeviceUnits(16);
+        appointments.DropDownWidth = Math.Min(Screen.FromControl(this).WorkingArea.Width,
+            Math.Max(appointments.Width, width));
     }
 
-    private void UpdateBadge()
+    private void SetChoices(ConsoleAccess[] choices)
     {
-        if (samples.Count == 0) return;
-        int live = 0;
-        foreach (var (label, seen, server) in samples)
-        {
-            bool fresh = SyncStatus.Live(seen, server, requestAge + elapsed.Elapsed);
-            if (fresh) live++;
-            label.ForeColor = fresh ? Teal : Amber;
-            label.Text = seen == null ? "Chưa có dữ liệu" :
-                $"{(fresh ? "Đang đồng bộ" : "Dữ liệu cũ")}  ·  {seen.Value.ToLocalTime():dd/MM HH:mm:ss}";
-        }
-        badge.ForeColor = live == samples.Count ? Teal : Amber;
-        badge.Text = $"{live}/{samples.Count} cập nhật trong 30 giây";
-    }
-
-    private void Busy(bool value)
-    {
-        busy = value;
-        cards.Enabled = refresh.Enabled = appointments.Enabled = !value;
-    }
-
-    private async Task Sync()
-    {
-        if (busy || appointments.SelectedItem is not ConsoleAccess access) return;
-        var ct = lifetime.Token;
-        Busy(true);
-        badge.Text = "Đang đồng bộ…";
-        var started = Stopwatch.StartNew();
+        if (appointments.Items.Count == choices.Length && appointments.Items.Cast<ConsoleAccess>()
+            .Zip(choices, ConsoleSnapshot.SameScope).All(same => same)) return;
+        updatingChoices = true;
+        appointments.BeginUpdate();
         try
         {
-            if (access.Fleet)
-            {
-                var fleet = await api.ConsoleRequestAsync<FleetSummary>(access.Appointment, "api/admin/devices/fleet", ct);
-                if (ct.IsCancellationRequested) return;
-                Clear();
-                expires = TimeSpan.FromSeconds(30);
-                foreach (var node in fleet.Nodes) ShowNode(access, fleet.ServerUtc, node);
-            }
-            else
-            {
-                var rooms = new List<RoomSummary>();
-                foreach (var room in access.Rooms)
-                    rooms.Add(await api.ConsoleRequestAsync<RoomSummary>(access.Appointment,
-                        $"api/csi/rooms/{Uri.EscapeDataString(room)}?summary=true&limit=12", ct));
-                if (ct.IsCancellationRequested) return;
-                Clear();
-                expires = rooms.Min(r => r.UntilUtc - r.ServerUtc) - started.Elapsed;
-                if (expires > TimeSpan.Zero)
-                    foreach (var room in rooms) ShowRoom(room);
-            }
-            badge.Text = "Không có dữ liệu trong phạm vi";
-        }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
-        {
-            if (ct.IsCancellationRequested) return;
-            Clear();
-            badge.ForeColor = Amber;
-            badge.Text = "Không thể đồng bộ. Hãy kiểm tra kết nối và quyền truy cập.";
+            appointments.DroppedDown = false;
+            appointments.Items.Clear();
+            appointments.Items.AddRange(choices);
+            appointments.SelectedIndex = Array.FindIndex(choices, a => selected == (a.Appointment, a.Fleet));
         }
         finally
         {
-            if (!ct.IsCancellationRequested)
+            appointments.EndUpdate();
+            updatingChoices = false;
+        }
+    }
+
+    private void Clear(string text, CsiTone tone)
+    {
+        SetConfirmation(false);
+        receipt.Visible = false;
+        receipt.Text = "";
+        dialog?.Close();
+        if (clinical.ContainsFocus || fleet.ContainsFocus)
+            ActiveControl = appointments.Items.Count > 0 ? appointments : refresh;
+        if (displayed != null)
+        {
+            if (displayed.Access.Fleet) fleet.ClearView();
+            else clinical.ClearView();
+            displayed = null;
+        }
+        clinical.Visible = fleet.Visible = false;
+        status.SetStatus(text, tone);
+        status.Visible = true;
+    }
+
+    private void Bind(ConsoleSnapshot snapshot)
+    {
+        transport = clock.GetElapsedTime(snapshot.Started);
+        if (transport >= snapshot.Lifetime) throw new DisplayExpiredException();
+        if (snapshot.Access.Rooms.Length == 0)
+        {
+            Clear("Không có phòng trong phạm vi được cấp.", CsiTone.Neutral);
+            return;
+        }
+        if (dialog is DeviceDialog prompt && !prompt.StillEligible(snapshot)) prompt.Close();
+        displayed = snapshot;
+        if (snapshot.Fleet is { } nodes) fleet.Bind(snapshot.Access, nodes, transport);
+        else clinical.Bind(snapshot.Access, snapshot.Rooms, transport);
+        status.Visible = false;
+        if (snapshot.Access.Fleet) fleet.Visible = true;
+        else clinical.Visible = true;
+    }
+
+    private void CancelActive()
+    {
+        readingWindow = null;
+        ShowPendingNotice();
+        active?.Cancel();
+    }
+
+    private bool ExpireIfDue()
+    {
+        if (receipt.Text.Length > 0 && clock.GetElapsedTime(receiptStarted) >= ConsoleSnapshot.FleetLimit)
+        {
+            receipt.Visible = false;
+            receipt.Text = "";
+        }
+        bool displayExpired = displayed is { } data && clock.GetElapsedTime(data.Started) >= data.Lifetime;
+        bool readExpired = readingWindow is { } window && clock.GetElapsedTime(window.Started) >= window.Lifetime;
+        if (!displayExpired && !readExpired)
+        {
+            if (canConfirm && displayed is { } clinicalData &&
+                clock.GetElapsedTime(clinicalData.Started) >= ConsoleSnapshot.FleetLimit)
             {
-                Busy(false);
-                requestAge = started.Elapsed;
-                elapsed.Restart();
-                UpdateBadge();
-                timer.Start();
+                SetConfirmation(false);
+                if (confirming)
+                {
+                    CancelActive();
+                    return true;
+                }
             }
+            return false;
         }
+        CancelActive();
+        SetChoices([]);
+        Clear("Đã hết thời hạn hiển thị.", CsiTone.Warning);
+        return true;
     }
 
-    private FlowLayoutPanel Card(string title, DateTimeOffset? at, DateTimeOffset server)
+    // A form, its prompts and in-flight work belong to the login that opened it.
+    // Matching appointment IDs on a later login do not transfer that authority.
+    private bool CheckLogin()
     {
-        var card = new FlowLayoutPanel
+        if (stopped) return false;
+        if (login.AsSpan().SequenceEqual(api.CsiTokenFingerprint())) return true;
+        pending = false;
+        readingWindow = null;
+        active?.Cancel();
+        SetChoices([]);
+        Clear("Phiên đăng nhập đã thay đổi. Hãy mở lại bảng CSI.", CsiTone.Warning);
+        retryNotice.Visible = false;
+        retryNotice.AccessibleName = retryNotice.Text = "";
+        // Check the pending outcome while the new login is observable, even
+        // between refreshes, so returning to the old login cannot revive it.
+        _ = api.CsiPending;
+        return false;
+    }
+
+    private void CheckRequest(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!CheckLogin()) throw new OperationCanceledException(ct);
+    }
+
+    private async Task TickAsync()
+    {
+        if (!CheckLogin() || ExpireIfDue()) return;
+        if (displayed is { } data)
         {
-            FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, BackColor = Color.White,
-            Padding = new(16), Margin = new(10), MinimumSize = new(445, 200)
-        };
-        var sync = TextLine("", Teal);
-        samples.Add((sync, at, server));
-        var heading = TextLine(title, Navy);
-        heading.Font = headingFont;
-        card.Controls.AddRange([heading, sync]);
-        cards.Controls.Add(card);
-        return card;
-    }
-
-    private static string State(string? code) => code switch
-    {
-        "quiet" => "Yên tĩnh", "motion" => "Chuyển động", "ambiguous" => "Chưa rõ",
-        "offline" => "Mất tín hiệu", _ => "Chưa có đánh giá"
-    };
-
-    private void ShowRoom(RoomSummary room)
-    {
-        var latest = room.History.FirstOrDefault();
-        var card = Card($"Phòng {room.Room}  ·  {State(latest?.State)}", latest?.EffectiveUtc, room.ServerUtc);
-        card.Controls.Add(TextLine("Tín hiệu theo phòng · Không xác định sự hiện diện", Color.DimGray));
-        card.Controls.Add(TextLine($"Lịch sử ca  {room.FromUtc.ToLocalTime():HH:mm} – {room.UntilUtc.ToLocalTime():HH:mm}", Teal));
-        foreach (var row in room.History)
-            card.Controls.Add(TextLine($"{row.EffectiveUtc.ToLocalTime():HH:mm:ss}     {State(row.State)}", Navy));
-    }
-
-    private void ShowNode(ConsoleAccess access, DateTimeOffset server, NodeHealth node)
-    {
-        var card = Card($"{node.Device}  ·  {node.Model}", node.SeenUtc, server);
-        var rate = node.RateHz is double hz ? $"{hz:0.0} Hz" : "Chưa có số đo";
-        card.Controls.Add(TextLine($"{node.Room ?? "Chưa gán phòng"}   ·   Tốc độ liên kết: {rate}", Navy));
-        card.Controls.Add(TextLine($"Lượt gửi: {node.Uploads}   ·   Lỗi: {node.Errors}   ·   " +
-            (node.Retired ? "Đã ngừng" : node.Pending ? "Đang chuyển phòng" : node.Room == null ? "Chưa đăng ký" : "Khóa SHA-256"), Navy));
-        if (!access.Manage || node.Retired) return;
-        var actions = new FlowLayoutPanel { AutoSize = true };
-        card.Controls.Add(actions);
-        void Add(string label, string operation)
-        {
-            var button = ActionButton(label);
-            actions.Controls.Add(button);
-            button.Click += async (_, _) => await Execute(access, node, operation, label);
+            var age = clock.GetElapsedTime(data.Started);
+            if (data.Access.Fleet) fleet.UpdateFreshness(age);
+            else clinical.UpdateFreshness(age - transport);
         }
-        if (node.Room == null) Add("Gán phòng", "assign");
-        else
-        {
-            Add("Đổi khóa", "rotate");
-            if (!node.Pending && access.Rooms.Any(r => r != node.Room)) Add("Đề xuất chuyển", "remap");
-        }
+        if (clock.GetElapsedTime(lastDiscovery) >= ConsoleSnapshot.FleetLimit &&
+            appointments.Items.Cast<ConsoleAccess>().Any(a => a.Fleet))
+            SetChoices(appointments.Items.Cast<ConsoleAccess>().Where(a => !a.Fleet).ToArray());
+        if (active == null && clock.GetElapsedTime(lastRefresh) >= TimeSpan.FromSeconds(10))
+            await RefreshAsync();
     }
 
-    private async Task Execute(ConsoleAccess access, NodeHealth node, string operation, string label)
+    private async Task<ConsoleAccess[]> ReadChoicesAsync(bool technical, CancellationToken ct)
     {
-        if (busy) return;
-        Busy(true);
-        var ct = lifetime.Token;
-        try
+        if (!technical && privateNursing is { Count: 0 }) return [];
+        var options = await api.ConsoleAccessAsync(technical, ct);
+        if (technical || privateNursing == null) return options;
+        return options.Where(a => privateNursing.Contains(a.Appointment) &&
+            a.Role is "DirectorOfNursing" or "WardNurseManager" && !a.Manage).ToArray();
+    }
+
+    private async Task<ConsoleAccess?> DiscoverAsync(long started, CancellationToken ct)
+    {
+        // Resolve the selected boundary first so a revoked view cannot survive
+        // a slow lookup of unrelated appointments.
+        bool firstFleet = privateNursing is { Count: 0 } || selected?.Fleet == true;
+        var first = await ReadChoicesAsync(firstFleet, ct);
+        CheckRequest(ct);
+        var match = first.SingleOrDefault(a => selected == (a.Appointment, a.Fleet) && HospitalApiClient.IsDashboardChoice(a));
+        if ((match is null && appointments.SelectedIndex >= 0) ||
+            (displayed != null && (match is null || !ConsoleSnapshot.SameScope(displayed.Access, match))))
         {
-            using var dialog = new Form { Text = $"{label} · {node.Device}", StartPosition = FormStartPosition.CenterParent,
-                ClientSize = new Size(530, 220), Font = Font, FormBorderStyle = FormBorderStyle.FixedDialog };
-            var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new(16) };
-            var rooms = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300,
-                DataSource = access.Rooms.Where(r => r != node.Room).ToArray(), Visible = operation != "rotate" };
-            var hash = new TextBox { Width = 475, MaxLength = 65, Visible = operation != "remap" };
-            var confirm = ActionButton(label);
-            confirm.DialogResult = DialogResult.OK;
-            panel.Controls.AddRange([rooms, TextLine(operation == "remap" ?
-                "Cần xác nhận độc lập. Có hiệu lực sau 15 phút nếu được duyệt." :
-                "Nhập SHA-256 của khóa API mới (64 ký tự hex).", Navy), hash, confirm]);
-            dialog.Controls.Add(panel);
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            if (operation != "remap" && (hash.Text.Length != 64 || !hash.Text.All(Uri.IsHexDigit)))
+            SetChoices([]);
+            Clear(match is null ? "Không có quyền truy cập." : "Đang đồng bộ…", CsiTone.Warning);
+        }
+        ConsoleAccess[] other;
+        try { other = await ReadChoicesAsync(!firstFleet, ct); }
+        catch (Exception ex) when (privateNursing != null && match is { Fleet: true } &&
+            IsRequestFailure(ex) && ex is not OperationCanceledException &&
+            ex is not HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
+        {
+            // As at private entry, nursing is optional only for a verified fleet selection.
+            other = [];
+        }
+        CheckRequest(ct);
+        if (first.Any(a => other.Any(b => a.Appointment == b.Appointment))) throw new JsonException();
+        ConsoleAccess[] all = firstFleet ? [.. other, .. first] : [.. first, .. other];
+        all = all.Where(HospitalApiClient.IsDashboardChoice).ToArray();
+        if (clock.GetElapsedTime(started) >= ConsoleSnapshot.FleetLimit)
+            all = all.Where(a => !a.Fleet).ToArray();
+        lastDiscovery = started;
+        SetChoices(all);
+        if (match == null)
+            Clear(all.Length == 0 ? "Không có quyền truy cập." : "Hãy chọn nhiệm vụ còn hiệu lực.", CsiTone.Warning);
+        return match;
+    }
+
+    // Only a switch queues work. Even a transport ignoring cancellation must
+    // settle before the latest selection starts. Never enqueue a write.
+    private async Task RefreshAsync(DeviceRequest? change = null)
+    {
+        if (!CheckLogin() || active != null) return;
+        // Keep the focused control enabled. The active request gates repeat clicks.
+        refresh.UseWaitCursor = true;
+        do
+        {
+            pending = false;
+            using var request = new CancellationTokenSource();
+            active = request;
+            var ct = request.Token;
+            long started = clock.GetTimestamp();
+            ConsoleAccess? access = null;
+            ConsoleAccess? submitted = change?.Access;
+            string? message = null;
+            try
             {
-                MessageBox.Show(this, "Giá trị SHA-256 không hợp lệ.");
-                return;
+                if (change != null)
+                {
+                    confirming = change is TransferConfirmation;
+                    message = await SubmitAsync(change, started, ct);
+                    confirming = false;
+                    CheckRequest(ct);
+                    change = null;
+                    started = clock.GetTimestamp();
+                }
+                access = await DiscoverAsync(started, ct);
+                CheckRequest(ct);
+                if (access != null)
+                {
+                    var result = await ConsoleSnapshot.ReadAsync(api, access, clock, started, ct,
+                        lifetime => readingWindow = (started, lifetime));
+                    CheckRequest(ct);
+                    bool allowed = await api.CanConfirmAsync(access, ct);
+                    CheckRequest(ct);
+                    if (!ExpireIfDue())
+                    {
+                        Bind(result);
+                        SetConfirmation(allowed && clock.GetElapsedTime(started) < ConsoleSnapshot.FleetLimit);
+                        bool sameScope = submitted != null && displayed != null &&
+                            ConsoleSnapshot.SameScope(submitted, access);
+                        bool deliverReceipt = message != null && sameScope && (access.Fleet || canConfirm);
+                        // Matching fleet scope includes technician manage power; clinical
+                        // pending actions are confirmations and require freshly verified
+                        // effective power even on later GETs with no parsed receipt.
+                        bool actionPowerFresh = access.Fleet || canConfirm;
+                        // Receipt display also requires the same login and scope; otherwise
+                        // the generic confirmed notice remains.
+                        bool resolved = displayed != null && actionPowerFresh &&
+                            (message == null || deliverReceipt) && api.CsiResolvePending(access);
+                        if (deliverReceipt && resolved)
+                        {
+                            receiptStarted = clock.GetTimestamp();
+                            receipt.Text = message;
+                            receipt.Visible = true;
+                        }
+                    }
+                }
+                // Denied, empty, and changed-scope discovery can return without
+                // an exception. Never silently drop an unresolved outcome here.
+                ShowPendingNotice();
             }
-            var response = await api.ConsoleRequestAsync<JsonElement>(access.Appointment,
-                $"api/admin/devices/{Uri.EscapeDataString(node.Device)}/console/{operation}", ct,
-                new { room = operation == "rotate" ? null : rooms.SelectedItem, sha256 = operation == "remap" ? null : hash.Text });
-            if (!ct.IsCancellationRequested)
-                MessageBox.Show(this, operation == "remap" ? $"Mã đề xuất cần xác nhận độc lập: {response.GetProperty("id").GetGuid()}" :
-                    "Đã cập nhật thiết bị.", label);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
-        {
-            if (!ct.IsCancellationRequested) MessageBox.Show(this, "Không thể xác nhận thay đổi. Hãy kiểm tra lại thiết bị và quyền truy cập.");
-        }
-        finally
-        {
-            if (!ct.IsCancellationRequested) { Busy(false); await Sync(); }
-        }
+            catch (Exception ex) when (IsRequestFailure(ex))
+            {
+                if (CheckLogin() && !ct.IsCancellationRequested)
+                {
+                    ShowPendingNotice();
+                    // A failed data request must not trap the user in a broken
+                    // appointment. Retain only other freshly verified clinical
+                    // choices, never private labels or cached discovery results.
+                    SetChoices(access == null || ex is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized }
+                        ? [] : appointments.Items.Cast<ConsoleAccess>()
+                        .Where(a => !a.Fleet && a.Appointment != access.Appointment).ToArray());
+                    if (change != null) Clear("Không thể xác nhận trạng thái thiết bị. Hãy kiểm tra lại.", CsiTone.Warning);
+                    else if (ex is DisplayExpiredException) Clear("Đã hết thời hạn hiển thị.", CsiTone.Warning);
+                    else if (ex is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or
+                        HttpStatusCode.Forbidden or HttpStatusCode.NotFound })
+                        Clear("Không có quyền truy cập.", CsiTone.Warning);
+                    else if (ex is JsonException or NotSupportedException)
+                        Clear("Dữ liệu không hợp lệ.", CsiTone.Error);
+                    else Clear("Mất kết nối. Hãy thử làm mới.", CsiTone.Error);
+                }
+            }
+            finally
+            {
+                readingWindow = null;
+                confirming = false;
+                active = null;
+                change = null;
+                lastRefresh = clock.GetTimestamp();
+            }
+        } while (pending && !stopped);
+        if (!stopped) refresh.UseWaitCursor = false;
+    }
+
+    internal static bool IsRequestFailure(Exception ex) => ex is HttpRequestException or IOException or
+        OperationCanceledException or JsonException or InvalidOperationException or NotSupportedException or
+        FormatException or DisplayExpiredException;
+
+    private void Stop()
+    {
+        if (stopped) return;
+        stopped = true;
+        timer.Dispose();
+        // A dispatched command is already recorded on the session (CsiMarkDispatched),
+        // so cancelling here cannot erase the uncertain-outcome warning: the next
+        // console in this session renders it from api.CsiPending.
+        active?.Cancel();
+        dialog?.Close();
+        displayed = null;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) Stop();
+        base.Dispose(disposing);
+        if (disposing) body.Dispose();
     }
 }

@@ -53,7 +53,7 @@ internal static partial class CsiConsole
         var ct = ctx.RequestAborted;
         var actor = await authority.ActorAsync(ctx, await authority.ReadAsync(ct));
         var now = clock.GetUtcNow();
-        if (actor?.Role != AuthorityRole.DeviceTechnician || !Technical(actor))
+        if (actor is null || !Technical(actor))
         {
             await Audit(ctx, store, actor, "csi-device-write", "fleet", false, now);
             return Results.StatusCode(403);
