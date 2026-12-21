@@ -24,7 +24,7 @@
     <Compile Update="Shared\Forms\ConfidentialityForm.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Update="Shared\Forms\AppForm.cs;Shared\Forms\LoginForm.cs;Shared\Forms\RegisterForm.cs;Worker\Forms\MainForm.cs;Admin\Forms\AdminForm.cs;Admin\Forms\AdminDashboardForm.cs;Admin\Forms\LogDetailForm.cs;Admin\Forms\AccountManagementForm.cs;Shared\Forms\OtpDeliveryForm.cs;Shared\Forms\OtpForm.cs;Shared\Forms\ForgotPasswordForm.cs;Worker\Forms\PatientObservationForm.cs;Patient\Forms\PatientLoginForm.cs;Patient\Forms\PatientPortalForm.cs">
+    <Compile Update="Shared\Forms\AppForm.cs;Shared\Forms\LoginForm.cs;Shared\Forms\RegisterForm.cs;Worker\Forms\MainForm.cs;Admin\Forms\AdminForm.cs;Admin\Forms\AdminDashboardForm.cs;Admin\Forms\LogDetailForm.cs;Admin\Forms\AccountManagementForm.cs;Shared\Forms\OtpDeliveryForm.cs;Shared\Forms\OtpForm.cs;Shared\Forms\ForgotPasswordForm.cs;Worker\Forms\PatientObservationForm.cs;Patient\Forms\PatientAuthSplitForm.cs;Patient\Forms\PatientLoginForm.cs;Patient\Forms\PatientRegisterForm.cs;Patient\Forms\PatientResetPasswordForm.cs;Patient\Forms\PatientPortalForm.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Update="Shared\Forms\*.Designer.cs;Admin\Forms\*.Designer.cs;Worker\Forms\*.Designer.cs;Patient\Forms\*.Designer.cs">

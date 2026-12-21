@@ -1,6 +1,7 @@
-// Thiet ke giao dien trang Quan ly, Chan & Xoa tai khoan (AccountManagementForm).
-// Dong bo bang mau xanh-trang, font Segoe UI, DataGridView danh sach tai khoan va cum nut xac nhan thao tac.
+// Thiet ke giao dien trang Quan ly, Chan & Xoa tai khoan (AccountManagementForm) theo Design System HospitalUsers.UI.
 #nullable enable
+using HospitalUsers.UI;
+
 namespace HospitalUsers.Forms;
 
 partial class AccountManagementForm
@@ -11,12 +12,14 @@ partial class AccountManagementForm
     private Label lblPageTitle = null!;
     private Label lblPageSubtitle = null!;
     private Label lblSummary = null!;
-    private Button btnQuayLai = null!;
+    private HospitalButton btnQuayLai = null!;
     private TableLayoutPanel tblFilters = null!;
+    private HospitalTextBox boxTimKiem = null!;
     private TextBox txtTimKiem = null!;
     private ComboBox cboLocTrangThai = null!;
-    private Button btnTaiLai = null!;
+    private HospitalButton btnTaiLai = null!;
     private Panel pnlBody = null!;
+    private HospitalCardPanel pnlTableCard = null!;
     private DataGridView grdAccounts = null!;
     private DataGridViewTextBoxColumn colStaffId = null!;
     private DataGridViewTextBoxColumn colFullName = null!;
@@ -25,11 +28,11 @@ partial class AccountManagementForm
     private DataGridViewTextBoxColumn colRole = null!;
     private DataGridViewTextBoxColumn colStatus = null!;
     private Panel pnlBottom = null!;
-    private Panel pnlSelectedCard = null!;
+    private HospitalCardPanel pnlSelectedCard = null!;
     private Label lblSelectedInfo = null!;
     private FlowLayoutPanel flpActions = null!;
-    private Button btnChanBoChan = null!;
-    private Button btnXoaTaiKhoan = null!;
+    private HospitalButton btnChanBoChan = null!;
+    private HospitalButton btnXoaTaiKhoan = null!;
     private Label lblThongBao = null!;
 
     protected override void Dispose(bool disposing)
@@ -48,14 +51,15 @@ partial class AccountManagementForm
         pnlHeader = new Panel();
         lblKicker = new Label();
         lblPageTitle = new Label();
-        btnQuayLai = new Button();
+        btnQuayLai = new HospitalButton();
         lblPageSubtitle = new Label();
         lblSummary = new Label();
         tblFilters = new TableLayoutPanel();
-        txtTimKiem = new TextBox();
+        boxTimKiem = new HospitalTextBox();
         cboLocTrangThai = new ComboBox();
-        btnTaiLai = new Button();
+        btnTaiLai = new HospitalButton();
         pnlBody = new Panel();
+        pnlTableCard = new HospitalCardPanel();
         grdAccounts = new DataGridView();
         colStaffId = new DataGridViewTextBoxColumn();
         colFullName = new DataGridViewTextBoxColumn();
@@ -64,40 +68,50 @@ partial class AccountManagementForm
         colRole = new DataGridViewTextBoxColumn();
         colStatus = new DataGridViewTextBoxColumn();
         pnlBottom = new Panel();
-        pnlSelectedCard = new Panel();
+        pnlSelectedCard = new HospitalCardPanel();
         lblSelectedInfo = new Label();
         flpActions = new FlowLayoutPanel();
-        btnChanBoChan = new Button();
-        btnXoaTaiKhoan = new Button();
+        btnChanBoChan = new HospitalButton();
+        btnXoaTaiKhoan = new HospitalButton();
         lblThongBao = new Label();
 
         Content.SuspendLayout();
         pnlHeader.SuspendLayout();
         tblFilters.SuspendLayout();
         pnlBody.SuspendLayout();
+        pnlTableCard.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)grdAccounts).BeginInit();
         pnlBottom.SuspendLayout();
         pnlSelectedCard.SuspendLayout();
         flpActions.SuspendLayout();
         SuspendLayout();
 
+        Content.BackColor = UiTheme.CanvasBg;
+
         // Phan dau trang: tieu de, nut quay lai, thong ke va bo loc tim kiem.
-        pnlHeader.BackColor = Color.White;
+        pnlHeader.BackColor = UiTheme.CardBg;
         pnlHeader.Dock = DockStyle.Top;
         pnlHeader.Name = "pnlHeader";
-        pnlHeader.Size = new Size(840, 180);
+        pnlHeader.Size = new Size(840, 184);
+        pnlHeader.Paint += (_, e) =>
+        {
+            using var pen = new Pen(UiTheme.BorderSubtle, 1f);
+            e.Graphics.DrawLine(pen, 0, pnlHeader.Height - 1, pnlHeader.Width, pnlHeader.Height - 1);
+        };
 
         lblKicker.AutoSize = true;
-        lblKicker.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        lblKicker.ForeColor = Color.FromArgb(14, 98, 214);
+        lblKicker.Font = new Font("Segoe UI", 8.75F, FontStyle.Bold, GraphicsUnit.Point);
+        lblKicker.ForeColor = UiTheme.TealAccent;
+        lblKicker.BackColor = Color.Transparent;
         lblKicker.Location = new Point(36, 14);
         lblKicker.Name = "lblKicker";
         lblKicker.TabStop = false;
         lblKicker.Text = "QUẢN TRỊ NGƯỜI DÙNG";
 
         lblPageTitle.AutoEllipsis = true;
-        lblPageTitle.Font = new Font("Segoe UI", 20F, FontStyle.Bold);
-        lblPageTitle.ForeColor = Color.FromArgb(21, 49, 89);
+        lblPageTitle.Font = UiTheme.PageTitle;
+        lblPageTitle.ForeColor = UiTheme.TextPrimary;
+        lblPageTitle.BackColor = Color.Transparent;
         lblPageTitle.Location = new Point(36, 36);
         lblPageTitle.Name = "lblPageTitle";
         lblPageTitle.Size = new Size(600, 40);
@@ -105,23 +119,19 @@ partial class AccountManagementForm
         lblPageTitle.Text = "Quản lý, Chặn & Xóa tài khoản";
 
         btnQuayLai.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnQuayLai.BackColor = Color.White;
-        btnQuayLai.Cursor = Cursors.Hand;
-        btnQuayLai.FlatAppearance.BorderColor = Color.FromArgb(205, 215, 230);
-        btnQuayLai.FlatAppearance.MouseOverBackColor = Color.FromArgb(245, 248, 253);
-        btnQuayLai.FlatStyle = FlatStyle.Flat;
-        btnQuayLai.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnQuayLai.ForeColor = Color.FromArgb(60, 74, 94);
-        btnQuayLai.Location = new Point(664, 22);
         btnQuayLai.Name = "btnQuayLai";
+        btnQuayLai.Text = "Quay lại";
+        btnQuayLai.Variant = HospitalButtonVariant.Secondary;
+        btnQuayLai.IconKind = HospitalIconKind.ArrowLeft;
+        btnQuayLai.IconSize = 15;
+        btnQuayLai.Location = new Point(664, 22);
         btnQuayLai.Size = new Size(140, 40);
         btnQuayLai.TabIndex = 6;
-        btnQuayLai.Text = "Quay lại";
-        btnQuayLai.UseVisualStyleBackColor = false;
 
         lblPageSubtitle.AutoEllipsis = true;
-        lblPageSubtitle.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
-        lblPageSubtitle.ForeColor = Color.FromArgb(104, 123, 150);
+        lblPageSubtitle.Font = UiTheme.Body;
+        lblPageSubtitle.ForeColor = UiTheme.TextSecondary;
+        lblPageSubtitle.BackColor = Color.Transparent;
         lblPageSubtitle.Location = new Point(36, 76);
         lblPageSubtitle.Name = "lblPageSubtitle";
         lblPageSubtitle.Size = new Size(768, 22);
@@ -129,14 +139,16 @@ partial class AccountManagementForm
         lblPageSubtitle.Text = "Theo dõi trạng thái tài khoản toàn viện, chặn/bỏ chặn truy cập hoặc xóa tài khoản không còn hiệu lực.";
 
         lblSummary.AutoEllipsis = true;
-        lblSummary.Font = new Font("Segoe UI", 9.25F, FontStyle.Bold);
-        lblSummary.ForeColor = Color.FromArgb(0, 108, 239);
+        lblSummary.Font = UiTheme.LabelBold;
+        lblSummary.ForeColor = UiTheme.Primary;
+        lblSummary.BackColor = Color.Transparent;
         lblSummary.Location = new Point(36, 102);
         lblSummary.Name = "lblSummary";
         lblSummary.Size = new Size(768, 22);
         lblSummary.TabStop = false;
         lblSummary.Text = "Đang tải danh sách tài khoản…";
 
+        tblFilters.BackColor = Color.Transparent;
         tblFilters.ColumnCount = 3;
         tblFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54F));
         tblFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28F));
@@ -145,42 +157,33 @@ partial class AccountManagementForm
         tblFilters.Name = "tblFilters";
         tblFilters.RowCount = 1;
         tblFilters.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        tblFilters.Size = new Size(768, 38);
+        tblFilters.Size = new Size(768, 42);
 
-        txtTimKiem.BackColor = Color.FromArgb(250, 252, 255);
-        txtTimKiem.BorderStyle = BorderStyle.FixedSingle;
-        txtTimKiem.Dock = DockStyle.Fill;
-        txtTimKiem.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        txtTimKiem.ForeColor = Color.FromArgb(21, 49, 89);
-        txtTimKiem.Margin = new Padding(0, 2, 10, 2);
-        txtTimKiem.Name = "txtTimKiem";
-        txtTimKiem.PlaceholderText = "Tìm theo Mã NV, Họ tên, Email, Khoa hoặc Vai trò...";
+        boxTimKiem.IconKind = HospitalIconKind.Search;
+        boxTimKiem.PlaceholderText = "Tìm theo Mã NV, Họ tên, Email, Khoa hoặc Vai trò...";
+        boxTimKiem.Height = 38;
+        boxTimKiem.Margin = new Padding(0, 2, 10, 2);
+        boxTimKiem.SetInnerName("txtTimKiem");
+        txtTimKiem = boxTimKiem.InnerTextBox;
         txtTimKiem.TabIndex = 0;
 
-        cboLocTrangThai.Dock = DockStyle.Fill;
         cboLocTrangThai.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboLocTrangThai.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        cboLocTrangThai.ForeColor = Color.FromArgb(21, 49, 89);
         cboLocTrangThai.Items.AddRange(["Tất cả trạng thái", "Hoạt động", "Đã chặn", "Chờ duyệt"]);
         cboLocTrangThai.Margin = new Padding(0, 2, 10, 2);
         cboLocTrangThai.Name = "cboLocTrangThai";
         cboLocTrangThai.SelectedIndex = 0;
         cboLocTrangThai.TabIndex = 1;
+        UiTheme.StyleComboBox(cboLocTrangThai);
 
-        btnTaiLai.BackColor = Color.FromArgb(241, 246, 255);
-        btnTaiLai.Cursor = Cursors.Hand;
-        btnTaiLai.Dock = DockStyle.Fill;
-        btnTaiLai.FlatAppearance.BorderColor = Color.FromArgb(176, 204, 244);
-        btnTaiLai.FlatStyle = FlatStyle.Flat;
-        btnTaiLai.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        btnTaiLai.ForeColor = Color.FromArgb(14, 98, 214);
-        btnTaiLai.Margin = new Padding(0, 2, 0, 2);
         btnTaiLai.Name = "btnTaiLai";
-        btnTaiLai.TabIndex = 2;
         btnTaiLai.Text = "Tải lại";
-        btnTaiLai.UseVisualStyleBackColor = false;
+        btnTaiLai.Variant = HospitalButtonVariant.Secondary;
+        btnTaiLai.IconKind = HospitalIconKind.Refresh;
+        btnTaiLai.IconSize = 15;
+        btnTaiLai.Margin = new Padding(0, 2, 0, 2);
+        btnTaiLai.TabIndex = 2;
 
-        tblFilters.Controls.Add(txtTimKiem, 0, 0);
+        tblFilters.Controls.Add(boxTimKiem, 0, 0);
         tblFilters.Controls.Add(cboLocTrangThai, 1, 0);
         tblFilters.Controls.Add(btnTaiLai, 2, 0);
 
@@ -191,30 +194,14 @@ partial class AccountManagementForm
         pnlHeader.Controls.Add(lblSummary);
         pnlHeader.Controls.Add(tblFilters);
 
-        // Bang danh sach toan bo tai khoan.
+        // Bang danh sach toan bo tai khoan dat trong HospitalCardPanel.
         grdAccounts.AllowUserToAddRows = false;
         grdAccounts.AllowUserToDeleteRows = false;
-        grdAccounts.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 251, 255);
         grdAccounts.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        grdAccounts.BackgroundColor = Color.White;
-        grdAccounts.BorderStyle = BorderStyle.FixedSingle;
-        grdAccounts.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(235, 244, 255);
-        grdAccounts.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        grdAccounts.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(21, 49, 89);
-        grdAccounts.ColumnHeadersHeight = 40;
-        grdAccounts.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
-        grdAccounts.DefaultCellStyle.SelectionBackColor = Color.FromArgb(221, 237, 255);
-        grdAccounts.DefaultCellStyle.SelectionForeColor = Color.FromArgb(21, 49, 89);
         grdAccounts.Dock = DockStyle.Fill;
-        grdAccounts.EnableHeadersVisualStyles = false;
-        grdAccounts.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
-        grdAccounts.ForeColor = Color.FromArgb(21, 49, 89);
         grdAccounts.MultiSelect = false;
         grdAccounts.Name = "grdAccounts";
         grdAccounts.ReadOnly = true;
-        grdAccounts.RowHeadersVisible = false;
-        grdAccounts.RowTemplate.Height = 36;
-        grdAccounts.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grdAccounts.TabIndex = 3;
 
         colStaffId.Name = "colStaffId";
@@ -236,34 +223,45 @@ partial class AccountManagementForm
         colStatus.HeaderText = "Trạng thái";
         colStatus.FillWeight = 86;
         grdAccounts.Columns.AddRange(colStaffId, colFullName, colEmail, colDepartment, colRole, colStatus);
+        UiTheme.StyleDataGridView(grdAccounts);
 
-        pnlBody.BackColor = Color.White;
-        pnlBody.Controls.Add(grdAccounts);
+        pnlTableCard.CornerRadius = 10;
+        pnlTableCard.CardBackColor = UiTheme.CardBg;
+        pnlTableCard.BorderColor = UiTheme.BorderSubtle;
+        pnlTableCard.Dock = DockStyle.Fill;
+        pnlTableCard.Padding = new Padding(8);
+        pnlTableCard.Controls.Add(grdAccounts);
+
+        pnlBody.BackColor = UiTheme.CanvasBg;
+        pnlBody.Controls.Add(pnlTableCard);
         pnlBody.Dock = DockStyle.Fill;
         pnlBody.Name = "pnlBody";
-        pnlBody.Padding = new Padding(36, 6, 36, 6);
+        pnlBody.Padding = new Padding(36, 14, 36, 14);
 
-        // Chan trang: the thong tin dong chon, nut Chan/Bo chan, nut Xoa tai khoan va thong bao ket qua.
-        pnlBottom.BackColor = Color.White;
+        // Chan trang: the thong tin dong chon, nut Chan/Bo chan (giu BackColor theo UiWorkflowTest), nut Xoa tai khoan.
+        pnlBottom.BackColor = UiTheme.CardBg;
         pnlBottom.Dock = DockStyle.Bottom;
         pnlBottom.Name = "pnlBottom";
         pnlBottom.Size = new Size(840, 148);
+        pnlBottom.Paint += (_, e) =>
+        {
+            using var pen = new Pen(UiTheme.BorderSubtle, 1f);
+            e.Graphics.DrawLine(pen, 0, 0, pnlBottom.Width, 0);
+        };
 
-        pnlSelectedCard.BackColor = Color.FromArgb(245, 249, 255);
+        pnlSelectedCard.CornerRadius = 8;
+        pnlSelectedCard.CardBackColor = UiTheme.SurfaceSubtle;
+        pnlSelectedCard.BorderColor = UiTheme.BorderSubtle;
         pnlSelectedCard.Location = new Point(36, 8);
         pnlSelectedCard.Name = "pnlSelectedCard";
         pnlSelectedCard.Padding = new Padding(12, 6, 12, 6);
         pnlSelectedCard.Size = new Size(768, 46);
-        pnlSelectedCard.Paint += (_, e) =>
-        {
-            using var pen = new Pen(Color.FromArgb(214, 229, 247));
-            e.Graphics.DrawRectangle(pen, 0, 0, pnlSelectedCard.Width - 1, pnlSelectedCard.Height - 1);
-        };
 
         lblSelectedInfo.AutoEllipsis = true;
         lblSelectedInfo.Dock = DockStyle.Fill;
-        lblSelectedInfo.Font = new Font("Segoe UI", 9.25F, FontStyle.Regular);
-        lblSelectedInfo.ForeColor = Color.FromArgb(21, 49, 89);
+        lblSelectedInfo.Font = UiTheme.Body;
+        lblSelectedInfo.ForeColor = UiTheme.TextPrimary;
+        lblSelectedInfo.BackColor = Color.Transparent;
         lblSelectedInfo.Name = "lblSelectedInfo";
         lblSelectedInfo.TabStop = false;
         lblSelectedInfo.Text = "Chọn một tài khoản trong danh sách để thao tác.";
@@ -271,46 +269,38 @@ partial class AccountManagementForm
         pnlSelectedCard.Controls.Add(lblSelectedInfo);
 
         flpActions.FlowDirection = FlowDirection.LeftToRight;
+        flpActions.BackColor = Color.Transparent;
         flpActions.Location = new Point(36, 64);
         flpActions.Name = "flpActions";
         flpActions.Size = new Size(768, 44);
         flpActions.WrapContents = true;
 
-        btnChanBoChan.BackColor = Color.FromArgb(0, 108, 239);
-        btnChanBoChan.Cursor = Cursors.Hand;
-        btnChanBoChan.Enabled = false;
-        btnChanBoChan.FlatAppearance.BorderSize = 0;
-        btnChanBoChan.FlatStyle = FlatStyle.Flat;
-        btnChanBoChan.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnChanBoChan.ForeColor = Color.White;
-        btnChanBoChan.Margin = new Padding(0, 0, 12, 6);
         btnChanBoChan.Name = "btnChanBoChan";
+        btnChanBoChan.Text = "Chặn tài khoản";
+        btnChanBoChan.UseCustomBackColor = true;
+        btnChanBoChan.BackColor = Color.FromArgb(0, 108, 239);
+        btnChanBoChan.Enabled = false;
+        btnChanBoChan.Margin = new Padding(0, 0, 12, 6);
         btnChanBoChan.Size = new Size(204, 40);
         btnChanBoChan.TabIndex = 4;
-        btnChanBoChan.Text = "Chặn tài khoản";
-        btnChanBoChan.UseVisualStyleBackColor = false;
 
-        btnXoaTaiKhoan.BackColor = Color.White;
-        btnXoaTaiKhoan.Cursor = Cursors.Hand;
-        btnXoaTaiKhoan.Enabled = false;
-        btnXoaTaiKhoan.FlatAppearance.BorderColor = Color.FromArgb(236, 197, 202);
-        btnXoaTaiKhoan.FlatAppearance.MouseOverBackColor = Color.FromArgb(255, 240, 242);
-        btnXoaTaiKhoan.FlatStyle = FlatStyle.Flat;
-        btnXoaTaiKhoan.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnXoaTaiKhoan.ForeColor = Color.FromArgb(184, 48, 62);
-        btnXoaTaiKhoan.Margin = new Padding(0, 0, 12, 6);
         btnXoaTaiKhoan.Name = "btnXoaTaiKhoan";
+        btnXoaTaiKhoan.Text = "Xóa tài khoản";
+        btnXoaTaiKhoan.Variant = HospitalButtonVariant.Danger;
+        btnXoaTaiKhoan.IconKind = HospitalIconKind.AlertTriangle;
+        btnXoaTaiKhoan.IconSize = 15;
+        btnXoaTaiKhoan.Enabled = false;
+        btnXoaTaiKhoan.Margin = new Padding(0, 0, 12, 6);
         btnXoaTaiKhoan.Size = new Size(184, 40);
         btnXoaTaiKhoan.TabIndex = 5;
-        btnXoaTaiKhoan.Text = "Xóa tài khoản";
-        btnXoaTaiKhoan.UseVisualStyleBackColor = false;
 
         flpActions.Controls.Add(btnChanBoChan);
         flpActions.Controls.Add(btnXoaTaiKhoan);
 
         lblThongBao.AutoEllipsis = true;
-        lblThongBao.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
-        lblThongBao.ForeColor = Color.FromArgb(24, 114, 76);
+        lblThongBao.Font = UiTheme.Body;
+        lblThongBao.ForeColor = UiTheme.SuccessText;
+        lblThongBao.BackColor = Color.Transparent;
         lblThongBao.Location = new Point(36, 116);
         lblThongBao.Name = "lblThongBao";
         lblThongBao.Size = new Size(768, 24);
@@ -321,7 +311,6 @@ partial class AccountManagementForm
         pnlBottom.Controls.Add(flpActions);
         pnlBottom.Controls.Add(lblThongBao);
 
-        // Thu tu Add: Fill truoc, sau do Bottom va Top.
         Content.Controls.Add(pnlBody);
         Content.Controls.Add(pnlBottom);
         Content.Controls.Add(pnlHeader);
@@ -337,6 +326,7 @@ partial class AccountManagementForm
         pnlSelectedCard.ResumeLayout(false);
         pnlBottom.ResumeLayout(false);
         ((System.ComponentModel.ISupportInitialize)grdAccounts).EndInit();
+        pnlTableCard.ResumeLayout(false);
         pnlBody.ResumeLayout(false);
         tblFilters.ResumeLayout(false);
         tblFilters.PerformLayout();

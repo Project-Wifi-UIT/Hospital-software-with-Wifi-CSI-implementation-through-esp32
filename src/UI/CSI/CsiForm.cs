@@ -2,14 +2,15 @@ using System.Diagnostics;
 using System.Text.Json;
 using Hospital.Csi;
 using HospitalUsers.Services;
+using HospitalUsers.UI;
 
 namespace HospitalUsers.Forms;
 
 internal sealed class CsiForm : Form
 {
-    private static readonly Color Navy = Color.FromArgb(22, 47, 76);
-    private static readonly Color Teal = Color.FromArgb(0, 112, 98);
-    private static readonly Color Amber = Color.FromArgb(148, 82, 8);
+    private static readonly Color Navy = UiTheme.TextPrimary;
+    private static readonly Color Teal = UiTheme.TealAccent;
+    private static readonly Color Amber = UiTheme.WarningText;
     private readonly HospitalApiClient api;
     private readonly ComboBox appointments = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 375 };
     private readonly Label badge = TextLine("Đang đồng bộ…", Navy);
@@ -29,12 +30,13 @@ internal sealed class CsiForm : Form
         api = client;
         Text = "Bảng CSI  |  Bệnh viện";
         StartPosition = FormStartPosition.CenterParent;
-        Font = new Font("Segoe UI", 10);
+        Font = UiTheme.Body;
         AutoScaleMode = AutoScaleMode.Dpi;
         MinimumSize = new Size(720, 500);
         ClientSize = new Size(1020, 690);
-        BackColor = Color.FromArgb(238, 244, 249);
-        var header = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new(16), BackColor = Color.White };
+        BackColor = UiTheme.CanvasBg;
+        var header = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new(16), BackColor = UiTheme.CardBg };
+        UiTheme.StyleComboBox(appointments);
         appointments.DataSource = choices;
         header.Controls.AddRange([appointments, refresh, badge]);
         Controls.Add(cards);
@@ -61,11 +63,18 @@ internal sealed class CsiForm : Form
         Text = text, ForeColor = color, AutoSize = true, Margin = new(6, 5, 6, 5), MaximumSize = new Size(405, 0)
     };
 
-    private static Button ActionButton(string text) => new()
+    private static Button ActionButton(string text)
     {
-        AutoSize = true, Text = text, BackColor = Navy, ForeColor = Color.White, FlatStyle = FlatStyle.Flat,
-        Padding = new(6, 2, 6, 2), Margin = new(5, 2, 5, 2)
-    };
+        var button = new Button
+        {
+            AutoSize = true,
+            Text = text,
+            Padding = new(10, 4, 10, 4),
+            Margin = new(5, 2, 5, 2)
+        };
+        UiTheme.StyleFlatButton(button, HospitalButtonVariant.Primary);
+        return button;
+    }
 
     private void Clear()
     {

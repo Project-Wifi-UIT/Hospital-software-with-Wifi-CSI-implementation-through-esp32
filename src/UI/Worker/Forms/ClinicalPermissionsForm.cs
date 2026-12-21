@@ -1,5 +1,6 @@
 using HospitalUsers.Models;
 using HospitalUsers.Services;
+using HospitalUsers.UI;
 
 namespace HospitalUsers.Forms;
 
@@ -26,8 +27,9 @@ internal sealed class ClinicalPermissionsForm : Form
         ClientSize = new Size(650, 410);
         MinimumSize = new Size(650, 435);
         StartPosition = FormStartPosition.CenterParent;
-        Font = new Font("Segoe UI", 10);
-        var content = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12) };
+        Font = UiTheme.Body;
+        BackColor = UiTheme.CanvasBg;
+        var content = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), BackColor = UiTheme.CanvasBg };
         var subject = new FlowLayoutPanel { AutoSize = true };
         subject.Controls.AddRange([staff, patient]);
         content.Controls.Add(subject);
@@ -112,7 +114,8 @@ internal sealed class ClinicalPermissionsForm : Form
 
     private void AddButton(string text, Func<Task> action)
     {
-        var button = new Button { Text = text, AutoSize = true };
+        var button = new Button { Text = text, AutoSize = true, Padding = new Padding(8, 3, 8, 3), Margin = new Padding(0, 0, 8, 6) };
+        UiTheme.StyleFlatButton(button, text.Contains("Thu hồi") ? HospitalButtonVariant.Danger : text == "Lưu quyền" ? HospitalButtonVariant.Primary : HospitalButtonVariant.Secondary);
         button.Click += async (_, _) =>
         {
             actions.Enabled = false;

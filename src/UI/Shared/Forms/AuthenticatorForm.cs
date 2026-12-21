@@ -2,6 +2,7 @@
 // Ma lien ket va ma khoi phuc la bi mat; khong chup hoac ghi log du lieu that.
 using HospitalUsers.Models;
 using HospitalUsers.Services;
+using HospitalUsers.UI;
 using QRCoder;
 
 namespace HospitalUsers.Forms;
@@ -15,20 +16,21 @@ public sealed class AuthenticatorForm : Form
     private readonly Label title = new()
     {
         AutoSize = true,
-        Font = new Font("Segoe UI", 20F, FontStyle.Bold),
-        ForeColor = Color.FromArgb(21, 49, 89)
+        Font = UiTheme.PageTitle,
+        ForeColor = UiTheme.TextPrimary
     };
     private readonly Label description = new()
     {
         AutoSize = true,
-        ForeColor = Color.FromArgb(72, 95, 126)
+        Font = UiTheme.Body,
+        ForeColor = UiTheme.TextSecondary
     };
     private readonly PictureBox qr = new()
     {
         Size = new Size(240, 240),
         SizeMode = PictureBoxSizeMode.Zoom,
         BorderStyle = BorderStyle.FixedSingle,
-        BackColor = Color.White,
+        BackColor = UiTheme.CardBg,
         Visible = false
     };
     private readonly TextBox secret = new()
@@ -36,46 +38,42 @@ public sealed class AuthenticatorForm : Form
         ReadOnly = true,
         Dock = DockStyle.Fill,
         Font = new Font("Consolas", 10.5F),
-        BackColor = Color.FromArgb(245, 249, 255),
+        BackColor = UiTheme.SurfaceSubtle,
+        ForeColor = UiTheme.TextPrimary,
         Visible = false
     };
     private readonly Label prompt = new()
     {
         AutoSize = true,
-        Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
-        ForeColor = Color.FromArgb(21, 49, 89)
+        Font = UiTheme.LabelBold,
+        ForeColor = UiTheme.TextPrimary
     };
     private readonly TextBox code = new()
     {
         Dock = DockStyle.Fill,
         MaxLength = 64,
         Font = new Font("Segoe UI", 12F),
-        BackColor = Color.FromArgb(250, 252, 255)
+        BackColor = UiTheme.CardBg,
+        ForeColor = UiTheme.TextPrimary
     };
     private readonly Label message = new()
     {
         AutoSize = true,
-        ForeColor = Color.FromArgb(184, 48, 62)
+        Font = UiTheme.Body,
+        ForeColor = UiTheme.DangerText
     };
-    private readonly Button submit = new()
+    private readonly HospitalButton submit = new()
     {
         Text = "Xác nhận",
-        Size = new Size(170, 44),
-        Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
-        BackColor = Color.FromArgb(0, 108, 239),
-        ForeColor = Color.White,
-        FlatStyle = FlatStyle.Flat,
-        Cursor = Cursors.Hand
+        Size = new Size(170, 42),
+        Variant = HospitalButtonVariant.Primary,
+        IconKind = HospitalIconKind.ShieldCheck
     };
-    private readonly Button cancel = new()
+    private readonly HospitalButton cancel = new()
     {
         Text = "Hủy",
-        Size = new Size(120, 44),
-        Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
-        BackColor = Color.White,
-        ForeColor = Color.FromArgb(0, 108, 239),
-        FlatStyle = FlatStyle.Flat,
-        Cursor = Cursors.Hand
+        Size = new Size(120, 42),
+        Variant = HospitalButtonVariant.Secondary
     };
     // Submit va FormClosing dung busy de ngan thao tac trong khi yeu cau dang chay.
     private bool busy;
@@ -100,7 +98,7 @@ public sealed class AuthenticatorForm : Form
         FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = true;
         MinimizeBox = false;
-        BackColor = Color.White;
+        BackColor = UiTheme.CanvasBg;
 
         var layout = new TableLayoutPanel
         {
@@ -109,7 +107,7 @@ public sealed class AuthenticatorForm : Form
             ColumnCount = 1,
             RowCount = 8,
             AutoScroll = true,
-            BackColor = Color.White
+            BackColor = UiTheme.CardBg
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         for (int i = 0; i < 8; i++)

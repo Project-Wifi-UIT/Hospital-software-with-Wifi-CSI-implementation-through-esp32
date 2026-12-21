@@ -2,6 +2,7 @@
 // Giu nguyen nut Quay lai/Dang xuat va ty le DPI chuan tren moi do phan giai man hinh.
 using HospitalUsers.Models;
 using HospitalUsers.Services;
+using HospitalUsers.UI;
 
 namespace HospitalUsers.Forms;
 
@@ -30,9 +31,17 @@ public partial class AdminForm : AppForm
         cboLocKhoa.Items.AddRange(DepartmentChoice.Registration.ToArray());
         if (service is HospitalApiClient api)
         {
-            var clinical = new Button { Text = "Quyền hồ sơ và phòng", AutoSize = true, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            var clinical = new HospitalButton
+            {
+                Text = "Quyền hồ sơ và phòng",
+                Variant = HospitalButtonVariant.Secondary,
+                IconKind = HospitalIconKind.ShieldCheck,
+                IconSize = 15,
+                Size = new Size(216, 38),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
             pnlHeader.Controls.Add(clinical);
-            clinical.Location = new Point(btnDangXuat.Left - clinical.PreferredSize.Width - 12, btnDangXuat.Top);
+            clinical.Location = new Point(btnDangXuat.Left - clinical.Width - 12, btnDangXuat.Top);
             clinical.BringToFront();
             clinical.Click += (_, _) =>
             {
@@ -214,6 +223,7 @@ public partial class AdminForm : AppForm
         grdYeuCauChoDuyet.Enabled = !busy;
         txtTimKiem.Enabled = cboLocKhoa.Enabled = cboLocVaiTro.Enabled = !busy;
         cboCapVaiTro.Enabled = btnTaiLai.Enabled = btnDuyet.Enabled = btnTuChoi.Enabled = btnDangXuat.Enabled = !busy;
+        btnDuyet.IsLoading = busy;
         btnDuyet.Text = busy ? "Đang xử lý..." : "Duyệt";
         UseWaitCursor = busy;
     }

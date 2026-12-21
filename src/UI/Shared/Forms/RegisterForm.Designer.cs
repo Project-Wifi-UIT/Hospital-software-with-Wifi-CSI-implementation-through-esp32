@@ -1,6 +1,8 @@
-// Dat vi tri, mau sac, nut bam va o nhap cho man hinh RegisterForm.
-// Xu ly khi bam nut nam trong RegisterForm.cs; Dispose don tai nguyen khi dong cua so.
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh RegisterForm theo Design System HospitalUsers.UI.
+// Giu nguyen ten bien control va thu tu TabIndex de tuong thich hoan toan voi UiWorkflowTest.
 #nullable enable
+using HospitalUsers.UI;
+
 namespace HospitalUsers.Forms;
 
 partial class RegisterForm
@@ -10,15 +12,19 @@ partial class RegisterForm
     private Label lblPageSubtitle = null!;
     private Label lblStep = null!;
     private Label lblFullName = null!;
+    private HospitalTextBox boxHoTen = null!;
     private TextBox txtHoTen = null!;
     private Label lblErrorFullName = null!;
     private Label lblStaffId = null!;
+    private HospitalTextBox boxMaNhanVien = null!;
     private TextBox txtMaNhanVien = null!;
     private Label lblErrorStaffId = null!;
     private Label lblEmail = null!;
+    private HospitalTextBox boxEmail = null!;
     private TextBox txtEmail = null!;
     private Label lblErrorEmail = null!;
     private Label lblPhone = null!;
+    private HospitalTextBox boxSoDienThoai = null!;
     private TextBox txtSoDienThoai = null!;
     private Label lblErrorPhone = null!;
     private Label lblDepartment = null!;
@@ -28,17 +34,19 @@ partial class RegisterForm
     private ComboBox cboVaiTro = null!;
     private Label lblErrorRole = null!;
     private Label lblPassword = null!;
+    private HospitalTextBox boxMatKhau = null!;
     private TextBox txtMatKhau = null!;
     private Label lblErrorPassword = null!;
     private Label lblConfirmation = null!;
+    private HospitalTextBox boxXacNhanMatKhau = null!;
     private TextBox txtXacNhanMatKhau = null!;
     private Label lblErrorConfirmation = null!;
     private Label lblDoManhMatKhau = null!;
     private CheckBox chkDongYBaoMat = null!;
     private LinkLabel lnkThoaThuan = null!;
     private Label lblErrorConsent = null!;
-    private Button btnDangKy = null!;
-    private Button btnHuy = null!;
+    private HospitalButton btnDangKy = null!;
+    private HospitalButton btnHuy = null!;
     private Label lblThongBao = null!;
 
     // Giai phong container components khi dong form
@@ -52,384 +60,208 @@ partial class RegisterForm
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
+
         // Tieu de trang va chi dan 2 buoc dang ky
-        lblPageTitle = new Label();
-        lblPageTitle.Name = "lblPageTitle";
-        lblPageTitle.Location = new Point(48, 35);
-        lblPageTitle.Size = new Size(700, 55);
-        lblPageTitle.Font = new Font("Segoe UI", 26F, FontStyle.Bold);
-        lblPageTitle.ForeColor = Color.FromArgb(21, 49, 89);
-        lblPageTitle.Text = "Đăng ký tài khoản mới";
-        lblPageTitle.AutoSize = false;
-        lblPageTitle.TabStop = false;
+        lblPageTitle = new Label
+        {
+            Name = "lblPageTitle",
+            Location = new Point(48, 28),
+            Size = new Size(700, 44),
+            Font = UiTheme.PageTitle,
+            ForeColor = UiTheme.TextPrimary,
+            BackColor = Color.Transparent,
+            Text = "Đăng ký tài khoản nhân viên",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblPageTitle);
-        lblPageSubtitle = new Label();
-        lblPageSubtitle.Name = "lblPageSubtitle";
-        lblPageSubtitle.Location = new Point(48, 99);
-        lblPageSubtitle.Size = new Size(700, 36);
-        lblPageSubtitle.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblPageSubtitle.ForeColor = Color.FromArgb(104, 123, 150);
-        lblPageSubtitle.Text = "Tạo hồ sơ nhân viên và gửi yêu cầu phê duyệt vai trò.";
-        lblPageSubtitle.AutoSize = false;
-        lblPageSubtitle.TabStop = false;
+
+        lblPageSubtitle = new Label
+        {
+            Name = "lblPageSubtitle",
+            Location = new Point(48, 76),
+            Size = new Size(700, 26),
+            Font = UiTheme.Body,
+            ForeColor = UiTheme.TextMuted,
+            BackColor = Color.Transparent,
+            Text = "Tạo hồ sơ nhân viên và gửi yêu cầu phê duyệt vai trò.",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblPageSubtitle);
-        lblStep = new Label();
-        lblStep.Name = "lblStep";
-        lblStep.Location = new Point(48, 146);
-        lblStep.Size = new Size(700, 32);
-        lblStep.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblStep.ForeColor = Color.FromArgb(0, 108, 239);
-        lblStep.Text = "01  Thông tin cá nhân     →     02  Hoàn tất, chờ duyệt";
-        lblStep.AutoSize = false;
-        lblStep.TabStop = false;
+
+        lblStep = new Label
+        {
+            Name = "lblStep",
+            Location = new Point(48, 108),
+            Size = new Size(700, 26),
+            Font = UiTheme.LabelBold,
+            ForeColor = UiTheme.TealAccent,
+            BackColor = Color.Transparent,
+            Text = "01  Thông tin cá nhân     →     02  Hoàn tất, chờ quản trị viên duyệt",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblStep);
-        // Hang 1: ho ten va ma nhan vien kem nhan bao loi
-        lblFullName = new Label();
-        lblFullName.Name = "lblFullName";
-        lblFullName.Location = new Point(48, 205);
-        lblFullName.Size = new Size(342, 28);
-        lblFullName.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblFullName.ForeColor = Color.FromArgb(21, 49, 89);
-        lblFullName.Text = "Họ và tên *";
-        lblFullName.AutoSize = false;
-        lblFullName.TabStop = false;
+
+        // Hang 1: ho ten va ma nhan vien
+        lblFullName = new Label { Name = "lblFullName", Text = "Họ và tên *", Font = UiTheme.LabelBold, ForeColor = UiTheme.TextPrimary, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblFullName);
-        txtHoTen = new TextBox();
-        txtHoTen.Name = "txtHoTen";
-        txtHoTen.Location = new Point(48, 237);
-        txtHoTen.Size = new Size(342, 34);
-        txtHoTen.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        txtHoTen.ForeColor = Color.FromArgb(21, 49, 89);
-        txtHoTen.Text = "";
-        txtHoTen.BorderStyle = BorderStyle.FixedSingle;
-        txtHoTen.BackColor = Color.FromArgb(250, 252, 255);
+        boxHoTen = new HospitalTextBox { IconKind = HospitalIconKind.User, PlaceholderText = "VD: Nguyễn Văn An", MaxLength = 50 };
+        boxHoTen.SetInnerName("txtHoTen");
+        txtHoTen = boxHoTen.InnerTextBox;
         txtHoTen.TabIndex = 0;
-        txtHoTen.MaxLength = 50;
-        txtHoTen.UseSystemPasswordChar = false;
-        Content.Controls.Add(txtHoTen);
-        lblErrorFullName = new Label();
-        lblErrorFullName.Name = "lblErrorFullName";
-        lblErrorFullName.Location = new Point(48, 274);
-        lblErrorFullName.Size = new Size(342, 34);
-        lblErrorFullName.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblErrorFullName.ForeColor = Color.FromArgb(184, 48, 62);
-        lblErrorFullName.Text = "";
-        lblErrorFullName.AutoSize = false;
-        lblErrorFullName.TabStop = false;
+        Content.Controls.Add(boxHoTen);
+        lblErrorFullName = new Label { Name = "lblErrorFullName", Text = "", Font = UiTheme.Caption, ForeColor = UiTheme.DangerText, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblErrorFullName);
-        lblStaffId = new Label();
-        lblStaffId.Name = "lblStaffId";
-        lblStaffId.Location = new Point(416, 205);
-        lblStaffId.Size = new Size(342, 28);
-        lblStaffId.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblStaffId.ForeColor = Color.FromArgb(21, 49, 89);
-        lblStaffId.Text = "Mã nhân viên *";
-        lblStaffId.AutoSize = false;
-        lblStaffId.TabStop = false;
+
+        lblStaffId = new Label { Name = "lblStaffId", Text = "Mã nhân viên *", Font = UiTheme.LabelBold, ForeColor = UiTheme.TextPrimary, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblStaffId);
-        txtMaNhanVien = new TextBox();
-        txtMaNhanVien.Name = "txtMaNhanVien";
-        txtMaNhanVien.Location = new Point(416, 237);
-        txtMaNhanVien.Size = new Size(342, 34);
-        txtMaNhanVien.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        txtMaNhanVien.ForeColor = Color.FromArgb(21, 49, 89);
-        txtMaNhanVien.Text = "";
-        txtMaNhanVien.BorderStyle = BorderStyle.FixedSingle;
-        txtMaNhanVien.BackColor = Color.FromArgb(250, 252, 255);
+        boxMaNhanVien = new HospitalTextBox { IconKind = HospitalIconKind.Key, PlaceholderText = "VD: BV-1024", MaxLength = 20 };
+        boxMaNhanVien.SetInnerName("txtMaNhanVien");
+        txtMaNhanVien = boxMaNhanVien.InnerTextBox;
         txtMaNhanVien.TabIndex = 1;
-        txtMaNhanVien.MaxLength = 20;
-        txtMaNhanVien.UseSystemPasswordChar = false;
-        Content.Controls.Add(txtMaNhanVien);
-        lblErrorStaffId = new Label();
-        lblErrorStaffId.Name = "lblErrorStaffId";
-        lblErrorStaffId.Location = new Point(416, 274);
-        lblErrorStaffId.Size = new Size(342, 34);
-        lblErrorStaffId.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblErrorStaffId.ForeColor = Color.FromArgb(184, 48, 62);
-        lblErrorStaffId.Text = "";
-        lblErrorStaffId.AutoSize = false;
-        lblErrorStaffId.TabStop = false;
+        Content.Controls.Add(boxMaNhanVien);
+        lblErrorStaffId = new Label { Name = "lblErrorStaffId", Text = "", Font = UiTheme.Caption, ForeColor = UiTheme.DangerText, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblErrorStaffId);
-        // Hang 2: email nhan OTP va so dien thoai kem nhan bao loi
-        lblEmail = new Label();
-        lblEmail.Name = "lblEmail";
-        lblEmail.Location = new Point(48, 309);
-        lblEmail.Size = new Size(342, 28);
-        lblEmail.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblEmail.ForeColor = Color.FromArgb(21, 49, 89);
-        lblEmail.Text = "Email nhận OTP *";
-        lblEmail.AutoSize = false;
-        lblEmail.TabStop = false;
+
+        // Hang 2: email nhan OTP va so dien thoai
+        lblEmail = new Label { Name = "lblEmail", Text = "Email nhận OTP *", Font = UiTheme.LabelBold, ForeColor = UiTheme.TextPrimary, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblEmail);
-        txtEmail = new TextBox();
-        txtEmail.Name = "txtEmail";
-        txtEmail.Location = new Point(48, 340);
-        txtEmail.Size = new Size(342, 34);
-        txtEmail.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        txtEmail.ForeColor = Color.FromArgb(21, 49, 89);
-        txtEmail.Text = "";
-        txtEmail.BorderStyle = BorderStyle.FixedSingle;
-        txtEmail.BackColor = Color.FromArgb(250, 252, 255);
+        boxEmail = new HospitalTextBox { IconKind = HospitalIconKind.Mail, PlaceholderText = "ten@hospitalX.vn", MaxLength = 100 };
+        boxEmail.SetInnerName("txtEmail");
+        txtEmail = boxEmail.InnerTextBox;
         txtEmail.TabIndex = 2;
-        txtEmail.MaxLength = 100;
-        txtEmail.UseSystemPasswordChar = false;
-        Content.Controls.Add(txtEmail);
-        lblErrorEmail = new Label();
-        lblErrorEmail.Name = "lblErrorEmail";
-        lblErrorEmail.Location = new Point(48, 377);
-        lblErrorEmail.Size = new Size(342, 34);
-        lblErrorEmail.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblErrorEmail.ForeColor = Color.FromArgb(184, 48, 62);
-        lblErrorEmail.Text = "";
-        lblErrorEmail.AutoSize = false;
-        lblErrorEmail.TabStop = false;
+        Content.Controls.Add(boxEmail);
+        lblErrorEmail = new Label { Name = "lblErrorEmail", Text = "", Font = UiTheme.Caption, ForeColor = UiTheme.DangerText, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblErrorEmail);
-        lblPhone = new Label();
-        lblPhone.Name = "lblPhone";
-        lblPhone.Location = new Point(416, 309);
-        lblPhone.Size = new Size(342, 28);
-        lblPhone.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblPhone.ForeColor = Color.FromArgb(21, 49, 89);
-        lblPhone.Text = "Số điện thoại *";
-        lblPhone.AutoSize = false;
-        lblPhone.TabStop = false;
+
+        lblPhone = new Label { Name = "lblPhone", Text = "Số điện thoại *", Font = UiTheme.LabelBold, ForeColor = UiTheme.TextPrimary, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblPhone);
-        txtSoDienThoai = new TextBox();
-        txtSoDienThoai.Name = "txtSoDienThoai";
-        txtSoDienThoai.Location = new Point(416, 340);
-        txtSoDienThoai.Size = new Size(342, 34);
-        txtSoDienThoai.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        txtSoDienThoai.ForeColor = Color.FromArgb(21, 49, 89);
-        txtSoDienThoai.Text = "";
-        txtSoDienThoai.BorderStyle = BorderStyle.FixedSingle;
-        txtSoDienThoai.BackColor = Color.FromArgb(250, 252, 255);
+        boxSoDienThoai = new HospitalTextBox { IconKind = HospitalIconKind.Phone, PlaceholderText = "0912345678", MaxLength = 10 };
+        boxSoDienThoai.SetInnerName("txtSoDienThoai");
+        txtSoDienThoai = boxSoDienThoai.InnerTextBox;
         txtSoDienThoai.TabIndex = 3;
-        txtSoDienThoai.MaxLength = 10;
-        txtSoDienThoai.UseSystemPasswordChar = false;
-        Content.Controls.Add(txtSoDienThoai);
-        lblErrorPhone = new Label();
-        lblErrorPhone.Name = "lblErrorPhone";
-        lblErrorPhone.Location = new Point(416, 377);
-        lblErrorPhone.Size = new Size(342, 34);
-        lblErrorPhone.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblErrorPhone.ForeColor = Color.FromArgb(184, 48, 62);
-        lblErrorPhone.Text = "";
-        lblErrorPhone.AutoSize = false;
-        lblErrorPhone.TabStop = false;
+        Content.Controls.Add(boxSoDienThoai);
+        lblErrorPhone = new Label { Name = "lblErrorPhone", Text = "", Font = UiTheme.Caption, ForeColor = UiTheme.DangerText, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblErrorPhone);
+
         // Hang 3: danh sach khoa/phong va vai tro de nghi
-        lblDepartment = new Label();
-        lblDepartment.Name = "lblDepartment";
-        lblDepartment.Location = new Point(48, 412);
-        lblDepartment.Size = new Size(342, 28);
-        lblDepartment.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblDepartment.ForeColor = Color.FromArgb(21, 49, 89);
-        lblDepartment.Text = "Khoa / Phòng";
-        lblDepartment.AutoSize = false;
-        lblDepartment.TabStop = false;
+        lblDepartment = new Label { Name = "lblDepartment", Text = "Khoa / Phòng", Font = UiTheme.LabelBold, ForeColor = UiTheme.TextPrimary, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblDepartment);
-        cboKhoaPhong = new ComboBox();
-        cboKhoaPhong.Name = "cboKhoaPhong";
-        cboKhoaPhong.Location = new Point(48, 443);
-        cboKhoaPhong.Size = new Size(342, 34);
-        cboKhoaPhong.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        cboKhoaPhong.ForeColor = Color.FromArgb(21, 49, 89);
-        cboKhoaPhong.TabIndex = 4;
-        cboKhoaPhong.DropDownStyle = ComboBoxStyle.DropDownList;
-        cboKhoaPhong.DropDownWidth = 620;
+        cboKhoaPhong = new ComboBox { Name = "cboKhoaPhong", TabIndex = 4, DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 620 };
+        UiTheme.StyleComboBox(cboKhoaPhong);
         Content.Controls.Add(cboKhoaPhong);
-        lblErrorDepartment = new Label();
-        lblErrorDepartment.Name = "lblErrorDepartment";
-        lblErrorDepartment.Location = new Point(48, 480);
-        lblErrorDepartment.Size = new Size(342, 34);
-        lblErrorDepartment.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblErrorDepartment.ForeColor = Color.FromArgb(184, 48, 62);
-        lblErrorDepartment.Text = "";
-        lblErrorDepartment.AutoSize = false;
-        lblErrorDepartment.TabStop = false;
+        lblErrorDepartment = new Label { Name = "lblErrorDepartment", Text = "", Font = UiTheme.Caption, ForeColor = UiTheme.DangerText, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblErrorDepartment);
-        lblRole = new Label();
-        lblRole.Name = "lblRole";
-        lblRole.Location = new Point(416, 412);
-        lblRole.Size = new Size(342, 28);
-        lblRole.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblRole.ForeColor = Color.FromArgb(21, 49, 89);
-        lblRole.Text = "Vai trò đề nghị *";
-        lblRole.AutoSize = false;
-        lblRole.TabStop = false;
+
+        lblRole = new Label { Name = "lblRole", Text = "Vai trò đề nghị *", Font = UiTheme.LabelBold, ForeColor = UiTheme.TextPrimary, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblRole);
-        cboVaiTro = new ComboBox();
-        cboVaiTro.Name = "cboVaiTro";
-        cboVaiTro.Location = new Point(416, 443);
-        cboVaiTro.Size = new Size(342, 34);
-        cboVaiTro.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        cboVaiTro.ForeColor = Color.FromArgb(21, 49, 89);
-        cboVaiTro.TabIndex = 5;
-        cboVaiTro.DropDownStyle = ComboBoxStyle.DropDownList;
+        cboVaiTro = new ComboBox { Name = "cboVaiTro", TabIndex = 5, DropDownStyle = ComboBoxStyle.DropDownList };
+        UiTheme.StyleComboBox(cboVaiTro);
         cboVaiTro.Items.AddRange(new object[] { "Chọn vai trò", "Bác sĩ", "Điều dưỡng" });
         cboVaiTro.SelectedIndex = 0;
         Content.Controls.Add(cboVaiTro);
-        lblErrorRole = new Label();
-        lblErrorRole.Name = "lblErrorRole";
-        lblErrorRole.Location = new Point(416, 480);
-        lblErrorRole.Size = new Size(342, 34);
-        lblErrorRole.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblErrorRole.ForeColor = Color.FromArgb(184, 48, 62);
-        lblErrorRole.Text = "";
-        lblErrorRole.AutoSize = false;
-        lblErrorRole.TabStop = false;
+        lblErrorRole = new Label { Name = "lblErrorRole", Text = "", Font = UiTheme.Caption, ForeColor = UiTheme.DangerText, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblErrorRole);
-        // Hang 4: mat khau, xac nhan mat khau va thanh chi bao do manh
-        lblPassword = new Label();
-        lblPassword.Name = "lblPassword";
-        lblPassword.Location = new Point(48, 514);
-        lblPassword.Size = new Size(342, 28);
-        lblPassword.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblPassword.ForeColor = Color.FromArgb(21, 49, 89);
-        lblPassword.Text = "Mật khẩu *";
-        lblPassword.AutoSize = false;
-        lblPassword.TabStop = false;
+
+        // Hang 4: mat khau va xac nhan mat khau
+        lblPassword = new Label { Name = "lblPassword", Text = "Mật khẩu *", Font = UiTheme.LabelBold, ForeColor = UiTheme.TextPrimary, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblPassword);
-        txtMatKhau = new TextBox();
-        txtMatKhau.Name = "txtMatKhau";
-        txtMatKhau.Location = new Point(48, 544);
-        txtMatKhau.Size = new Size(342, 34);
-        txtMatKhau.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        txtMatKhau.ForeColor = Color.FromArgb(21, 49, 89);
-        txtMatKhau.Text = "";
-        txtMatKhau.BorderStyle = BorderStyle.FixedSingle;
-        txtMatKhau.BackColor = Color.FromArgb(250, 252, 255);
+        boxMatKhau = new HospitalTextBox { IconKind = HospitalIconKind.Lock, IsPassword = true, PlaceholderText = "12–64 ký tự", MaxLength = 64 };
+        boxMatKhau.SetInnerName("txtMatKhau");
+        txtMatKhau = boxMatKhau.InnerTextBox;
         txtMatKhau.TabIndex = 6;
-        txtMatKhau.MaxLength = 64;
-        txtMatKhau.UseSystemPasswordChar = true;
-        Content.Controls.Add(txtMatKhau);
-        lblErrorPassword = new Label();
-        lblErrorPassword.Name = "lblErrorPassword";
-        lblErrorPassword.Location = new Point(48, 581);
-        lblErrorPassword.Size = new Size(342, 33);
-        lblErrorPassword.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblErrorPassword.ForeColor = Color.FromArgb(184, 48, 62);
-        lblErrorPassword.Text = "";
-        lblErrorPassword.AutoSize = false;
-        lblErrorPassword.TabStop = false;
+        Content.Controls.Add(boxMatKhau);
+        lblErrorPassword = new Label { Name = "lblErrorPassword", Text = "", Font = UiTheme.Caption, ForeColor = UiTheme.DangerText, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblErrorPassword);
-        lblConfirmation = new Label();
-        lblConfirmation.Name = "lblConfirmation";
-        lblConfirmation.Location = new Point(416, 514);
-        lblConfirmation.Size = new Size(342, 28);
-        lblConfirmation.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblConfirmation.ForeColor = Color.FromArgb(21, 49, 89);
-        lblConfirmation.Text = "Nhập lại mật khẩu *";
-        lblConfirmation.AutoSize = false;
-        lblConfirmation.TabStop = false;
+
+        lblConfirmation = new Label { Name = "lblConfirmation", Text = "Nhập lại mật khẩu *", Font = UiTheme.LabelBold, ForeColor = UiTheme.TextPrimary, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblConfirmation);
-        txtXacNhanMatKhau = new TextBox();
-        txtXacNhanMatKhau.Name = "txtXacNhanMatKhau";
-        txtXacNhanMatKhau.Location = new Point(416, 544);
-        txtXacNhanMatKhau.Size = new Size(342, 34);
-        txtXacNhanMatKhau.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        txtXacNhanMatKhau.ForeColor = Color.FromArgb(21, 49, 89);
-        txtXacNhanMatKhau.Text = "";
-        txtXacNhanMatKhau.BorderStyle = BorderStyle.FixedSingle;
-        txtXacNhanMatKhau.BackColor = Color.FromArgb(250, 252, 255);
+        boxXacNhanMatKhau = new HospitalTextBox { IconKind = HospitalIconKind.Lock, IsPassword = true, PlaceholderText = "Nhập lại mật khẩu", MaxLength = 64 };
+        boxXacNhanMatKhau.SetInnerName("txtXacNhanMatKhau");
+        txtXacNhanMatKhau = boxXacNhanMatKhau.InnerTextBox;
         txtXacNhanMatKhau.TabIndex = 7;
-        txtXacNhanMatKhau.MaxLength = 64;
-        txtXacNhanMatKhau.UseSystemPasswordChar = true;
-        Content.Controls.Add(txtXacNhanMatKhau);
-        lblErrorConfirmation = new Label();
-        lblErrorConfirmation.Name = "lblErrorConfirmation";
-        lblErrorConfirmation.Location = new Point(416, 581);
-        lblErrorConfirmation.Size = new Size(342, 33);
-        lblErrorConfirmation.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblErrorConfirmation.ForeColor = Color.FromArgb(184, 48, 62);
-        lblErrorConfirmation.Text = "";
-        lblErrorConfirmation.AutoSize = false;
-        lblErrorConfirmation.TabStop = false;
+        Content.Controls.Add(boxXacNhanMatKhau);
+        lblErrorConfirmation = new Label { Name = "lblErrorConfirmation", Text = "", Font = UiTheme.Caption, ForeColor = UiTheme.DangerText, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblErrorConfirmation);
-        lblDoManhMatKhau = new Label();
-        lblDoManhMatKhau.Name = "lblDoManhMatKhau";
-        lblDoManhMatKhau.Location = new Point(48, 614);
-        lblDoManhMatKhau.Size = new Size(710, 25);
-        lblDoManhMatKhau.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblDoManhMatKhau.ForeColor = Color.FromArgb(104, 123, 150);
-        lblDoManhMatKhau.Text = "12–64 ký tự • chữ hoa, chữ thường, số, ký tự đặc biệt";
-        lblDoManhMatKhau.AutoSize = false;
-        lblDoManhMatKhau.TabStop = false;
+
+        lblDoManhMatKhau = new Label
+        {
+            Name = "lblDoManhMatKhau",
+            Font = UiTheme.Caption,
+            ForeColor = UiTheme.TextMuted,
+            BackColor = Color.Transparent,
+            Text = "12–64 ký tự • chữ hoa, chữ thường, số, ký tự đặc biệt",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblDoManhMatKhau);
+
         // Checkbox dong y thoa thuan bao mat va lien ket mo noi dung thoa thuan
-        chkDongYBaoMat = new CheckBox();
-        chkDongYBaoMat.Name = "chkDongYBaoMat";
-        chkDongYBaoMat.Location = new Point(48, 643);
-        chkDongYBaoMat.Size = new Size(450, 28);
-        chkDongYBaoMat.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        chkDongYBaoMat.ForeColor = Color.FromArgb(21, 49, 89);
-        chkDongYBaoMat.Text = "Tôi đã đọc và đồng ý thỏa thuận bảo mật.";
-        chkDongYBaoMat.TabIndex = 8;
+        chkDongYBaoMat = new CheckBox
+        {
+            Name = "chkDongYBaoMat",
+            Font = UiTheme.Body,
+            ForeColor = UiTheme.TextSecondary,
+            BackColor = Color.Transparent,
+            Text = "Tôi đã đọc và đồng ý thỏa thuận bảo mật.",
+            Cursor = Cursors.Hand,
+            TabIndex = 8
+        };
         Content.Controls.Add(chkDongYBaoMat);
-        lnkThoaThuan = new LinkLabel();
-        lnkThoaThuan.Name = "lnkThoaThuan";
-        lnkThoaThuan.Text = "Đọc thỏa thuận bảo mật";
-        lnkThoaThuan.Location = new Point(510, 643);
-        lnkThoaThuan.Size = new Size(248, 28);
-        lnkThoaThuan.Font = new Font("Segoe UI", 9F);
-        lnkThoaThuan.TextAlign = ContentAlignment.MiddleLeft;
-        lnkThoaThuan.TabIndex = 9;
+
+        lnkThoaThuan = new LinkLabel
+        {
+            Name = "lnkThoaThuan",
+            Text = "Đọc thỏa thuận bảo mật",
+            Font = UiTheme.LabelBold,
+            LinkColor = UiTheme.Primary,
+            ActiveLinkColor = UiTheme.PrimaryPressed,
+            VisitedLinkColor = UiTheme.Primary,
+            LinkBehavior = LinkBehavior.HoverUnderline,
+            BackColor = Color.Transparent,
+            TextAlign = ContentAlignment.MiddleLeft,
+            TabIndex = 9
+        };
         Content.Controls.Add(lnkThoaThuan);
-        lblErrorConsent = new Label();
-        lblErrorConsent.Name = "lblErrorConsent";
-        lblErrorConsent.Location = new Point(48, 674);
-        lblErrorConsent.Size = new Size(710, 24);
-        lblErrorConsent.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblErrorConsent.ForeColor = Color.FromArgb(184, 48, 62);
-        lblErrorConsent.Text = "";
-        lblErrorConsent.AutoSize = false;
-        lblErrorConsent.TabStop = false;
+
+        lblErrorConsent = new Label { Name = "lblErrorConsent", Text = "", Font = UiTheme.Caption, ForeColor = UiTheme.DangerText, BackColor = Color.Transparent, AutoSize = false, TabStop = false };
         Content.Controls.Add(lblErrorConsent);
-        // Cum nut dang ky, huy, nhan thong bao va thuoc tinh form
-        btnDangKy = new Button();
-        btnDangKy.Name = "btnDangKy";
-        btnDangKy.Location = new Point(552, 704);
-        btnDangKy.Size = new Size(206, 44);
-        btnDangKy.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnDangKy.ForeColor = Color.FromArgb(21, 49, 89);
-        btnDangKy.Text = "Đăng ký";
-        btnDangKy.FlatStyle = FlatStyle.Flat;
-        btnDangKy.FlatAppearance.BorderSize = 1;
-        btnDangKy.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnDangKy.BackColor = Color.White;
-        btnDangKy.Cursor = Cursors.Hand;
-        btnDangKy.UseVisualStyleBackColor = false;
-        btnDangKy.TabIndex = 10;
-        btnDangKy.BackColor = Color.FromArgb(0, 108, 239);
-        btnDangKy.ForeColor = Color.White;
-        btnDangKy.FlatAppearance.BorderSize = 0;
+
+        // Cum nut dang ky, huy va thong bao
+        btnDangKy = new HospitalButton
+        {
+            Name = "btnDangKy",
+            Text = "Đăng ký",
+            LoadingText = "Đang xử lý...",
+            Variant = HospitalButtonVariant.Primary,
+            IconKind = HospitalIconKind.Check,
+            TabIndex = 10
+        };
         Content.Controls.Add(btnDangKy);
-        btnHuy = new Button();
-        btnHuy.Name = "btnHuy";
-        btnHuy.Location = new Point(416, 704);
-        btnHuy.Size = new Size(120, 44);
-        btnHuy.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnHuy.ForeColor = Color.FromArgb(21, 49, 89);
-        btnHuy.Text = "Hủy";
-        btnHuy.FlatStyle = FlatStyle.Flat;
-        btnHuy.FlatAppearance.BorderSize = 1;
-        btnHuy.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnHuy.BackColor = Color.White;
-        btnHuy.Cursor = Cursors.Hand;
-        btnHuy.UseVisualStyleBackColor = false;
-        btnHuy.TabIndex = 11;
-        btnHuy.ForeColor = Color.FromArgb(0, 108, 239);
+
+        btnHuy = new HospitalButton
+        {
+            Name = "btnHuy",
+            Text = "Hủy",
+            Variant = HospitalButtonVariant.Secondary,
+            TabIndex = 11
+        };
         Content.Controls.Add(btnHuy);
-        lblThongBao = new Label();
-        lblThongBao.Name = "lblThongBao";
-        lblThongBao.Location = new Point(48, 703);
-        lblThongBao.Size = new Size(352, 44);
-        lblThongBao.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblThongBao.ForeColor = Color.FromArgb(184, 48, 62);
-        lblThongBao.Text = "";
-        lblThongBao.AutoSize = false;
-        lblThongBao.TabStop = false;
+
+        lblThongBao = new Label
+        {
+            Name = "lblThongBao",
+            Font = UiTheme.Body,
+            ForeColor = UiTheme.DangerText,
+            BackColor = Color.Transparent,
+            Text = "",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblThongBao);
+
         AcceptButton = btnDangKy;
         CancelButton = btnHuy;
         Text = "Đăng ký | Quản lý người dùng";

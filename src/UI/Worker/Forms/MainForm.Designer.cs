@@ -1,6 +1,8 @@
 // Thiet ke giao dien bang dieu khien ho so nhan vien, luong giam sat WiFi CSI va nut thao tac theo vai tro.
-// Ho tro tu dong co gian theo DPI (PerMonitorV2) va bao toan thu tu Tab cho tai khoan cho duyet.
+// Ap dung dong bo Design System HospitalUsers.UI va bao toan thu tu Tab cho tai khoan cho duyet.
 #nullable enable
+using HospitalUsers.UI;
+
 namespace HospitalUsers.Forms;
 
 partial class MainForm
@@ -11,19 +13,21 @@ partial class MainForm
     private Label lblPageTitle = null!;
     private Label lblPageSubtitle = null!;
     private Label lblGreeting = null!;
-    private Button btnTaiLai = null!;
+    private StatusBadge badgeApprovalStatus = null!;
+    private HospitalButton btnTaiLai = null!;
     private Label lblReloadStatus = null!;
     private Panel pnlBody = null!;
     private Panel pnlImagingAction = null!;
-    private Button btnImagingStudies = null!;
-    private Panel pnlProfileCard = null!;
+    private HospitalButton btnImagingStudies = null!;
+    private HospitalCardPanel pnlProfileCard = null!;
     private TableLayoutPanel tblProfile = null!;
     private Label lblField0 = null!, lblField1 = null!, lblField2 = null!, lblField3 = null!, lblField4 = null!, lblField5 = null!, lblField6 = null!, lblField7 = null!;
     private Label lblValue0 = null!, lblValue1 = null!, lblValue2 = null!, lblValue3 = null!, lblValue4 = null!, lblValue5 = null!, lblValue6 = null!, lblValue7 = null!;
     private Panel pnlMonitoringSpacer = null!;
-    private Panel pnlMonitoring = null!;
+    private HospitalCardPanel pnlMonitoring = null!;
     private Panel pnlMonitoringHeader = null!;
     private Label lblMonitoringTitle = null!;
+    private StatusBadge badgeMonitoringState = null!;
     private Label lblMonitoringSummary = null!;
     private Panel pnlMonitoringActions = null!;
     private DataGridView grdSuKienPhong = null!;
@@ -34,15 +38,15 @@ partial class MainForm
     private DataGridViewTextBoxColumn colConfidence = null!;
     private DataGridViewTextBoxColumn colOccurredAt = null!;
     private DataGridViewTextBoxColumn colEventStatus = null!;
-    private Button btnLamMoiSuKien = null!;
-    private Button btnXacNhanCanhBao = null!;
-    private Button btnTruyCapKhanCap = null!;
+    private HospitalButton btnLamMoiSuKien = null!;
+    private HospitalButton btnXacNhanCanhBao = null!;
+    private HospitalButton btnTruyCapKhanCap = null!;
     private Panel pnlBottom = null!;
-    private Panel pnlAccessBanner = null!;
+    private HospitalCardPanel pnlAccessBanner = null!;
     private Label lblAccessNotice = null!;
-    private Button btnDangXuat = null!;
-    private Button btnQuanTri = null!;
-    private Button btnGuiQuanSat = null!;
+    private HospitalButton btnDangXuat = null!;
+    private HospitalButton btnQuanTri = null!;
+    private HospitalButton btnGuiQuanSat = null!;
 
     // Giai phong tai nguyen control khi dong form.
     protected override void Dispose(bool disposing)
@@ -55,7 +59,7 @@ partial class MainForm
         base.Dispose(disposing);
     }
 
-    // Khoi tao bo cuc co gian theo DPI va vung lam viec cho trang ho so + giam sat WiFi CSI.
+    // Khoi tao bo cuc Dashboard nhan vien + giam sat WiFi CSI theo Design System HospitalUsers.UI.
     private void InitializeComponent()
     {
         components = new System.ComponentModel.Container();
@@ -64,12 +68,13 @@ partial class MainForm
         lblPageTitle = new Label();
         lblPageSubtitle = new Label();
         lblGreeting = new Label();
-        btnTaiLai = new Button();
+        badgeApprovalStatus = new StatusBadge();
+        btnTaiLai = new HospitalButton();
         lblReloadStatus = new Label();
         pnlBody = new Panel();
         pnlImagingAction = new Panel();
-        btnImagingStudies = new Button();
-        pnlProfileCard = new Panel();
+        btnImagingStudies = new HospitalButton();
+        pnlProfileCard = new HospitalCardPanel();
         tblProfile = new TableLayoutPanel();
         lblField0 = new Label();
         lblField1 = new Label();
@@ -88,9 +93,10 @@ partial class MainForm
         lblValue6 = new Label();
         lblValue7 = new Label();
         pnlMonitoringSpacer = new Panel();
-        pnlMonitoring = new Panel();
+        pnlMonitoring = new HospitalCardPanel();
         pnlMonitoringHeader = new Panel();
         lblMonitoringTitle = new Label();
+        badgeMonitoringState = new StatusBadge();
         lblMonitoringSummary = new Label();
         pnlMonitoringActions = new Panel();
         grdSuKienPhong = new DataGridView();
@@ -101,15 +107,15 @@ partial class MainForm
         colConfidence = new DataGridViewTextBoxColumn();
         colOccurredAt = new DataGridViewTextBoxColumn();
         colEventStatus = new DataGridViewTextBoxColumn();
-        btnLamMoiSuKien = new Button();
-        btnXacNhanCanhBao = new Button();
-        btnTruyCapKhanCap = new Button();
+        btnLamMoiSuKien = new HospitalButton();
+        btnXacNhanCanhBao = new HospitalButton();
+        btnTruyCapKhanCap = new HospitalButton();
         pnlBottom = new Panel();
-        pnlAccessBanner = new Panel();
+        pnlAccessBanner = new HospitalCardPanel();
         lblAccessNotice = new Label();
-        btnDangXuat = new Button();
-        btnQuanTri = new Button();
-        btnGuiQuanSat = new Button();
+        btnDangXuat = new HospitalButton();
+        btnQuanTri = new HospitalButton();
+        btnGuiQuanSat = new HospitalButton();
 
         Content.SuspendLayout();
         pnlHeader.SuspendLayout();
@@ -124,92 +130,92 @@ partial class MainForm
         pnlAccessBanner.SuspendLayout();
         SuspendLayout();
 
-        // Phan dau trang chua tieu de, loi chao va nut tai lai trang thai phe duyet.
-        pnlHeader.BackColor = Color.White;
+        Content.BackColor = UiTheme.CanvasBg;
+
+        // Phan dau trang trang sach se voi tieu de, loi chao, StatusBadge va nut tai lai.
+        pnlHeader.BackColor = UiTheme.CardBg;
         pnlHeader.Dock = DockStyle.Top;
         pnlHeader.Location = new Point(0, 0);
         pnlHeader.Name = "pnlHeader";
         pnlHeader.Size = new Size(840, 118);
 
         lblPageTitle.AutoSize = true;
-        lblPageTitle.Font = new Font("Segoe UI", 9.25F, FontStyle.Bold);
-        lblPageTitle.ForeColor = Color.FromArgb(14, 98, 214);
-        lblPageTitle.Location = new Point(40, 14);
+        lblPageTitle.Font = new Font("Segoe UI", 8.75F, FontStyle.Bold, GraphicsUnit.Point);
+        lblPageTitle.ForeColor = UiTheme.TealAccent;
+        lblPageTitle.BackColor = Color.Transparent;
+        lblPageTitle.Location = new Point(28, 14);
         lblPageTitle.Name = "lblPageTitle";
-        lblPageTitle.Size = new Size(216, 20);
         lblPageTitle.TabStop = false;
         lblPageTitle.Text = "TRANG CHỦ & HỒ SƠ NHÂN VIÊN";
         lblPageTitle.UseMnemonic = false;
 
-        btnTaiLai.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnTaiLai.BackColor = Color.FromArgb(241, 246, 255);
-        btnTaiLai.Cursor = Cursors.Hand;
-        btnTaiLai.FlatAppearance.BorderColor = Color.FromArgb(176, 204, 244);
-        btnTaiLai.FlatAppearance.MouseOverBackColor = Color.FromArgb(228, 238, 253);
-        btnTaiLai.FlatStyle = FlatStyle.Flat;
-        btnTaiLai.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        btnTaiLai.ForeColor = Color.FromArgb(14, 98, 214);
-        btnTaiLai.Location = new Point(612, 14);
         btnTaiLai.Name = "btnTaiLai";
-        btnTaiLai.Size = new Size(188, 36);
+        btnTaiLai.Text = "Tải lại trạng thái";
+        btnTaiLai.Variant = HospitalButtonVariant.Secondary;
+        btnTaiLai.IconKind = HospitalIconKind.Refresh;
+        btnTaiLai.IconSize = 15;
+        btnTaiLai.Location = new Point(612, 14);
+        btnTaiLai.Size = new Size(184, 36);
         btnTaiLai.TabIndex = 10;
         btnTaiLai.TabStop = false; // Giu nguyen thu tu Tab cua btnDangXuat trong UiWorkflowTest
-        btnTaiLai.Text = "Tải lại trạng thái";
-        btnTaiLai.UseVisualStyleBackColor = false;
 
-        lblGreeting.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         lblGreeting.AutoEllipsis = true;
-        lblGreeting.Font = new Font("Segoe UI", 19F, FontStyle.Bold);
-        lblGreeting.ForeColor = Color.FromArgb(19, 41, 75);
-        lblGreeting.Location = new Point(40, 40);
+        lblGreeting.Font = UiTheme.PageTitle;
+        lblGreeting.ForeColor = UiTheme.TextPrimary;
+        lblGreeting.BackColor = Color.Transparent;
+        lblGreeting.Location = new Point(28, 38);
         lblGreeting.Name = "lblGreeting";
-        lblGreeting.Size = new Size(440, 40);
+        lblGreeting.Size = new Size(340, 38);
         lblGreeting.TabStop = false;
         lblGreeting.Text = "Xin chào";
 
-        lblReloadStatus.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        badgeApprovalStatus.Name = "badgeApprovalStatus";
+        badgeApprovalStatus.Tone = StatusBadgeTone.Pending;
+        badgeApprovalStatus.Text = "Chờ duyệt";
+        badgeApprovalStatus.Location = new Point(380, 44);
+
         lblReloadStatus.AutoEllipsis = true;
-        lblReloadStatus.Font = new Font("Segoe UI", 8.5F);
-        lblReloadStatus.ForeColor = Color.FromArgb(88, 102, 122);
+        lblReloadStatus.Font = UiTheme.Caption;
+        lblReloadStatus.ForeColor = UiTheme.TextMuted;
+        lblReloadStatus.BackColor = Color.Transparent;
         lblReloadStatus.Location = new Point(488, 54);
         lblReloadStatus.Name = "lblReloadStatus";
-        lblReloadStatus.Size = new Size(312, 30);
+        lblReloadStatus.Size = new Size(312, 24);
         lblReloadStatus.TabStop = false;
         lblReloadStatus.Text = "Nhấn tải lại để xem trạng thái duyệt mới nhất.";
         lblReloadStatus.TextAlign = ContentAlignment.TopRight;
 
-        lblPageSubtitle.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         lblPageSubtitle.AutoEllipsis = true;
-        lblPageSubtitle.Font = new Font("Segoe UI", 9.75F);
-        lblPageSubtitle.ForeColor = Color.FromArgb(88, 102, 122);
-        lblPageSubtitle.Location = new Point(40, 82);
+        lblPageSubtitle.Font = UiTheme.Body;
+        lblPageSubtitle.ForeColor = UiTheme.TextSecondary;
+        lblPageSubtitle.BackColor = Color.Transparent;
+        lblPageSubtitle.Location = new Point(28, 82);
         lblPageSubtitle.Name = "lblPageSubtitle";
-        lblPageSubtitle.Size = new Size(760, 24);
+        lblPageSubtitle.Size = new Size(760, 22);
         lblPageSubtitle.TabStop = false;
         lblPageSubtitle.Text = "Thông tin tài khoản, phân quyền ABAC và giám sát cảnh báo phòng bệnh.";
 
-        pnlHeaderDivider.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        pnlHeaderDivider.BackColor = Color.FromArgb(224, 232, 243);
-        pnlHeaderDivider.Location = new Point(40, 112);
+        pnlHeaderDivider.BackColor = UiTheme.BorderSubtle;
+        pnlHeaderDivider.Location = new Point(0, 117);
         pnlHeaderDivider.Name = "pnlHeaderDivider";
-        pnlHeaderDivider.Size = new Size(760, 1);
+        pnlHeaderDivider.Size = new Size(840, 1);
 
         pnlHeader.Controls.Add(lblPageTitle);
         pnlHeader.Controls.Add(btnTaiLai);
         pnlHeader.Controls.Add(lblGreeting);
+        pnlHeader.Controls.Add(badgeApprovalStatus);
         pnlHeader.Controls.Add(lblReloadStatus);
         pnlHeader.Controls.Add(lblPageSubtitle);
         pnlHeader.Controls.Add(pnlHeaderDivider);
 
-        // The ho so 8 dong tu co gian theo chieu rong cua so.
+        // The ho so nhan vien 8 dong dang HospitalCardPanel trang sach.
         tblProfile.ColumnCount = 2;
         tblProfile.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));
         tblProfile.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64F));
         tblProfile.Dock = DockStyle.Fill;
-        tblProfile.Location = new Point(20, 8);
+        tblProfile.BackColor = Color.Transparent;
         tblProfile.Name = "tblProfile";
         tblProfile.RowCount = 8;
-        tblProfile.Size = new Size(720, 220);
 
         Label[] fieldLabels = [lblField0, lblField1, lblField2, lblField3, lblField4, lblField5, lblField6, lblField7];
         Label[] valueLabels = [lblValue0, lblValue1, lblValue2, lblValue3, lblValue4, lblValue5, lblValue6, lblValue7];
@@ -231,8 +237,9 @@ partial class MainForm
 
             var fieldLabel = fieldLabels[i];
             fieldLabel.Dock = DockStyle.Fill;
-            fieldLabel.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-            fieldLabel.ForeColor = Color.FromArgb(88, 102, 122);
+            fieldLabel.Font = UiTheme.LabelBold;
+            fieldLabel.ForeColor = UiTheme.TextSecondary;
+            fieldLabel.BackColor = Color.Transparent;
             fieldLabel.Margin = new Padding(0);
             fieldLabel.Name = "lblField" + i;
             fieldLabel.TabStop = false;
@@ -242,8 +249,9 @@ partial class MainForm
             var valueLabel = valueLabels[i];
             valueLabel.AutoEllipsis = true;
             valueLabel.Dock = DockStyle.Fill;
-            valueLabel.Font = i == 5 ? new Font("Segoe UI", 9.75F, FontStyle.Bold) : new Font("Segoe UI", 9.75F);
-            valueLabel.ForeColor = Color.FromArgb(19, 41, 75);
+            valueLabel.Font = i == 5 ? UiTheme.LabelBold : UiTheme.Body;
+            valueLabel.ForeColor = UiTheme.TextPrimary;
+            valueLabel.BackColor = Color.Transparent;
             valueLabel.Margin = new Padding(6, 0, 0, 0);
             valueLabel.Name = "lblValue" + i;
             valueLabel.TabStop = false;
@@ -257,92 +265,73 @@ partial class MainForm
         tblProfile.CellPaint += (_, e) =>
         {
             if (e.Row >= 7) return;
-            using var pen = new Pen(Color.FromArgb(236, 241, 248));
+            using var pen = new Pen(UiTheme.GridLineHorizontal);
             int y = e.CellBounds.Bottom - 1;
             e.Graphics.DrawLine(pen, e.CellBounds.Left, y, e.CellBounds.Right, y);
         };
 
-        pnlProfileCard.BackColor = Color.FromArgb(249, 251, 255);
+        pnlProfileCard.CornerRadius = 10;
+        pnlProfileCard.CardBackColor = UiTheme.CardBg;
+        pnlProfileCard.BorderColor = UiTheme.BorderSubtle;
         pnlProfileCard.Dock = DockStyle.Top;
-        pnlProfileCard.Location = new Point(40, 8);
         pnlProfileCard.Name = "pnlProfileCard";
-        pnlProfileCard.Padding = new Padding(20, 6, 20, 6);
-        pnlProfileCard.Size = new Size(760, 220);
-        pnlProfileCard.Paint += (_, e) =>
-        {
-            using var pen = new Pen(Color.FromArgb(222, 230, 242));
-            e.Graphics.DrawRectangle(pen, 0, 0, pnlProfileCard.Width - 1, pnlProfileCard.Height - 1);
-        };
+        pnlProfileCard.Padding = new Padding(20, 8, 20, 8);
+        pnlProfileCard.Size = new Size(760, 224);
         pnlProfileCard.Controls.Add(tblProfile);
 
-        // Khoang cach giua the ho so va khung giam sat WiFi CSI.
-        pnlMonitoringSpacer.BackColor = Color.White;
+        // Khoang cach giua hai the Card tren nen CanvasBg.
+        pnlMonitoringSpacer.BackColor = UiTheme.CanvasBg;
         pnlMonitoringSpacer.Dock = DockStyle.Top;
         pnlMonitoringSpacer.Name = "pnlMonitoringSpacer";
-        pnlMonitoringSpacer.Size = new Size(760, 8);
+        pnlMonitoringSpacer.Size = new Size(760, 14);
         pnlMonitoringSpacer.Visible = false;
 
-        // Khu vuc giam sat cam bien WiFi Sensing (chi bat cho tai khoan da duoc duyet hoac Admin).
-        pnlMonitoring.BackColor = Color.FromArgb(248, 251, 255);
+        // The giam sat su kien WiFi Sensing (ESP32 CSI) dang HospitalCardPanel.
+        pnlMonitoring.CornerRadius = 10;
+        pnlMonitoring.CardBackColor = UiTheme.CardBg;
+        pnlMonitoring.BorderColor = UiTheme.BorderSubtle;
         pnlMonitoring.Dock = DockStyle.Top;
         pnlMonitoring.Name = "pnlMonitoring";
-        pnlMonitoring.Padding = new Padding(14, 8, 14, 8);
-        pnlMonitoring.Size = new Size(760, 236);
+        pnlMonitoring.Padding = new Padding(18, 12, 18, 12);
+        pnlMonitoring.Size = new Size(760, 280);
         pnlMonitoring.Visible = false;
-        pnlMonitoring.Paint += (_, e) =>
-        {
-            using var pen = new Pen(Color.FromArgb(214, 229, 247));
-            e.Graphics.DrawRectangle(pen, 0, 0, pnlMonitoring.Width - 1, pnlMonitoring.Height - 1);
-        };
 
         pnlMonitoringHeader.BackColor = Color.Transparent;
         pnlMonitoringHeader.Dock = DockStyle.Top;
         pnlMonitoringHeader.Name = "pnlMonitoringHeader";
-        pnlMonitoringHeader.Size = new Size(732, 46);
+        pnlMonitoringHeader.Size = new Size(732, 50);
 
         lblMonitoringTitle.AutoEllipsis = true;
-        lblMonitoringTitle.Dock = DockStyle.Top;
-        lblMonitoringTitle.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
-        lblMonitoringTitle.ForeColor = Color.FromArgb(21, 49, 89);
-        lblMonitoringTitle.Height = 24;
+        lblMonitoringTitle.Font = UiTheme.SectionTitle;
+        lblMonitoringTitle.ForeColor = UiTheme.TextPrimary;
+        lblMonitoringTitle.BackColor = Color.Transparent;
         lblMonitoringTitle.Name = "lblMonitoringTitle";
         lblMonitoringTitle.TabStop = false;
         lblMonitoringTitle.Text = "Giám sát sự kiện WiFi Sensing (ESP32 CSI — Dữ liệu minh họa)";
 
+        badgeMonitoringState.Name = "badgeMonitoringState";
+        badgeMonitoringState.Tone = StatusBadgeTone.Approved;
+        badgeMonitoringState.Text = "Ổn định";
+
         lblMonitoringSummary.AutoEllipsis = true;
-        lblMonitoringSummary.Dock = DockStyle.Fill;
-        lblMonitoringSummary.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        lblMonitoringSummary.ForeColor = Color.FromArgb(24, 114, 76);
+        lblMonitoringSummary.Font = UiTheme.Body;
+        lblMonitoringSummary.ForeColor = UiTheme.SuccessText;
+        lblMonitoringSummary.BackColor = Color.Transparent;
         lblMonitoringSummary.Name = "lblMonitoringSummary";
         lblMonitoringSummary.TabStop = false;
         lblMonitoringSummary.Text = "Đang tải dữ liệu giám sát...";
 
-        pnlMonitoringHeader.Controls.Add(lblMonitoringSummary);
         pnlMonitoringHeader.Controls.Add(lblMonitoringTitle);
+        pnlMonitoringHeader.Controls.Add(badgeMonitoringState);
+        pnlMonitoringHeader.Controls.Add(lblMonitoringSummary);
 
         grdSuKienPhong.AllowUserToAddRows = false;
         grdSuKienPhong.AllowUserToDeleteRows = false;
-        grdSuKienPhong.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 251, 255);
         grdSuKienPhong.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        grdSuKienPhong.BackgroundColor = Color.White;
-        grdSuKienPhong.BorderStyle = BorderStyle.FixedSingle;
-        grdSuKienPhong.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(235, 244, 255);
-        grdSuKienPhong.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        grdSuKienPhong.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(21, 49, 89);
-        grdSuKienPhong.ColumnHeadersHeight = 32;
-        grdSuKienPhong.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
-        grdSuKienPhong.DefaultCellStyle.SelectionBackColor = Color.FromArgb(221, 237, 255);
-        grdSuKienPhong.DefaultCellStyle.SelectionForeColor = Color.FromArgb(21, 49, 89);
         grdSuKienPhong.Dock = DockStyle.Fill;
-        grdSuKienPhong.EnableHeadersVisualStyles = false;
-        grdSuKienPhong.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        grdSuKienPhong.ForeColor = Color.FromArgb(21, 49, 89);
         grdSuKienPhong.MultiSelect = false;
         grdSuKienPhong.Name = "grdSuKienPhong";
         grdSuKienPhong.ReadOnly = true;
-        grdSuKienPhong.RowHeadersVisible = false;
-        grdSuKienPhong.RowTemplate.Height = 30;
-        grdSuKienPhong.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grdSuKienPhong.TabStop = false;
 
         colEventId.Name = "colEventId";
@@ -356,10 +345,10 @@ partial class MainForm
         colEventDept.FillWeight = 95;
         colEventType.Name = "colEventType";
         colEventType.HeaderText = "Sự kiện";
-        colEventType.FillWeight = 130;
+        colEventType.FillWeight = 135;
         colConfidence.Name = "colConfidence";
         colConfidence.HeaderText = "Độ tin cậy";
-        colConfidence.FillWeight = 70;
+        colConfidence.FillWeight = 72;
         colOccurredAt.Name = "colOccurredAt";
         colOccurredAt.HeaderText = "Thời điểm";
         colOccurredAt.FillWeight = 95;
@@ -367,57 +356,45 @@ partial class MainForm
         colEventStatus.HeaderText = "Trạng thái";
         colEventStatus.FillWeight = 115;
         grdSuKienPhong.Columns.AddRange(colEventId, colRoomId, colEventDept, colEventType, colConfidence, colOccurredAt, colEventStatus);
+        UiTheme.StyleDataGridView(grdSuKienPhong);
 
         pnlMonitoringActions.BackColor = Color.Transparent;
         pnlMonitoringActions.Dock = DockStyle.Bottom;
         pnlMonitoringActions.Name = "pnlMonitoringActions";
-        pnlMonitoringActions.Size = new Size(732, 44);
+        pnlMonitoringActions.Size = new Size(732, 48);
 
-        btnLamMoiSuKien.BackColor = Color.White;
-        btnLamMoiSuKien.Cursor = Cursors.Hand;
-        btnLamMoiSuKien.Enabled = false;
-        btnLamMoiSuKien.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnLamMoiSuKien.FlatStyle = FlatStyle.Flat;
-        btnLamMoiSuKien.Font = new Font("Segoe UI", 9.25F, FontStyle.Bold);
-        btnLamMoiSuKien.ForeColor = Color.FromArgb(0, 108, 239);
-        btnLamMoiSuKien.Location = new Point(0, 8);
         btnLamMoiSuKien.Name = "btnLamMoiSuKien";
-        btnLamMoiSuKien.Size = new Size(132, 34);
+        btnLamMoiSuKien.Text = "Làm mới";
+        btnLamMoiSuKien.Variant = HospitalButtonVariant.Secondary;
+        btnLamMoiSuKien.IconKind = HospitalIconKind.Refresh;
+        btnLamMoiSuKien.IconSize = 15;
+        btnLamMoiSuKien.Enabled = false;
+        btnLamMoiSuKien.Location = new Point(0, 10);
+        btnLamMoiSuKien.Size = new Size(132, 36);
         btnLamMoiSuKien.TabIndex = 3;
         btnLamMoiSuKien.TabStop = false;
-        btnLamMoiSuKien.Text = "Làm mới";
-        btnLamMoiSuKien.UseVisualStyleBackColor = false;
 
-        btnXacNhanCanhBao.BackColor = Color.FromArgb(0, 108, 239);
-        btnXacNhanCanhBao.Cursor = Cursors.Hand;
-        btnXacNhanCanhBao.Enabled = false;
-        btnXacNhanCanhBao.FlatAppearance.BorderSize = 0;
-        btnXacNhanCanhBao.FlatStyle = FlatStyle.Flat;
-        btnXacNhanCanhBao.Font = new Font("Segoe UI", 9.25F, FontStyle.Bold);
-        btnXacNhanCanhBao.ForeColor = Color.White;
-        btnXacNhanCanhBao.Location = new Point(144, 8);
         btnXacNhanCanhBao.Name = "btnXacNhanCanhBao";
-        btnXacNhanCanhBao.Size = new Size(192, 34);
+        btnXacNhanCanhBao.Text = "Xác nhận tiếp nhận";
+        btnXacNhanCanhBao.Variant = HospitalButtonVariant.Primary;
+        btnXacNhanCanhBao.IconKind = HospitalIconKind.Check;
+        btnXacNhanCanhBao.IconSize = 15;
+        btnXacNhanCanhBao.Enabled = false;
+        btnXacNhanCanhBao.Location = new Point(144, 10);
+        btnXacNhanCanhBao.Size = new Size(192, 36);
         btnXacNhanCanhBao.TabIndex = 4;
         btnXacNhanCanhBao.TabStop = false;
-        btnXacNhanCanhBao.Text = "Xác nhận tiếp nhận";
-        btnXacNhanCanhBao.UseVisualStyleBackColor = false;
 
-        btnTruyCapKhanCap.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        btnTruyCapKhanCap.BackColor = Color.White;
-        btnTruyCapKhanCap.Cursor = Cursors.Hand;
-        btnTruyCapKhanCap.Enabled = false;
-        btnTruyCapKhanCap.FlatAppearance.BorderColor = Color.FromArgb(184, 48, 62);
-        btnTruyCapKhanCap.FlatStyle = FlatStyle.Flat;
-        btnTruyCapKhanCap.Font = new Font("Segoe UI", 9.25F, FontStyle.Bold);
-        btnTruyCapKhanCap.ForeColor = Color.FromArgb(184, 48, 62);
-        btnTruyCapKhanCap.Location = new Point(544, 8);
         btnTruyCapKhanCap.Name = "btnTruyCapKhanCap";
-        btnTruyCapKhanCap.Size = new Size(188, 34);
+        btnTruyCapKhanCap.Text = "Truy cập khẩn cấp";
+        btnTruyCapKhanCap.Variant = HospitalButtonVariant.Secondary;
+        btnTruyCapKhanCap.IconKind = HospitalIconKind.AlertTriangle;
+        btnTruyCapKhanCap.IconSize = 15;
+        btnTruyCapKhanCap.Enabled = false;
+        btnTruyCapKhanCap.Location = new Point(544, 10);
+        btnTruyCapKhanCap.Size = new Size(188, 36);
         btnTruyCapKhanCap.TabIndex = 5;
         btnTruyCapKhanCap.TabStop = false;
-        btnTruyCapKhanCap.Text = "Truy cập khẩn cấp";
-        btnTruyCapKhanCap.UseVisualStyleBackColor = false;
         btnTruyCapKhanCap.Visible = false;
 
         pnlMonitoringActions.Controls.Add(btnLamMoiSuKien);
@@ -428,115 +405,89 @@ partial class MainForm
         pnlMonitoring.Controls.Add(pnlMonitoringActions);
         pnlMonitoring.Controls.Add(pnlMonitoringHeader);
 
-        // Đặt lối mở riêng ở đầu nội dung để luôn nhìn thấy khi mở trang chủ.
+        // Loi mo Imaging Studies danh cho Bac si.
+        pnlImagingAction.BackColor = UiTheme.CanvasBg;
         pnlImagingAction.Dock = DockStyle.Top;
-        pnlImagingAction.Height = 52;
+        pnlImagingAction.Height = 50;
         pnlImagingAction.TabIndex = 0;
         pnlImagingAction.Visible = false;
+
+        btnImagingStudies.Name = "btnImagingStudies";
+        btnImagingStudies.Text = "Imaging Studies";
+        btnImagingStudies.Variant = HospitalButtonVariant.Primary;
+        btnImagingStudies.IconKind = HospitalIconKind.Search;
+        btnImagingStudies.IconSize = 15;
+        btnImagingStudies.Size = new Size(180, 38);
+        btnImagingStudies.Location = new Point(0, 4);
+        btnImagingStudies.TabStop = false;
         pnlImagingAction.Controls.Add(btnImagingStudies);
 
-        btnImagingStudies.AutoSize = true;
-        btnImagingStudies.BackColor = Color.FromArgb(14, 98, 214);
-        btnImagingStudies.Cursor = Cursors.Hand;
-        btnImagingStudies.FlatAppearance.BorderSize = 0;
-        btnImagingStudies.FlatStyle = FlatStyle.Flat;
-        btnImagingStudies.ForeColor = Color.White;
-        btnImagingStudies.Name = "btnImagingStudies";
-        btnImagingStudies.Padding = new Padding(16, 8, 16, 8);
-        btnImagingStudies.TabStop = false;
-        btnImagingStudies.Text = "Imaging Studies";
-        btnImagingStudies.UseVisualStyleBackColor = false;
-
-        // Xếp ngược thứ tự Dock=Top để nút hình ảnh nằm trên hồ sơ và bảng giám sát.
         pnlBody.AutoScroll = true;
-        pnlBody.BackColor = Color.White;
+        pnlBody.BackColor = UiTheme.CanvasBg;
         pnlBody.Dock = DockStyle.Fill;
-        pnlBody.Location = new Point(0, 122);
         pnlBody.Name = "pnlBody";
-        pnlBody.Padding = new Padding(40, 8, 40, 8);
-        pnlBody.Size = new Size(840, 514);
+        pnlBody.Padding = new Padding(28, 14, 28, 14);
         pnlBody.Controls.Add(pnlMonitoring);
         pnlBody.Controls.Add(pnlMonitoringSpacer);
         pnlBody.Controls.Add(pnlProfileCard);
         pnlBody.Controls.Add(pnlImagingAction);
 
         // Vung thong bao quyen va cac nut chuc nang o chan trang.
-        pnlAccessBanner.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        pnlAccessBanner.BackColor = Color.FromArgb(242, 247, 255);
-        pnlAccessBanner.Location = new Point(40, 6);
+        pnlAccessBanner.CornerRadius = 8;
+        pnlAccessBanner.CardBackColor = UiTheme.InfoBg;
+        pnlAccessBanner.BorderColor = Color.FromArgb(0xBF, 0xDB, 0xFE);
         pnlAccessBanner.Name = "pnlAccessBanner";
         pnlAccessBanner.Padding = new Padding(14, 6, 14, 6);
-        pnlAccessBanner.Size = new Size(760, 52);
-        pnlAccessBanner.Paint += (_, e) =>
-        {
-            using var pen = new Pen(Color.FromArgb(207, 224, 248));
-            e.Graphics.DrawRectangle(pen, 0, 0, pnlAccessBanner.Width - 1, pnlAccessBanner.Height - 1);
-        };
+        pnlAccessBanner.Size = new Size(760, 48);
 
         lblAccessNotice.AutoEllipsis = true;
         lblAccessNotice.Dock = DockStyle.Fill;
-        lblAccessNotice.Font = new Font("Segoe UI", 9.5F);
-        lblAccessNotice.ForeColor = Color.FromArgb(46, 68, 98);
+        lblAccessNotice.Font = UiTheme.Body;
+        lblAccessNotice.ForeColor = UiTheme.TextPrimary;
+        lblAccessNotice.BackColor = Color.Transparent;
         lblAccessNotice.Name = "lblAccessNotice";
         lblAccessNotice.TabStop = false;
         lblAccessNotice.TextAlign = ContentAlignment.MiddleLeft;
         lblAccessNotice.UseMnemonic = false;
         pnlAccessBanner.Controls.Add(lblAccessNotice);
 
-        btnDangXuat.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-        btnDangXuat.BackColor = Color.White;
-        btnDangXuat.Cursor = Cursors.Hand;
-        btnDangXuat.FlatAppearance.BorderColor = Color.FromArgb(205, 215, 230);
-        btnDangXuat.FlatAppearance.MouseOverBackColor = Color.FromArgb(245, 248, 253);
-        btnDangXuat.FlatStyle = FlatStyle.Flat;
-        btnDangXuat.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnDangXuat.ForeColor = Color.FromArgb(60, 74, 94);
-        btnDangXuat.Location = new Point(40, 68);
         btnDangXuat.Name = "btnDangXuat";
-        btnDangXuat.Size = new Size(148, 42);
-        btnDangXuat.TabIndex = 0;
         btnDangXuat.Text = "Đăng xuất";
-        btnDangXuat.UseVisualStyleBackColor = false;
+        btnDangXuat.Variant = HospitalButtonVariant.Secondary;
+        btnDangXuat.IconKind = HospitalIconKind.LogOut;
+        btnDangXuat.IconSize = 15;
+        btnDangXuat.Size = new Size(148, 40);
+        btnDangXuat.TabIndex = 0;
 
-        btnQuanTri.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-        btnQuanTri.BackColor = Color.FromArgb(14, 98, 214);
-        btnQuanTri.Cursor = Cursors.Hand;
-        btnQuanTri.FlatAppearance.BorderSize = 0;
-        btnQuanTri.FlatAppearance.MouseOverBackColor = Color.FromArgb(10, 82, 184);
-        btnQuanTri.FlatStyle = FlatStyle.Flat;
-        btnQuanTri.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnQuanTri.ForeColor = Color.White;
-        btnQuanTri.Location = new Point(204, 68);
         btnQuanTri.Name = "btnQuanTri";
-        btnQuanTri.Size = new Size(196, 42);
+        btnQuanTri.Text = "Quản trị hệ thống";
+        btnQuanTri.Variant = HospitalButtonVariant.Primary;
+        btnQuanTri.IconKind = HospitalIconKind.Dashboard;
+        btnQuanTri.IconSize = 15;
+        btnQuanTri.Size = new Size(196, 40);
         btnQuanTri.TabIndex = 1;
         btnQuanTri.TabStop = false;
-        btnQuanTri.Text = "Quản trị hệ thống";
-        btnQuanTri.UseVisualStyleBackColor = false;
         btnQuanTri.Visible = false;
 
-        btnGuiQuanSat.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-        btnGuiQuanSat.BackColor = Color.FromArgb(14, 98, 214);
-        btnGuiQuanSat.Cursor = Cursors.Hand;
-        btnGuiQuanSat.FlatAppearance.BorderSize = 0;
-        btnGuiQuanSat.FlatAppearance.MouseOverBackColor = Color.FromArgb(10, 82, 184);
-        btnGuiQuanSat.FlatStyle = FlatStyle.Flat;
-        btnGuiQuanSat.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnGuiQuanSat.ForeColor = Color.White;
-        btnGuiQuanSat.Location = new Point(512, 68);
         btnGuiQuanSat.Name = "btnGuiQuanSat";
-        btnGuiQuanSat.Size = new Size(288, 42);
+        btnGuiQuanSat.Text = "Gửi quan sát bệnh nhân (FHIR)";
+        btnGuiQuanSat.Variant = HospitalButtonVariant.Primary;
+        btnGuiQuanSat.IconKind = HospitalIconKind.FileLog;
+        btnGuiQuanSat.IconSize = 15;
+        btnGuiQuanSat.Size = new Size(288, 40);
         btnGuiQuanSat.TabIndex = 2;
         btnGuiQuanSat.TabStop = false;
-        btnGuiQuanSat.Text = "Gửi quan sát bệnh nhân (FHIR)";
-        btnGuiQuanSat.UseVisualStyleBackColor = false;
         btnGuiQuanSat.Visible = false;
 
-        pnlBottom.BackColor = Color.White;
+        pnlBottom.BackColor = UiTheme.CardBg;
         pnlBottom.Dock = DockStyle.Bottom;
-        pnlBottom.Location = new Point(0, 636);
         pnlBottom.Name = "pnlBottom";
-        pnlBottom.Size = new Size(840, 124);
+        pnlBottom.Size = new Size(840, 118);
+        pnlBottom.Paint += (_, e) =>
+        {
+            using var pen = new Pen(UiTheme.BorderSubtle, 1f);
+            e.Graphics.DrawLine(pen, 0, 0, pnlBottom.Width, 0);
+        };
         pnlBottom.Controls.Add(pnlAccessBanner);
         pnlBottom.Controls.Add(btnDangXuat);
         pnlBottom.Controls.Add(btnQuanTri);

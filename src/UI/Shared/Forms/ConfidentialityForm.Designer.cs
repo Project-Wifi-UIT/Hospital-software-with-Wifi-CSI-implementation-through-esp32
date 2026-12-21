@@ -1,13 +1,15 @@
-// Dat vi tri, mau sac, nut bam va o nhap cho man hinh ConfidentialityForm.
-// Xu ly khi bam nut nam trong ConfidentialityForm.cs; Dispose don tai nguyen khi dong cua so.
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh ConfidentialityForm theo Design System HospitalUsers.UI.
 #nullable enable
+using HospitalUsers.UI;
+
 namespace HospitalUsers.Forms;
 
 partial class ConfidentialityForm
 {
     private System.ComponentModel.IContainer? components;
+    private HospitalCardPanel cardPanel = null!;
     private TextBox txtAgreement = null!;
-    private Button btnClose = null!;
+    private HospitalButton btnClose = null!;
 
     // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
@@ -19,29 +21,43 @@ partial class ConfidentialityForm
     private void InitializeComponent()
     {
         components = new System.ComponentModel.Container();
-        txtAgreement = new TextBox();
-        btnClose = new Button();
+        cardPanel = new HospitalCardPanel
+        {
+            Location = new Point(20, 20),
+            Size = new Size(720, 514),
+            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Padding = new Padding(16)
+        };
+        txtAgreement = new TextBox
+        {
+            Name = "txtAgreement",
+            AccessibleName = "Nội dung thỏa thuận bảo mật bệnh viện",
+            Multiline = true,
+            ReadOnly = true,
+            ScrollBars = ScrollBars.Vertical,
+            BorderStyle = BorderStyle.None,
+            BackColor = UiTheme.CardBg,
+            ForeColor = UiTheme.TextPrimary,
+            Font = UiTheme.Body,
+            Dock = DockStyle.Fill,
+            TabIndex = 0
+        };
+        cardPanel.Controls.Add(txtAgreement);
+
+        btnClose = new HospitalButton
+        {
+            Name = "btnClose",
+            Text = "Quay lại đăng ký",
+            Variant = HospitalButtonVariant.Primary,
+            IconKind = HospitalIconKind.ArrowLeft,
+            Location = new Point(550, 548),
+            Size = new Size(190, 42),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
+            DialogResult = DialogResult.Cancel,
+            TabIndex = 1
+        };
+
         SuspendLayout();
-        // Khung van ban chi doc hien thi noi dung thoa thuan bao mat
-        txtAgreement.Name = "txtAgreement";
-        txtAgreement.AccessibleName = "Nội dung thỏa thuận bảo mật bệnh viện";
-        txtAgreement.Multiline = true;
-        txtAgreement.ReadOnly = true;
-        txtAgreement.ScrollBars = ScrollBars.Vertical;
-        txtAgreement.BackColor = Color.White;
-        txtAgreement.Font = new Font("Segoe UI", 11F);
-        txtAgreement.Location = new Point(20, 20);
-        txtAgreement.Size = new Size(720, 510);
-        txtAgreement.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-        txtAgreement.TabIndex = 0;
-        // Nut quay lai dang ky va thiet lap kich thuoc hop thoai
-        btnClose.Name = "btnClose";
-        btnClose.Text = "Quay lại đăng ký";
-        btnClose.Location = new Point(550, 548);
-        btnClose.Size = new Size(190, 40);
-        btnClose.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-        btnClose.DialogResult = DialogResult.Cancel;
-        btnClose.TabIndex = 1;
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96F, 96F);
         ClientSize = new Size(760, 608);
@@ -51,9 +67,9 @@ partial class ConfidentialityForm
         Name = "ConfidentialityForm";
         ShowInTaskbar = false;
         MinimizeBox = false;
-        BackColor = Color.FromArgb(240, 247, 255);
+        BackColor = UiTheme.CanvasBg;
         CancelButton = btnClose;
-        Controls.Add(txtAgreement);
+        Controls.Add(cardPanel);
         Controls.Add(btnClose);
         ResumeLayout(false);
         PerformLayout();

@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using FellowOakDicom;
 using HospitalUsers.Security;
 using HospitalUsers.Services;
+using HospitalUsers.UI;
 
 namespace HospitalUsers.Forms;
 
@@ -82,16 +83,21 @@ internal sealed class ImagingStudiesForm : Form
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(900, 690);
-        Font = SystemFonts.MessageBoxFont;
+        Font = UiTheme.Body;
+        BackColor = UiTheme.CanvasBg;
+        UiTheme.StyleComboBox(patients);
+        UiTheme.StyleFlatButton(reloadPatients, HospitalButtonVariant.Secondary);
+        UiTheme.StyleFlatButton(openImage, HospitalButtonVariant.Primary);
         Name = nameof(ImagingStudiesForm);
         Text = "Imaging Studies | Chẩn đoán hình ảnh";
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
 
-        var close = new Button { Text = "Đóng", AutoSize = true, DialogResult = DialogResult.Cancel };
+        var close = new Button { Text = "Đóng", AutoSize = true, DialogResult = DialogResult.Cancel, Padding = new Padding(10, 3, 10, 3) };
+        UiTheme.StyleFlatButton(close, HospitalButtonVariant.Secondary);
         CancelButton = close;
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 2, RowCount = 7 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 2, RowCount = 7, BackColor = UiTheme.CanvasBg };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));

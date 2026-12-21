@@ -1,4 +1,6 @@
 // Thiet ke giao dien gui thong tin va quan sat benh nhan theo chuan FHIR R4 danh cho Bac si
+using HospitalUsers.UI;
+
 namespace HospitalUsers.Forms;
 
 partial class PatientObservationForm
@@ -94,7 +96,7 @@ partial class PatientObservationForm
         SuspendLayout();
 
         // Phan dau cua so hien thi thong tin Bac si dang thao tac
-        pnlHeader.BackColor = Color.FromArgb(241, 246, 255);
+        pnlHeader.BackColor = UiTheme.CardBg;
         pnlHeader.Dock = DockStyle.Top;
         pnlHeader.Location = new Point(0, 0);
         pnlHeader.Name = "pnlHeader";
@@ -102,8 +104,8 @@ partial class PatientObservationForm
         pnlHeader.Size = new Size(880, 102);
 
         lblBadge.AutoSize = true;
-        lblBadge.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        lblBadge.ForeColor = Color.FromArgb(14, 98, 214);
+        lblBadge.Font = new Font("Segoe UI", 8.75F, FontStyle.Bold, GraphicsUnit.Point);
+        lblBadge.ForeColor = UiTheme.TealAccent;
         lblBadge.Location = new Point(28, 14);
         lblBadge.Name = "lblBadge";
         lblBadge.Size = new Size(216, 20);
@@ -111,8 +113,8 @@ partial class PatientObservationForm
 
         lblTitle.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         lblTitle.AutoEllipsis = true;
-        lblTitle.Font = new Font("Segoe UI", 16.5F, FontStyle.Bold);
-        lblTitle.ForeColor = Color.FromArgb(19, 41, 75);
+        lblTitle.Font = UiTheme.PageTitle;
+        lblTitle.ForeColor = UiTheme.TextPrimary;
         lblTitle.Location = new Point(28, 36);
         lblTitle.Name = "lblTitle";
         lblTitle.Size = new Size(824, 34);
@@ -121,14 +123,14 @@ partial class PatientObservationForm
 
         lblDoctorInfo.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         lblDoctorInfo.AutoEllipsis = true;
-        lblDoctorInfo.Font = new Font("Segoe UI", 9.5F);
-        lblDoctorInfo.ForeColor = Color.FromArgb(74, 88, 108);
+        lblDoctorInfo.Font = UiTheme.Body;
+        lblDoctorInfo.ForeColor = UiTheme.TextSecondary;
         lblDoctorInfo.Location = new Point(28, 72);
         lblDoctorInfo.Name = "lblDoctorInfo";
         lblDoctorInfo.Size = new Size(824, 22);
         lblDoctorInfo.Text = "Bác sĩ thực hiện: -";
 
-        pnlHeaderLine.BackColor = Color.FromArgb(214, 226, 245);
+        pnlHeaderLine.BackColor = UiTheme.BorderSubtle;
         pnlHeaderLine.Dock = DockStyle.Bottom;
         pnlHeaderLine.Location = new Point(28, 101);
         pnlHeaderLine.Name = "pnlHeaderLine";
@@ -353,53 +355,32 @@ partial class PatientObservationForm
         pnlFooterButtons.Size = new Size(824, 45);
 
         btnGuiQuanSat.AutoSize = true;
-        btnGuiQuanSat.BackColor = Color.FromArgb(14, 98, 214);
-        btnGuiQuanSat.Cursor = Cursors.Hand;
-        btnGuiQuanSat.FlatAppearance.BorderSize = 0;
-        btnGuiQuanSat.FlatAppearance.MouseOverBackColor = Color.FromArgb(10, 82, 184);
-        btnGuiQuanSat.FlatStyle = FlatStyle.Flat;
-        btnGuiQuanSat.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        btnGuiQuanSat.ForeColor = Color.White;
+        UiTheme.StyleFlatButton(btnGuiQuanSat, HospitalButtonVariant.Primary);
         btnGuiQuanSat.Margin = new Padding(0, 0, 10, 0);
         btnGuiQuanSat.MinimumSize = new Size(164, 38);
         btnGuiQuanSat.Name = "btnGuiQuanSat";
         btnGuiQuanSat.Padding = new Padding(14, 0, 14, 0);
         btnGuiQuanSat.TabIndex = 6;
         btnGuiQuanSat.Text = "Gửi quan sát FHIR";
-        btnGuiQuanSat.UseVisualStyleBackColor = false;
 
         btnXemCsiPhong.AutoSize = true;
-        btnXemCsiPhong.BackColor = Color.White;
-        btnXemCsiPhong.Cursor = Cursors.Hand;
-        btnXemCsiPhong.FlatAppearance.BorderColor = Color.FromArgb(176, 204, 244);
-        btnXemCsiPhong.FlatAppearance.MouseOverBackColor = Color.FromArgb(241, 246, 255);
-        btnXemCsiPhong.FlatStyle = FlatStyle.Flat;
-        btnXemCsiPhong.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        btnXemCsiPhong.ForeColor = Color.FromArgb(14, 98, 214);
+        UiTheme.StyleFlatButton(btnXemCsiPhong, HospitalButtonVariant.Secondary);
         btnXemCsiPhong.Margin = new Padding(0, 0, 10, 0);
         btnXemCsiPhong.MinimumSize = new Size(134, 38);
         btnXemCsiPhong.Name = "btnXemCsiPhong";
         btnXemCsiPhong.Padding = new Padding(12, 0, 12, 0);
         btnXemCsiPhong.TabIndex = 7;
         btnXemCsiPhong.Text = "Tải CSI phòng";
-        btnXemCsiPhong.UseVisualStyleBackColor = false;
         btnXemCsiPhong.Visible = false;
 
         btnLamMoi.AutoSize = true;
-        btnLamMoi.BackColor = Color.White;
-        btnLamMoi.Cursor = Cursors.Hand;
-        btnLamMoi.FlatAppearance.BorderColor = Color.FromArgb(205, 215, 230);
-        btnLamMoi.FlatAppearance.MouseOverBackColor = Color.FromArgb(245, 248, 253);
-        btnLamMoi.FlatStyle = FlatStyle.Flat;
-        btnLamMoi.Font = new Font("Segoe UI", 9.5F);
-        btnLamMoi.ForeColor = Color.FromArgb(60, 74, 94);
+        UiTheme.StyleFlatButton(btnLamMoi, HospitalButtonVariant.Secondary);
         btnLamMoi.Margin = new Padding(0, 0, 10, 0);
         btnLamMoi.MinimumSize = new Size(112, 38);
         btnLamMoi.Name = "btnLamMoi";
         btnLamMoi.Padding = new Padding(12, 0, 12, 0);
         btnLamMoi.TabIndex = 8;
         btnLamMoi.Text = "Xóa biểu mẫu";
-        btnLamMoi.UseVisualStyleBackColor = false;
 
         flpLeftButtons.AutoSize = true;
         flpLeftButtons.Dock = DockStyle.Left;
@@ -412,37 +393,23 @@ partial class PatientObservationForm
         flpLeftButtons.Controls.Add(btnLamMoi);
 
         btnDong.AutoSize = true;
-        btnDong.BackColor = Color.White;
-        btnDong.Cursor = Cursors.Hand;
-        btnDong.FlatAppearance.BorderColor = Color.FromArgb(205, 215, 230);
-        btnDong.FlatAppearance.MouseOverBackColor = Color.FromArgb(245, 248, 253);
-        btnDong.FlatStyle = FlatStyle.Flat;
-        btnDong.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        btnDong.ForeColor = Color.FromArgb(60, 74, 94);
+        UiTheme.StyleFlatButton(btnDong, HospitalButtonVariant.Secondary);
         btnDong.Margin = new Padding(10, 0, 0, 0);
         btnDong.MinimumSize = new Size(92, 38);
         btnDong.Name = "btnDong";
         btnDong.Padding = new Padding(14, 0, 14, 0);
         btnDong.TabIndex = 10;
         btnDong.Text = "Đóng";
-        btnDong.UseVisualStyleBackColor = false;
 
         btnSaoChepJson.AutoSize = true;
-        btnSaoChepJson.BackColor = Color.White;
-        btnSaoChepJson.Cursor = Cursors.Hand;
+        UiTheme.StyleFlatButton(btnSaoChepJson, HospitalButtonVariant.Secondary);
         btnSaoChepJson.Enabled = false;
-        btnSaoChepJson.FlatAppearance.BorderColor = Color.FromArgb(205, 215, 230);
-        btnSaoChepJson.FlatAppearance.MouseOverBackColor = Color.FromArgb(245, 248, 253);
-        btnSaoChepJson.FlatStyle = FlatStyle.Flat;
-        btnSaoChepJson.Font = new Font("Segoe UI", 9.5F);
-        btnSaoChepJson.ForeColor = Color.FromArgb(46, 68, 98);
         btnSaoChepJson.Margin = new Padding(10, 0, 0, 0);
         btnSaoChepJson.MinimumSize = new Size(132, 38);
         btnSaoChepJson.Name = "btnSaoChepJson";
         btnSaoChepJson.Padding = new Padding(12, 0, 12, 0);
         btnSaoChepJson.TabIndex = 9;
         btnSaoChepJson.Text = "Sao chép JSON";
-        btnSaoChepJson.UseVisualStyleBackColor = false;
 
         flpRightButtons.AutoSize = true;
         flpRightButtons.Dock = DockStyle.Right;
@@ -463,7 +430,7 @@ partial class PatientObservationForm
 
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        BackColor = Color.White;
+        BackColor = UiTheme.CanvasBg;
         ClientSize = new Size(880, 780);
         Controls.Add(pnlMain);
         Controls.Add(pnlFooter);

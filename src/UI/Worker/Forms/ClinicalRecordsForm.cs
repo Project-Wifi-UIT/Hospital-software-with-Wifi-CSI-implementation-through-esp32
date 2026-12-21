@@ -4,6 +4,7 @@ using HospitalUsers.DTOs.FhirObservation;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
 using HospitalUsers.Services;
+using HospitalUsers.UI;
 
 namespace HospitalUsers.Forms;
 
@@ -29,9 +30,10 @@ internal sealed class ClinicalRecordsForm : Form
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(680, 530);
         MinimumSize = new Size(580, 430);
-        Font = new Font("Segoe UI", 10);
+        Font = UiTheme.Body;
+        BackColor = UiTheme.CanvasBg;
         patient.Text = observation().PatientId ?? "";
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 2 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 2, BackColor = UiTheme.CanvasBg };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         AddField(layout, 0, "Mã bệnh nhân FHIR", patient);
@@ -74,7 +76,8 @@ internal sealed class ClinicalRecordsForm : Form
 
     private void AddButton(string text, Func<Task> action)
     {
-        var button = new Button { Text = text, AutoSize = true };
+        var button = new Button { Text = text, AutoSize = true, Padding = new Padding(8, 3, 8, 3), Margin = new Padding(0, 0, 8, 6) };
+        UiTheme.StyleFlatButton(button, text.StartsWith("Lưu quan sát") ? HospitalButtonVariant.Primary : HospitalButtonVariant.Secondary);
         button.Click += async (_, _) =>
         {
             busy = true;

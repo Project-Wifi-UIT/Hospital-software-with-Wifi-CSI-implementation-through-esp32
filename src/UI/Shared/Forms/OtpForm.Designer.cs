@@ -1,6 +1,7 @@
-// Dat vi tri, mau sac, nut bam va o nhap cho man hinh OtpForm.
-// Xu ly khi bam nut nam trong OtpForm.cs; Dispose don tai nguyen khi dong cua so.
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh OtpForm theo Design System HospitalUsers.UI.
 #nullable enable
+using HospitalUsers.UI;
+
 namespace HospitalUsers.Forms;
 
 partial class OtpForm
@@ -9,133 +10,136 @@ partial class OtpForm
     private Label lblTitle = null!;
     private Label lblSubtitle = null!;
     private Label lblOtp = null!;
+    private HospitalTextBox boxOtp = null!;
     private TextBox txtOtp = null!;
     private Label lblCountdown = null!;
-    private Button btnXacThuc = null!;
-    private Button btnGuiLai = null!;
-    private Button btnHuy = null!;
+    private HospitalButton btnXacThuc = null!;
+    private HospitalButton btnGuiLai = null!;
+    private HospitalButton btnHuy = null!;
     private Label lblThongBao = null!;
     private System.Windows.Forms.Timer timerCountdown = null!;
+
     // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
     {
-        if (disposing) components?.Dispose();
+        if (disposing)
+        {
+            timerCountdown?.Stop();
+            components?.Dispose();
+        }
         base.Dispose(disposing);
     }
+
     private void InitializeComponent()
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
-        // Tieu de va huong dan nhap ma OTP 6 chu so
-        lblTitle = new Label();
-        lblTitle.Name = "lblTitle";
-        lblTitle.Location = new Point(48, 35);
-        lblTitle.Size = new Size(710, 62);
-        lblTitle.Font = new Font("Segoe UI", 28F, FontStyle.Regular);
-        lblTitle.ForeColor = Color.FromArgb(21, 49, 89);
-        lblTitle.Text = "Xác thực OTP";
-        lblTitle.AutoSize = false;
-        lblTitle.TabStop = false;
+
+        lblTitle = new Label
+        {
+            Name = "lblTitle",
+            Font = UiTheme.PageTitle,
+            ForeColor = UiTheme.TextPrimary,
+            BackColor = Color.Transparent,
+            Text = "Xác thực OTP",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblTitle);
-        lblSubtitle = new Label();
-        lblSubtitle.Name = "lblSubtitle";
-        lblSubtitle.Location = new Point(48, 112);
-        lblSubtitle.Size = new Size(710, 70);
-        lblSubtitle.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        lblSubtitle.ForeColor = Color.FromArgb(21, 49, 89);
-        lblSubtitle.Text = "Nhập mã gồm 6 chữ số trong email.\nMã chỉ dùng một lần và không tự cấp quyền quản trị.";
-        lblSubtitle.AutoSize = false;
-        lblSubtitle.TabStop = false;
+
+        lblSubtitle = new Label
+        {
+            Name = "lblSubtitle",
+            Font = UiTheme.Body,
+            ForeColor = UiTheme.TextSecondary,
+            BackColor = Color.Transparent,
+            Text = "Nhập mã gồm 6 chữ số trong email.\nMã chỉ dùng một lần và không tự cấp quyền quản trị.",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblSubtitle);
-        // O nhap ma OTP va nhan dem nguoc hieu luc
-        lblOtp = new Label();
-        lblOtp.Name = "lblOtp";
-        lblOtp.Location = new Point(80, 224);
-        lblOtp.Size = new Size(646, 32);
-        lblOtp.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        lblOtp.ForeColor = Color.FromArgb(21, 49, 89);
-        lblOtp.Text = "Mã xác thực *";
-        lblOtp.AutoSize = false;
-        lblOtp.TabStop = false;
+
+        lblOtp = new Label
+        {
+            Name = "lblOtp",
+            Font = UiTheme.LabelBold,
+            ForeColor = UiTheme.TextPrimary,
+            BackColor = Color.Transparent,
+            Text = "Mã xác thực *",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblOtp);
-        txtOtp = new TextBox();
-        txtOtp.Name = "txtOtp";
-        txtOtp.Location = new Point(80, 269);
-        txtOtp.Size = new Size(646, 44);
-        txtOtp.Font = new Font("Segoe UI", 20F, FontStyle.Regular);
-        txtOtp.ForeColor = Color.FromArgb(21, 49, 89);
-        txtOtp.Text = "";
-        txtOtp.MaxLength = 6;
+
+        boxOtp = new HospitalTextBox
+        {
+            IconKind = HospitalIconKind.Key,
+            IsPassword = true,
+            PlaceholderText = "Nhập 6 chữ số OTP",
+            MaxLength = 6
+        };
+        boxOtp.SetInnerName("txtOtp");
+        txtOtp = boxOtp.InnerTextBox;
+        txtOtp.Font = new Font("Segoe UI", 14F, FontStyle.Bold, GraphicsUnit.Point);
         txtOtp.TabIndex = 0;
-        txtOtp.UseSystemPasswordChar = true;
-        Content.Controls.Add(txtOtp);
-        lblCountdown = new Label();
-        lblCountdown.Name = "lblCountdown";
-        lblCountdown.Location = new Point(80, 337);
-        lblCountdown.Size = new Size(646, 48);
-        lblCountdown.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        lblCountdown.ForeColor = Color.FromArgb(21, 49, 89);
-        lblCountdown.Text = "Mã có hiệu lực trong 5 phút • Tối đa 5 lần nhập.";
-        lblCountdown.AutoSize = false;
-        lblCountdown.TabStop = false;
+        Content.Controls.Add(boxOtp);
+
+        lblCountdown = new Label
+        {
+            Name = "lblCountdown",
+            Font = UiTheme.Caption,
+            ForeColor = UiTheme.TextMuted,
+            BackColor = Color.Transparent,
+            Text = "Mã có hiệu lực trong 5 phút • Tối đa 5 lần nhập.",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblCountdown);
-        // Cum nut xac thuc, gui lai ma, huy, timer dem nguoc va nhan thong bao
-        btnXacThuc = new Button();
-        btnXacThuc.Name = "btnXacThuc";
-        btnXacThuc.Location = new Point(80, 405);
-        btnXacThuc.Size = new Size(646, 48);
-        btnXacThuc.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        btnXacThuc.ForeColor = Color.FromArgb(21, 49, 89);
-        btnXacThuc.Text = "Xác thực";
-        btnXacThuc.FlatStyle = FlatStyle.Flat;
-        btnXacThuc.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnXacThuc.BackColor = Color.White;
-        btnXacThuc.Cursor = Cursors.Hand;
-        btnXacThuc.BackColor = Color.FromArgb(0,108,239);
-        btnXacThuc.ForeColor = Color.White;
-        btnXacThuc.FlatAppearance.BorderSize = 0;
-        btnXacThuc.TabIndex = 1;
+
+        btnXacThuc = new HospitalButton
+        {
+            Name = "btnXacThuc",
+            Text = "Xác thực",
+            LoadingText = "Đang xác thực...",
+            Variant = HospitalButtonVariant.Primary,
+            IconKind = HospitalIconKind.ShieldCheck,
+            TabIndex = 1
+        };
         Content.Controls.Add(btnXacThuc);
-        btnGuiLai = new Button();
-        btnGuiLai.Name = "btnGuiLai";
-        btnGuiLai.Location = new Point(80, 477);
-        btnGuiLai.Size = new Size(445, 44);
-        btnGuiLai.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        btnGuiLai.ForeColor = Color.FromArgb(21, 49, 89);
-        btnGuiLai.Text = "Gửi lại mã";
-        btnGuiLai.FlatStyle = FlatStyle.Flat;
-        btnGuiLai.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnGuiLai.BackColor = Color.White;
-        btnGuiLai.Cursor = Cursors.Hand;
-        btnGuiLai.TabIndex = 2;
+
+        btnGuiLai = new HospitalButton
+        {
+            Name = "btnGuiLai",
+            Text = "Gửi lại mã",
+            Variant = HospitalButtonVariant.Secondary,
+            IconKind = HospitalIconKind.Refresh,
+            TabIndex = 2
+        };
         Content.Controls.Add(btnGuiLai);
-        btnHuy = new Button();
-        btnHuy.Name = "btnHuy";
-        btnHuy.Location = new Point(545, 477);
-        btnHuy.Size = new Size(181, 44);
-        btnHuy.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        btnHuy.ForeColor = Color.FromArgb(21, 49, 89);
-        btnHuy.Text = "Hủy";
-        btnHuy.FlatStyle = FlatStyle.Flat;
-        btnHuy.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnHuy.BackColor = Color.White;
-        btnHuy.Cursor = Cursors.Hand;
-        btnHuy.TabIndex = 3;
-        btnHuy.DialogResult = DialogResult.Cancel;
+
+        btnHuy = new HospitalButton
+        {
+            Name = "btnHuy",
+            Text = "Hủy",
+            Variant = HospitalButtonVariant.Secondary,
+            TabIndex = 3,
+            DialogResult = DialogResult.Cancel
+        };
         Content.Controls.Add(btnHuy);
-        lblThongBao = new Label();
-        lblThongBao.Name = "lblThongBao";
-        lblThongBao.Location = new Point(80, 565);
-        lblThongBao.Size = new Size(646, 112);
-        lblThongBao.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblThongBao.ForeColor = Color.FromArgb(21, 49, 89);
-        lblThongBao.Text = "";
-        lblThongBao.AutoSize = false;
-        lblThongBao.TabStop = false;
-        lblThongBao.ForeColor = Color.FromArgb(184,48,62);
+
+        lblThongBao = new Label
+        {
+            Name = "lblThongBao",
+            Font = UiTheme.Body,
+            ForeColor = UiTheme.DangerText,
+            BackColor = Color.Transparent,
+            Text = "",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblThongBao);
-        timerCountdown = new System.Windows.Forms.Timer(components);
-        timerCountdown.Interval = 1000;
+
+        timerCountdown = new System.Windows.Forms.Timer(components) { Interval = 1000 };
         AcceptButton = btnXacThuc;
         CancelButton = btnHuy;
         Name = "OtpForm";

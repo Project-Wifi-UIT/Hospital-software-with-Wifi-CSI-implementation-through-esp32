@@ -2,6 +2,7 @@
 // Ho tro tim kiem, loc trang thai, xac nhan MessageBox bat buoc, chan tu khoa/tu xoa chinh minh va bo cuc responsive duoi 800px.
 using HospitalUsers.Models;
 using HospitalUsers.Services;
+using HospitalUsers.UI;
 
 namespace HospitalUsers.Forms;
 
@@ -48,7 +49,7 @@ public partial class AccountManagementForm : AppForm
     protected override void ApplyDpiScale()
     {
         base.ApplyDpiScale();
-        ScaleDataGridView(grdAccounts, Math.Max(1f, DeviceDpi / 96f), header96: 40, row96: 36);
+        ScaleDataGridView(grdAccounts, Math.Max(1f, DeviceDpi / 96f), header96: 42, row96: 40);
         ApplyResponsiveLayout();
     }
 
@@ -126,18 +127,18 @@ public partial class AccountManagementForm : AppForm
 
             if (acc.Status is "BLOCKED" or "REJECTED")
             {
-                row.DefaultCellStyle.BackColor = Color.FromArgb(255, 240, 242);
-                row.DefaultCellStyle.ForeColor = Red;
+                row.DefaultCellStyle.BackColor = UiTheme.DangerBg;
+                row.DefaultCellStyle.ForeColor = UiTheme.DangerText;
                 row.Cells["colStatus"].Style.Font = boldRowFont;
             }
             else if (acc.Status == "PENDING")
             {
-                row.Cells["colStatus"].Style.ForeColor = Color.FromArgb(169, 110, 22);
+                row.Cells["colStatus"].Style.ForeColor = UiTheme.WarningText;
                 row.Cells["colStatus"].Style.Font = boldRowFont;
             }
             else if (acc.Status == "ACTIVE")
             {
-                row.Cells["colStatus"].Style.ForeColor = Green;
+                row.Cells["colStatus"].Style.ForeColor = UiTheme.SuccessText;
                 row.Cells["colStatus"].Style.Font = boldRowFont;
             }
 
@@ -330,13 +331,14 @@ public partial class AccountManagementForm : AppForm
             SizeButtonToText(btnTaiLai, 112, 36, horizontalPad96: 22, verticalPad96: 12);
             int filterControlH = Math.Max(
                 ScalePx(38),
-                Math.Max(btnTaiLai.Height, Math.Max(txtTimKiem.PreferredHeight, cboLocTrangThai.PreferredHeight)) + ScalePx(6));
+                Math.Max(btnTaiLai.Height, Math.Max(boxTimKiem.Height, cboLocTrangThai.PreferredHeight)) + ScalePx(4));
             int filterRowH = filterControlH + ScalePx(6);
 
-            txtTimKiem.Dock = DockStyle.None;
+            boxTimKiem.Dock = DockStyle.None;
+            boxTimKiem.Height = filterControlH;
             cboLocTrangThai.Dock = DockStyle.None;
             btnTaiLai.Dock = DockStyle.None;
-            txtTimKiem.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            boxTimKiem.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             cboLocTrangThai.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             btnTaiLai.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             btnTaiLai.Height = filterControlH;
@@ -354,12 +356,12 @@ public partial class AccountManagementForm : AppForm
                 tblFilters.RowStyles.Add(new RowStyle(SizeType.Absolute, filterRowH));
                 tblFilters.RowStyles.Add(new RowStyle(SizeType.Absolute, filterRowH));
 
-                txtTimKiem.Margin = ScalePadding(0, 2, 0, 2);
+                boxTimKiem.Margin = ScalePadding(0, 2, 0, 2);
                 cboLocTrangThai.Margin = ScalePadding(0, 2, 8, 2);
                 btnTaiLai.Margin = ScalePadding(0, 2, 0, 2);
 
-                tblFilters.Controls.Add(txtTimKiem, 0, 0);
-                tblFilters.SetColumnSpan(txtTimKiem, 2);
+                tblFilters.Controls.Add(boxTimKiem, 0, 0);
+                tblFilters.SetColumnSpan(boxTimKiem, 2);
                 tblFilters.Controls.Add(cboLocTrangThai, 0, 1);
                 tblFilters.Controls.Add(btnTaiLai, 1, 1);
 
@@ -376,11 +378,11 @@ public partial class AccountManagementForm : AppForm
                 tblFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, reloadColW));
                 tblFilters.RowStyles.Add(new RowStyle(SizeType.Absolute, filterRowH));
 
-                txtTimKiem.Margin = ScalePadding(0, 2, 10, 2);
+                boxTimKiem.Margin = ScalePadding(0, 2, 10, 2);
                 cboLocTrangThai.Margin = ScalePadding(0, 2, 10, 2);
                 btnTaiLai.Margin = ScalePadding(0, 2, 0, 2);
 
-                tblFilters.Controls.Add(txtTimKiem, 0, 0);
+                tblFilters.Controls.Add(boxTimKiem, 0, 0);
                 tblFilters.Controls.Add(cboLocTrangThai, 1, 0);
                 tblFilters.Controls.Add(btnTaiLai, 2, 0);
 

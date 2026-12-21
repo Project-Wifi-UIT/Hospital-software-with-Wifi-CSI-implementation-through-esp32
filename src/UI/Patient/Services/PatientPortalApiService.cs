@@ -59,6 +59,18 @@ public sealed class PatientPortalApiService : IPatientAuthService, IPatientPorta
         }
     }
 
+    public Task<PatientAuthActionResult> RegisterAsync(PatientRegisterRequest request)
+        => PatientPortalAuthService.Shared.RegisterAsync(request);
+
+    public Task<PatientPasswordResetOtpResult> RequestPasswordResetAsync(string contact)
+        => PatientPortalAuthService.Shared.RequestPasswordResetAsync(contact);
+
+    public Task<PatientAuthActionResult> VerifyResetOtpAsync(string contact, string otpCode)
+        => PatientPortalAuthService.Shared.VerifyResetOtpAsync(contact, otpCode);
+
+    public Task<PatientAuthActionResult> ResetPasswordAsync(string contact, string otpCode, string newPassword, string confirmPassword)
+        => PatientPortalAuthService.Shared.ResetPasswordAsync(contact, otpCode, newPassword, confirmPassword);
+
     public Task<PatientProfile?> GetProfileAsync(string patientId) =>
         ReadProfileAsync(patientId, HttpMethod.Get, "api/patient/me");
 
