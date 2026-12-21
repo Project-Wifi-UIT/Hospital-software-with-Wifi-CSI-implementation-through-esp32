@@ -247,7 +247,7 @@ public partial class LoginForm : AppForm
         if (register.RegisteredStaffId is not null)
         {
             txtTenDangNhap.Text = register.RegisteredStaffId;
-            lblThongBao.ForeColor = Color.FromArgb(24, 114, 76);
+            lblThongBao.ForeColor = UiTheme.SuccessText;
             lblThongBao.Text = "Đăng ký thành công. Vui lòng đăng nhập.";
         }
         txtMatKhau.Focus();
@@ -278,7 +278,7 @@ public partial class LoginForm : AppForm
         bool connected = await api.CheckServerAsync();
         if (IsDisposed || Disposing) return;
         lblServerStatus.Text = connected ? "Đã kết nối máy chủ" : "Không thể kết nối máy chủ";
-        lblServerStatus.ForeColor = connected ? Color.FromArgb(24, 114, 76) : Red;
+        lblServerStatus.ForeColor = connected ? UiTheme.SuccessText : Red;
         timer.Start();
     }
 

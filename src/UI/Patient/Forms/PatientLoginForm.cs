@@ -21,6 +21,13 @@ public sealed class PatientAuthenticatedEventArgs(PatientProfile patient, IPatie
 /// </summary>
 public partial class PatientLoginForm : PatientAuthSplitForm
 {
+    private static bool AllowLocalMockAuthFlows =>
+#if CLIENT_DISTRIBUTION
+        false;
+#else
+        true;
+#endif
+
     private static string? rememberedIdentifier;
 
     private readonly IPatientAuthService service;
@@ -180,6 +187,16 @@ public partial class PatientLoginForm : PatientAuthSplitForm
             TabStop = false
         };
 
+        if (!AllowLocalMockAuthFlows)
+        {
+            foreach (Control control in new Control[] { lnkForgotPassword, lblNoAccount, lnkRegister, lblDemoHint })
+            {
+                control.Visible = false;
+                control.TabStop = false;
+                control.Enabled = false;
+            }
+        }
+
         CardPanel.Controls.AddRange(
         [
             lblTitle, lblSubtitle, lblBanner,
@@ -281,32 +298,43 @@ public partial class PatientLoginForm : PatientAuthSplitForm
         y += UiTheme.Scale(this, 12);
 
         // Remember checkbox & Forgot Password link aligned on one row.
-        int rowH = Math.Max(chkRemember.PreferredSize.Height, lnkForgotPassword.PreferredSize.Height);
+        int rowH = chkRemember.PreferredSize.Height;
+        if (lnkForgotPassword.Visible)
+        {
+            rowH = Math.Max(rowH, lnkForgotPassword.PreferredSize.Height);
+            lnkForgotPassword.Location = new Point(startX + innerWidth - lnkForgotPassword.PreferredSize.Width, y + (rowH - lnkForgotPassword.PreferredSize.Height) / 2);
+        }
         chkRemember.Location = new Point(startX, y + (rowH - chkRemember.PreferredSize.Height) / 2);
-        lnkForgotPassword.Location = new Point(startX + innerWidth - lnkForgotPassword.PreferredSize.Width, y + (rowH - lnkForgotPassword.PreferredSize.Height) / 2);
         y += rowH + gapLg;
 
         btnLogin.SetBounds(startX, y, innerWidth, btnH);
-        y += btnH + gapMd;
-
-        // Centered register prompt.
-        int promptGap = UiTheme.Scale(this, 6);
-        int promptTotalW = lblNoAccount.PreferredSize.Width + promptGap + lnkRegister.PreferredSize.Width;
-        int promptX = startX + Math.Max(0, (innerWidth - promptTotalW) / 2);
-        int promptH = Math.Max(lblNoAccount.PreferredSize.Height, lnkRegister.PreferredSize.Height);
-        lblNoAccount.Location = new Point(promptX, y + (promptH - lblNoAccount.PreferredSize.Height) / 2);
-        lnkRegister.Location = new Point(promptX + lblNoAccount.PreferredSize.Width + promptGap, y + (promptH - lnkRegister.PreferredSize.Height) / 2);
-        y += promptH + gapLg;
+        y += btnH;
+        if (lblNoAccount.Visible || lnkRegister.Visible)
+        {
+            y += gapMd;
+            // Centered register prompt.
+            int promptGap = UiTheme.Scale(this, 6);
+            int promptTotalW = lblNoAccount.PreferredSize.Width + promptGap + lnkRegister.PreferredSize.Width;
+            int promptX = startX + Math.Max(0, (innerWidth - promptTotalW) / 2);
+            int promptH = Math.Max(lblNoAccount.PreferredSize.Height, lnkRegister.PreferredSize.Height);
+            lblNoAccount.Location = new Point(promptX, y + (promptH - lblNoAccount.PreferredSize.Height) / 2);
+            lnkRegister.Location = new Point(promptX + lblNoAccount.PreferredSize.Width + promptGap, y + (promptH - lnkRegister.PreferredSize.Height) / 2);
+            y += promptH;
+        }
+        y += gapLg;
 
         divider.SetBounds(startX, y, innerWidth, 1);
         y += UiTheme.Scale(this, 16);
 
         btnBackToStaff.SetBounds(startX, y, innerWidth, btnH);
-        y += btnH + UiTheme.Scale(this, 14);
-
-        int hintH = Math.Max(UiTheme.Scale(this, 20), MeasureWrappedHeight(this, lblDemoHint.Text, lblDemoHint.Font, innerWidth));
-        lblDemoHint.SetBounds(startX, y, innerWidth, hintH);
-        y += hintH;
+        y += btnH;
+        if (lblDemoHint.Visible)
+        {
+            y += UiTheme.Scale(this, 14);
+            int hintH = Math.Max(UiTheme.Scale(this, 20), MeasureWrappedHeight(this, lblDemoHint.Text, lblDemoHint.Font, innerWidth));
+            lblDemoHint.SetBounds(startX, y, innerWidth, hintH);
+            y += hintH;
+        }
 
         return y;
     }
@@ -346,15 +374,14 @@ public partial class PatientLoginForm : PatientAuthSplitForm
         {
             if (service is PatientPortalApiService apiService)
             {
-                if (localAuthService.HasAccount(identifier))
+                result = await apiService.LoginAsync(identifier, password);
+                if (!result.Success)
                 {
-                    activeService = localAuthService;
-                    result = await localAuthService.LoginAsync(identifier, password);
-                }
-                else
-                {
-                    result = await apiService.LoginAsync(identifier, password);
-                    if (!result.Success && apiService.EndpointUnavailable)
+                    bool useLocal = apiService.EndpointUnavailable;
+#if !CLIENT_DISTRIBUTION
+                    useLocal = useLocal || localAuthService.HasSessionModifiedAccount(identifier);
+#endif
+                    if (useLocal)
                     {
                         activeService = localAuthService;
                         result = await localAuthService.LoginAsync(identifier, password);
@@ -430,7 +457,7 @@ public partial class PatientLoginForm : PatientAuthSplitForm
 
     private void OpenRegisterForm()
     {
-        if (busy)
+        if (busy || !AllowLocalMockAuthFlows)
         {
             return;
         }
@@ -468,7 +495,7 @@ public partial class PatientLoginForm : PatientAuthSplitForm
 
     private void OpenResetPasswordForm()
     {
-        if (busy)
+        if (busy || !AllowLocalMockAuthFlows)
         {
             return;
         }
@@ -518,8 +545,8 @@ public partial class PatientLoginForm : PatientAuthSplitForm
         txtIdentifier.Enabled = !value;
         txtPassword.Enabled = !value;
         chkRemember.Enabled = !value;
-        lnkForgotPassword.Enabled = !value;
-        lnkRegister.Enabled = !value;
+        lnkForgotPassword.Enabled = !value && AllowLocalMockAuthFlows;
+        lnkRegister.Enabled = !value && AllowLocalMockAuthFlows;
         btnBackToStaff.Enabled = !value;
         UseWaitCursor = value;
     }

@@ -19,7 +19,9 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
     private string activeContact = string.Empty;
     private string verifiedOtpCode = string.Empty;
     private string maskedDestination = string.Empty;
+#if !CLIENT_DISTRIBUTION
     private string? demoOtpCode;
+#endif
     private bool busy;
 
     private readonly Label lblTitle;
@@ -488,7 +490,11 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
         lblContactError.Visible = s1 && lblContactError.Text.Length > 0;
 
         lblOtpInfo.Visible = lblOtp.Visible = txtOtp.Visible = lblCountdown.Visible = lnkResendOtp.Visible = btnVerifyOtp.Visible = btnChangeContact.Visible = s2;
+#if CLIENT_DISTRIBUTION
+        pnlDemoOtp.Visible = false;
+#else
         pnlDemoOtp.Visible = s2 && !string.IsNullOrWhiteSpace(demoOtpCode);
+#endif
         lblOtpError.Visible = s2 && lblOtpError.Text.Length > 0;
 
         lblNewPassword.Visible = txtNewPassword.Visible = lblConfirmPassword.Visible = txtConfirmPassword.Visible = btnUpdatePassword.Visible = s3;
@@ -554,12 +560,17 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
 
         activeContact = contact;
         maskedDestination = result.MaskedDestination ?? PatientPortalAuthService.MaskContact(contact);
-        demoOtpCode = result.DemoOtpCode;
 
         lblOtpInfo.Text = $"Nhập mã xác thực 6 chữ số đã gửi tới {maskedDestination}:";
+#if CLIENT_DISTRIBUTION
+        lblDemoOtp.Text = string.Empty;
+        pnlDemoOtp.Visible = false;
+#else
+        demoOtpCode = result.DemoOtpCode;
         lblDemoOtp.Text = string.IsNullOrWhiteSpace(demoOtpCode)
             ? string.Empty
             : $"Chế độ giả lập — Mã OTP kiểm thử: {demoOtpCode}";
+#endif
 
         txtOtp.Clear();
         BindErrorText(lblOtpError, txtOtp, null);
@@ -568,7 +579,9 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
         if (isResend)
         {
             SetBanner(lblBanner, "Đã gửi lại mã xác thực OTP mới.", isError: false);
+#if !CLIENT_DISTRIBUTION
             pnlDemoOtp.Visible = !string.IsNullOrWhiteSpace(demoOtpCode);
+#endif
             UpdateSplitLayout();
             txtOtp.Focus();
         }

@@ -73,6 +73,7 @@ public sealed class PatientPortalAuthService : IPatientAuthService, IPatientPort
     {
         public required string PatientId { get; init; }
         public required string Password { get; set; }
+        public bool IsSessionModified { get; set; }
         public required PatientProfile Profile { get; set; }
         public string? NationalId { get; init; }
         public int FailedAttempts { get; set; }
@@ -115,6 +116,22 @@ public sealed class PatientPortalAuthService : IPatientAuthService, IPatientPort
         lock (sync)
         {
             return aliasToPatientId.ContainsKey(normalized);
+        }
+    }
+
+    public bool HasSessionModifiedAccount(string? identifier)
+    {
+        string normalized = NormalizeIdentifier(identifier);
+        if (normalized.Length == 0)
+        {
+            return false;
+        }
+
+        lock (sync)
+        {
+            return aliasToPatientId.TryGetValue(normalized, out string? patientId)
+                && accountsById.TryGetValue(patientId, out AccountRecord? account)
+                && account.IsSessionModified;
         }
     }
 
@@ -389,6 +406,7 @@ public sealed class PatientPortalAuthService : IPatientAuthService, IPatientPort
             {
                 PatientId = patientId,
                 Password = password,
+                IsSessionModified = true,
                 Profile = profile,
                 NationalId = suppliedNationalId ? optionalCode : null
             };
@@ -548,6 +566,7 @@ public sealed class PatientPortalAuthService : IPatientAuthService, IPatientPort
             }
 
             account.Password = safeNewPassword;
+            account.IsSessionModified = true;
             account.FailedAttempts = 0;
             account.LockedUntil = null;
             otpChallengesByPatientId.Remove(patientId);
