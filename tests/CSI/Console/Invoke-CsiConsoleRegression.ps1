@@ -121,6 +121,11 @@ function New-ConsoleForm([bool]$fleetOnly) {
 $form = New-ConsoleForm $false
 try {
     $selector = Read-Field $form appointments
+    $refresh = Read-Field $form refresh
+    Assert-Console ($form.BackColor.Name -eq 'fff4f7fa' -and $selector.Parent.BackColor.ToArgb() -eq [Drawing.Color]::White.ToArgb()) '0.9.5 canvas and appointment header'
+    Assert-Console ($selector.ForeColor.Name -eq 'ff1e293b' -and $selector.Font.SizeInPoints -eq 9.75) '0.9.5 appointment typography'
+    Assert-Console ($refresh.BackColor.Name -eq 'ff0f52ba' -and $refresh.FlatAppearance.MouseOverBackColor.Name -eq 'ff0b3f91' -and
+        $refresh.FlatAppearance.BorderSize -eq 0 -and $refresh.Font.Bold -and $refresh.Font.SizeInPoints -eq 9.5) '0.9.5 primary action'
     $clinical = Read-Field $form clinical
     $fleet = Read-Field $form fleet
     $status = Read-Field $form status

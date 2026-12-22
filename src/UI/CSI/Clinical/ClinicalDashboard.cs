@@ -37,7 +37,7 @@ internal sealed class ClinicalDashboard : UserControl, ICsiWrap
     private const int MaxBadgeChars = 64;
 
     private static readonly TimeSpan LiveWindow = TimeSpan.FromSeconds(30);
-    private static readonly Color SelectedTint = CsiDesign.Tint(CsiDesign.Blue, 0.90f);
+    private static readonly Color SelectedTint = CsiDesign.InfoBg;
 
     private readonly Font headingFont = CsiDesign.Heading();
     private readonly Font bodyFont = CsiDesign.Body();
@@ -421,18 +421,8 @@ internal sealed class ClinicalDashboard : UserControl, ICsiWrap
         card.Bind(room);
         // Nút chọn nằm trong vùng Actions do RoomStatusCard lộ ra: Bind không xây lại vùng này
         // nên nút (và focus bàn phím trên nút) được bảo toàn qua các lần làm mới.
-        var selectButton = new Button
-        {
-            AutoSize = true,
-            Text = "Chọn phòng",
-            Font = bodyFont,
-            BackColor = CsiDesign.Blue,
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Margin = new Padding(LogicalToDeviceUnits(4)),
-            AccessibleName = $"Chọn phòng {room.Room}"
-        };
-        selectButton.FlatAppearance.BorderSize = 0;
+        var selectButton = CsiDesign.PrimaryAction("Chọn phòng");
+        selectButton.AccessibleName = $"Chọn phòng {room.Room}";
         selectButton.Click += (_, _) => ToggleSelection(room.Room);
         card.Actions.Controls.Add(selectButton);
         var entry = new RoomCardEntry(card, room.Room, selectButton);

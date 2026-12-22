@@ -23,7 +23,7 @@ internal sealed class OverviewPage : UserControl, IStudioPage, IStudioThemed
     private readonly Label heading = new()
     {
         AutoSize = true,
-        Font = new Font("Segoe UI", 14f, FontStyle.Bold),
+        Font = new Font("Segoe UI", 19f, FontStyle.Bold),
         Margin = new Padding(0, 0, 0, 10),
     };
     private readonly Label sessionSection = SectionLabel();
@@ -235,7 +235,7 @@ internal sealed class OverviewPage : UserControl, IStudioPage, IStudioThemed
     private static Label SectionLabel() => new()
     {
         AutoSize = true,
-        Font = new Font("Segoe UI", 11f, FontStyle.Bold),
+        Font = new Font("Segoe UI", 12.5f, FontStyle.Bold),
         Margin = new Padding(0, 10, 0, 4),
     };
 

@@ -22,13 +22,19 @@ internal sealed class BadgeLabel : Label, IStudioThemed
     public void SetTone(StudioTone next)
     {
         tone = next;
+        BackColor = palette == StudioPalette.Dark ? palette.Surface : next switch
+        {
+            StudioTone.Live => Color.FromArgb(232, 247, 238),
+            StudioTone.Warning => Color.FromArgb(254, 243, 199),
+            StudioTone.Error => Color.FromArgb(254, 226, 226),
+            _ => Color.FromArgb(235, 243, 255),
+        };
         ForeColor = palette.ForTone(next);
     }
 
     public void ApplyPalette(StudioPalette next)
     {
         palette = next;
-        BackColor = next.Surface;
-        ForeColor = next.ForTone(tone);
+        SetTone(tone);
     }
 }

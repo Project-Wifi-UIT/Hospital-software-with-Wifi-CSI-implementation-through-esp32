@@ -62,12 +62,15 @@ internal sealed partial class CsiForm : Form
         BackColor = CsiDesign.Stage;
         var header = new TableLayoutPanel
         {
-            Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10, 6, 10, 6),
+            Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(16),
             ColumnCount = 2, RowCount = 4, BackColor = Color.White, TabIndex = 0
         };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         refresh.TabIndex = 1;
+        appointments.ForeColor = CsiDesign.Navy;
+        appointments.BackColor = Color.White;
+        appointments.FlatStyle = FlatStyle.Standard;
         appointments.Margin = new Padding(4, 7, 6, 4);
         header.Controls.Add(appointments, 0, 0);
         header.Controls.Add(refresh, 1, 0);
@@ -105,11 +108,7 @@ internal sealed partial class CsiForm : Form
         ShowPendingNotice();
     }
 
-    private static Button ActionButton(string text) => new()
-    {
-        AutoSize = true, Text = text, BackColor = CsiDesign.Blue, ForeColor = Color.White,
-        FlatStyle = FlatStyle.Flat, Padding = new Padding(6, 2, 6, 2)
-    };
+    private static Button ActionButton(string text) => CsiDesign.PrimaryAction(text);
 
     private void SizeDropDown()
     {

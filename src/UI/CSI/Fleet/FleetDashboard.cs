@@ -439,19 +439,9 @@ internal sealed class FleetDashboard : UserControl, ICsiWrap
 
     private Button CreateActionButton(string text, string device, NodeView view, string operation)
     {
-        var button = new Button
-        {
-            AutoSize = true,
-            Text = text,
-            BackColor = CsiDesign.Blue,
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Cursor = Cursors.Hand,
-            Visible = false,
-            AccessibleName = $"{text} · {device}"
-        };
-        button.FlatAppearance.BorderColor = CsiDesign.Blue;
-        button.FlatAppearance.MouseOverBackColor = CsiDesign.Navy;
+        var button = CsiDesign.PrimaryAction(text);
+        button.Visible = false;
+        button.AccessibleName = $"{text} · {device}";
         ApplyButtonMetrics(button);
         button.Click += (_, _) => RaiseAction(view, operation);
         return button;

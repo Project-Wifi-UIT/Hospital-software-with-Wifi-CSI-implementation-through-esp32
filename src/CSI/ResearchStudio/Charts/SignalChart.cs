@@ -116,14 +116,15 @@ public sealed partial class SignalChart : UserControl
     {
         ArgumentNullException.ThrowIfNull(settings);
         this.settings = settings;
-        BackColor = Dark ? Color.FromArgb(16, 24, 39) : Color.FromArgb(242, 247, 253);
-        ForeColor = Dark ? Color.FromArgb(239, 246, 255) : Color.FromArgb(21, 49, 89);
+        BackColor = Palette.Background;
+        ForeColor = Palette.Text;
         foreach (var button in ranges.Concat(commands))
         {
             button.BackColor = Surface;
             button.ForeColor = ForeColor;
-            button.FlatAppearance.BorderColor = Primary;
-            button.FlatAppearance.MouseOverBackColor = Dark ? Color.FromArgb(35, 61, 87) : Color.AliceBlue;
+            button.Cursor = Cursors.Hand;
+            button.FlatAppearance.BorderColor = Dark ? Primary : Palette.ButtonBorder;
+            button.FlatAppearance.MouseOverBackColor = Dark ? Color.FromArgb(35, 61, 87) : Palette.SurfaceAlt;
             button.FlatAppearance.MouseDownBackColor = button.FlatAppearance.MouseOverBackColor;
         }
         AccessibleName = T("Chart");
@@ -144,10 +145,10 @@ public sealed partial class SignalChart : UserControl
         for (int i = 0; i < ranges.Length; ++i)
         {
             bool selected = Seconds[i] * 1_000_000L == window.WidthUs;
-            ranges[i].BackColor = selected ? Primary : Surface;
-            ranges[i].ForeColor = selected ? BackColor : ForeColor;
-            ranges[i].FlatAppearance.MouseOverBackColor = selected ? Primary : Surface;
-            ranges[i].FlatAppearance.MouseDownBackColor = selected ? Primary : Surface;
+            ranges[i].BackColor = selected ? Palette.Accent : Surface;
+            ranges[i].ForeColor = selected ? (Dark ? BackColor : Color.White) : ForeColor;
+            ranges[i].FlatAppearance.MouseOverBackColor = selected ? Palette.Accent : Surface;
+            ranges[i].FlatAppearance.MouseDownBackColor = selected ? Palette.Accent : Surface;
         }
         Invalidate();
     }
@@ -195,7 +196,8 @@ public sealed partial class SignalChart : UserControl
     private bool Dark => settings.Theme == StudioTheme.Dark;
     private bool Vietnamese => settings.Language == StudioLanguage.Vietnamese;
     private CultureInfo Culture => CultureInfo.GetCultureInfo(Vietnamese ? "vi-VN" : "en-US");
-    private Color Surface => Dark ? Color.FromArgb(24, 36, 57) : Color.White;
+    private StudioPalette Palette => StudioPalette.For(settings.Theme);
+    private Color Surface => Palette.Surface;
     private Color Primary => Dark ? Color.FromArgb(80, 217, 239) : Color.FromArgb(0, 112, 98);
     private Color Secondary => Dark ? Color.FromArgb(255, 202, 114) : Color.FromArgb(148, 82, 8);
 

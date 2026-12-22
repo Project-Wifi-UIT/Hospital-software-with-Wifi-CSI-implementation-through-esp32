@@ -46,7 +46,7 @@ public sealed class StudioWindow : Form, IStudioNavigation
         Margin = new Padding(0, 4, 0, 4),
     };
     private readonly BadgeLabel modeBadge = new();
-    private readonly Button navToggleButton = new() { AutoSize = true, Tag = StudioRoles.Button, Margin = new Padding(6, 4, 0, 4) };
+    private readonly Button navToggleButton = new() { AutoSize = true, Tag = StudioRoles.Primary, Margin = new Padding(6, 4, 0, 4) };
     private readonly Button themeButton = new() { AutoSize = true, Tag = StudioRoles.Button, Margin = new Padding(6, 4, 0, 4) };
     private readonly Button languageButton = new() { AutoSize = true, Tag = StudioRoles.Button, Margin = new Padding(6, 4, 0, 4) };
     private readonly Label stateLabel = new()

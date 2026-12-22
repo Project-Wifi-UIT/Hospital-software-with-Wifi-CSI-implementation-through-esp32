@@ -48,7 +48,7 @@ internal static partial class Program
             Hook<Button>(window, "LanguageButton").Text == (vi ? "Ngôn ngữ: Tiếng Việt" : "Language: English"),
             "chrome language", id);
         Check(window.BackColor.ToArgb() == (dark
-            ? Color.FromArgb(16, 24, 39) : Color.FromArgb(242, 247, 253)).ToArgb(), "theme", id);
+            ? Color.FromArgb(16, 24, 39) : Color.FromArgb(244, 247, 250)).ToArgb(), "theme", id);
 
         var rail = Hook<Control>(window, "Rail");
         Check((string?)rail.GetType().GetProperty("SelectedId")!.GetValue(rail) == id, "selected rail entry", id);

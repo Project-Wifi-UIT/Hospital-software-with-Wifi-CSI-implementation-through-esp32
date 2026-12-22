@@ -14,7 +14,9 @@ internal static class FoundationChecks
     {
         var timer = Stopwatch.StartNew();
         var store = new StudioSettingsStore(args.Single());
-        Check(store.Load() == new StudioSettings(StudioTheme.Dark, StudioLanguage.English), "defaults");
+        Check(store.Load() == new StudioSettings(StudioTheme.Light, StudioLanguage.English), "first launch");
+        var dark = new StudioSettings(StudioTheme.Dark);
+        Check(store.TrySave(dark) && store.Load() == dark, "saved dark theme preserved");
         var settings = new StudioSettings(StudioTheme.Light, StudioLanguage.Vietnamese);
         Check(store.TrySave(settings) && store.Load() == settings, "preferences round trip");
         var path = Path.Combine(args[0], "settings.json");

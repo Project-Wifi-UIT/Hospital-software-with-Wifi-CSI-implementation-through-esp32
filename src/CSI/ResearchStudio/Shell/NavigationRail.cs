@@ -66,6 +66,7 @@ internal sealed class NavigationRail : UserControl, IStudioThemed
             Cursor = Cursors.Hand,
             TabStop = true,
         };
+        button.Paint += PaintShortCode;
         button.Click += (_, _) => PageSelected?.Invoke(id);
         var entry = new Entry { Id = id, English = english, Vietnamese = vietnamese, Button = button };
         entries.Add(entry);
@@ -104,8 +105,8 @@ internal sealed class NavigationRail : UserControl, IStudioThemed
     public void ApplyPalette(StudioPalette next)
     {
         palette = next;
-        BackColor = next.Surface;
-        list.BackColor = next.Surface;
+        BackColor = next.Sidebar;
+        list.BackColor = next.Sidebar;
         foreach (var entry in entries) StyleButton(entry);
     }
 
@@ -116,6 +117,25 @@ internal sealed class NavigationRail : UserControl, IStudioThemed
         entry.Button.Text = collapsed ? ShortCode(entry.Id) : name;
         entry.Button.TextAlign = collapsed ? ContentAlignment.MiddleCenter : ContentAlignment.MiddleLeft;
         entry.Button.Padding = collapsed ? Padding.Empty : new Padding(10, 0, 6, 0);
+    }
+
+    // Flat buttons reserve extra text margins. With a scrollbar the second
+    // letter disappears, making Monitor and Map visually indistinguishable.
+    private void PaintShortCode(object? sender, PaintEventArgs e)
+    {
+        if (!collapsed || sender is not Button button || !button.Enabled) return;
+        var area = button.ClientRectangle;
+        area.Inflate(-1, -1);
+        if (area.Width <= 0 || area.Height <= 0) return;
+        var fill = button.BackColor;
+        if (button.ClientRectangle.Contains(button.PointToClient(MousePosition)))
+            fill = button.Capture ? button.FlatAppearance.MouseDownBackColor : button.FlatAppearance.MouseOverBackColor;
+        using var brush = new SolidBrush(fill);
+        e.Graphics.FillRectangle(brush, area);
+        TextRenderer.DrawText(e.Graphics, button.Text, button.Font, area, button.ForeColor,
+            TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix |
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        if (button.Focused) ControlPaint.DrawFocusRectangle(e.Graphics, area, button.ForeColor, fill);
     }
 
     private void ApplyWidths()
@@ -130,12 +150,13 @@ internal sealed class NavigationRail : UserControl, IStudioThemed
     {
         var selected = entry.Id == selectedId;
         var button = entry.Button;
-        button.BackColor = selected ? palette.SurfaceAlt : palette.Surface;
-        button.ForeColor = selected ? palette.Accent : palette.Text;
+        button.BackColor = selected ? palette.SidebarActive : palette.Sidebar;
+        button.ForeColor = selected ? (palette == StudioPalette.Light ? Color.White : palette.Accent) : palette.SidebarText;
         button.Font = selected ? boldFont : regularFont;
-        button.FlatAppearance.BorderColor = palette.Separator;
+        button.FlatAppearance.BorderColor = palette == StudioPalette.Light ? palette.SidebarActive : palette.Separator;
         button.FlatAppearance.BorderSize = selected ? 1 : 0;
-        button.FlatAppearance.MouseOverBackColor = palette.SurfaceAlt;
+        button.FlatAppearance.MouseOverBackColor = selected ? palette.SidebarActive : palette.SidebarHover;
+        button.FlatAppearance.MouseDownBackColor = palette.SidebarActive;
     }
 
     internal Font RegularFont => regularFont;

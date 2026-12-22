@@ -373,7 +373,7 @@ internal static class Tests
         var buttons = body.Controls.OfType<Button>().OrderBy(b => b.TabIndex).ToArray();
         Require(buttons.Select(b => b.Name).SequenceEqual(
             ["refresh", "export", "theme", "language", "Synthetic", "Offline", "Live"]), "tab order");
-        Require(page.BackColor == ColorTranslator.FromHtml(settings.Theme == StudioTheme.Dark ? "#101827" : "#F2F7FD"),
+        Require(page.BackColor == ColorTranslator.FromHtml(settings.Theme == StudioTheme.Dark ? "#101827" : "#F4F7FA"),
             "theme");
         foreach (var size in sizes)
         {

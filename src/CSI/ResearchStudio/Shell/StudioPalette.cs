@@ -8,7 +8,7 @@ internal interface IStudioThemed
     void ApplyPalette(StudioPalette palette);
 }
 
-// Dark uses the studio surfaces; light uses the hospital surfaces with dark teal and amber links.
+// Mirror Hospital 0.9.5 without coupling the standalone studio to the clinical UI.
 internal sealed record StudioPalette(
     Color Background, Color Surface, Color SurfaceAlt, Color Separator,
     Color Text, Color TextMuted, Color Accent, Color Link,
@@ -32,20 +32,25 @@ internal sealed record StudioPalette(
         ButtonBorder: ColorTranslator.FromHtml("#3A4E73"));
 
     public static readonly StudioPalette Light = new(
-        Background: ColorTranslator.FromHtml("#F2F7FD"),
+        Background: ColorTranslator.FromHtml("#F4F7FA"),
         Surface: ColorTranslator.FromHtml("#FFFFFF"),
-        SurfaceAlt: ColorTranslator.FromHtml("#D6E5F7"),
-        Separator: ColorTranslator.FromHtml("#D6E5F7"),
-        Text: ColorTranslator.FromHtml("#153159"),
-        TextMuted: ColorTranslator.FromHtml("#4A6285"),
-        Accent: ColorTranslator.FromHtml("#0054B4"),
+        SurfaceAlt: ColorTranslator.FromHtml("#F1F5F9"),
+        Separator: ColorTranslator.FromHtml("#E2E8F0"),
+        Text: ColorTranslator.FromHtml("#1E293B"),
+        TextMuted: ColorTranslator.FromHtml("#475569"),
+        Accent: ColorTranslator.FromHtml("#0F52BA"),
         Link: ColorTranslator.FromHtml("#945208"),
-        ToneLive: ColorTranslator.FromHtml("#007062"),
+        ToneLive: ColorTranslator.FromHtml("#0D7A72"),
         ToneWarning: ColorTranslator.FromHtml("#945208"),
-        ToneError: ColorTranslator.FromHtml("#B8303E"),
+        ToneError: ColorTranslator.FromHtml("#B91C1C"),
         ButtonBack: ColorTranslator.FromHtml("#FFFFFF"),
-        ButtonFore: ColorTranslator.FromHtml("#153159"),
-        ButtonBorder: ColorTranslator.FromHtml("#D6E5F7"));
+        ButtonFore: ColorTranslator.FromHtml("#1E293B"),
+        ButtonBorder: ColorTranslator.FromHtml("#E2E8F0"));
+
+    public Color Sidebar => this == Light ? Color.FromArgb(15, 41, 66) : Surface;
+    public Color SidebarActive => this == Light ? Color.FromArgb(30, 73, 118) : SurfaceAlt;
+    public Color SidebarHover => this == Light ? Color.FromArgb(25, 58, 92) : SurfaceAlt;
+    public Color SidebarText => this == Light ? Color.FromArgb(226, 232, 240) : Text;
 
     public static StudioPalette For(StudioTheme theme) => theme == StudioTheme.Dark ? Dark : Light;
 
@@ -65,6 +70,7 @@ internal static class StudioRoles
     public const string Surface = "surface";
     public const string Text = "text";
     public const string Muted = "muted";
+    public const string Primary = "primary";
     public const string Button = "button";
 }
 
@@ -101,14 +107,19 @@ internal static class StudioStyler
             case StudioRoles.Muted:
                 control.ForeColor = palette.TextMuted;
                 break;
+            case StudioRoles.Primary:
             case StudioRoles.Button:
                 if (control is Button button)
                 {
                     button.FlatStyle = FlatStyle.Flat;
-                    button.BackColor = palette.ButtonBack;
-                    button.ForeColor = palette.ButtonFore;
-                    button.FlatAppearance.BorderColor = palette.ButtonBorder;
-                    button.FlatAppearance.MouseOverBackColor = palette.SurfaceAlt;
+                    button.UseVisualStyleBackColor = false;
+                    button.Cursor = Cursors.Hand;
+                    bool primary = palette == StudioPalette.Light && control.Tag as string == StudioRoles.Primary;
+                    button.BackColor = primary ? palette.Accent : palette.ButtonBack;
+                    button.ForeColor = primary ? Color.White : palette.ButtonFore;
+                    button.FlatAppearance.BorderColor = primary ? palette.Accent : palette.ButtonBorder;
+                    button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(11, 63, 145) : palette.SurfaceAlt;
+                    button.FlatAppearance.MouseDownBackColor = primary ? Color.FromArgb(8, 46, 107) : palette.Separator;
                 }
                 break;
         }

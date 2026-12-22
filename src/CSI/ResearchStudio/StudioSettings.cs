@@ -30,6 +30,10 @@ public sealed class StudioSettingsStore
             var value = JsonSerializer.Deserialize<StudioSettings>(file);
             return value is not null && Valid(value) ? value : new();
         }
+        catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new(StudioTheme.Light);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             return new();

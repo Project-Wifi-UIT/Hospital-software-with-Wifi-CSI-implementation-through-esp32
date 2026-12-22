@@ -9,7 +9,7 @@ internal sealed class ReadoutRow : UserControl, IStudioThemed
         Dock = DockStyle.Fill,
         TextAlign = ContentAlignment.MiddleLeft,
         AutoEllipsis = true,
-        Font = new Font("Segoe UI", 10f),
+        Font = new Font("Segoe UI", 9.75f),
     };
     private readonly Label value = new()
     {
@@ -152,8 +152,8 @@ internal sealed class ReadoutRow : UserControl, IStudioThemed
     public void ApplyPalette(StudioPalette next)
     {
         palette = next;
-        BackColor = next.Background;
-        grid.BackColor = next.Background;
+        BackColor = next.Surface;
+        grid.BackColor = next.Surface;
         caption.ForeColor = next.TextMuted;
         value.ForeColor = next.ForTone(tone);
     }

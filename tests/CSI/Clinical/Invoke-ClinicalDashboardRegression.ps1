@@ -10,7 +10,7 @@
     without showing any window, and asserts:
 
       0. Input integrity - the 12 ticket-01 control files and the approved fixture
-         still match the SHA-256 hashes recorded in verification/05-inputs.csv.
+         match verification/05-inputs.csv except the reviewed 0.9.5 CsiDesign update.
       1. Initial state   - empty status, summary badge and room disclaimer visible.
       2. Bind happy path - room cards from the 01 RoomStatusCard, summary metrics,
          badge, disclaimer and per-card select buttons.
@@ -193,9 +193,7 @@ $selectedProp     = $dashType.GetProperty('SelectedRoom', $instanceFlags)
 $selectionEvent   = $dashType.GetEvent('SelectionChanged', $instanceFlags)
 $onClickMethod    = [System.Windows.Forms.Control].GetMethod('OnClick', $instanceFlags)
 $roomDisclaimer   = $designType.GetField('RoomDisclaimer', $staticFlags).GetValue($null)
-$blueColor        = $designType.GetField('Blue', $staticFlags).GetValue($null)
-$tintMethod       = $designType.GetMethod('Tint', $staticFlags)
-$selectedTint     = $tintMethod.Invoke($null, [object[]]@($blueColor, [float]0.90))
+$selectedTint     = [Drawing.Color]::FromArgb(0xEB, 0xF3, 0xFF) # release/0.9.5 UiTheme.InfoBg
 
 $roomListType = [System.Collections.Generic.List``1].MakeGenericType($roomSummaryType)
 
@@ -388,12 +386,12 @@ Write-Output "BinDir: $BinDir"
 Write-Output ''
 
 # ===================== 0. Input integrity (approved hashes) =====================
-Write-Output '[0] Input integrity: ticket-01 controls and fixture match verification/05-inputs.csv'
+Write-Output '[0] Input integrity: ticket-01 controls, 0.9.5 dashboard theme and approved fixture'
 $expectedHashes = @{
     'src/UI/CSI/Controls/ActivityTimeline.cs'    = 'B501D16F1B19824875B0BF8A2C02112A05A10771BD720C7B83EAF248E602BAC9'
     'src/UI/CSI/Controls/ConnectionBadge.cs'     = 'F850525611D57ABD3C56E8D6EB20151C860D857762A20A3090F69FB7E15F1F7C'
     'src/UI/CSI/Controls/CsiCard.cs'             = '190967BFC26B9FEFC563DA8D2ED0D01C86D1608EB39B400EF4769FA37073ECB3'
-    'src/UI/CSI/Controls/CsiDesign.cs'           = 'A9BDBA534A36AD6147F02D4A1ECC5EDE481E90DA1F3827CA8CB2503F12B39A9E'
+    'src/UI/CSI/Controls/CsiDesign.cs'           = '58D9600AA0EB798BB75587694237C7D720D8D69EAA0E1609A5FFD74105D157C4'
     'src/UI/CSI/Controls/CsiTone.cs'             = '66F132DC0420D919E5144031359E1BD52D2A72589FBC27ABCFEC8746BE26382A'
     'src/UI/CSI/Controls/DeviceStatusCard.cs'    = '2548C61D1BFC32E21CAC28B284D240AE9A11E1A785900EC603A7DAC60D2166A4'
     'src/UI/CSI/Controls/MetricCard.cs'          = '50EAE04F7F7015958DE8DFADED7E04617049C68E19FB2F691E68A328EC4ECF69'

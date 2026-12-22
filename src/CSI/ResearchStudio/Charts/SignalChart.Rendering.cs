@@ -71,7 +71,7 @@ public sealed partial class SignalChart
         }
 
         using var surface = new SolidBrush(Surface);
-        using var grid = new Pen(Dark ? Color.FromArgb(50, 70, 96) : Color.FromArgb(214, 229, 247));
+        using var grid = new Pen(Dark ? Color.FromArgb(50, 70, 96) : Palette.Separator);
         float stroke = Math.Max(1, DeviceDpi / 96f);
         using var primary = new Pen(Primary, stroke);
         using var secondary = new Pen(Secondary, stroke) { DashStyle = DashStyle.Dash };

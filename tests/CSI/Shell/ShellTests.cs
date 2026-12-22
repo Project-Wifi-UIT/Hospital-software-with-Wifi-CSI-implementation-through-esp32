@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Reflection.Emit;
 using Csi.Research;
 using Csi.Research.Studio;
 
@@ -13,7 +14,7 @@ internal static class ShellTests
     private const int DarkSurface = unchecked((int)0xFF182439);
     private const int DarkWarning = unchecked((int)0xFFFFCA72);
     private const int DarkError = unchecked((int)0xFFFF8A80);
-    private const int LightBackground = unchecked((int)0xFFF2F7FD);
+    private const int LightBackground = unchecked((int)0xFFF4F7FA);
 
     public static IReadOnlyList<(string Name, Action<string> Run)> All() =>
     [
@@ -160,6 +161,9 @@ internal static class ShellTests
     {
         using var window = NewWindow(settings: new StudioSettings(StudioTheme.Light, StudioLanguage.Vietnamese));
         Check.Equal(LightBackground, window.BackColor.ToArgb(), "light background");
+        Check.Equal(Color.FromArgb(15, 41, 66), window.Rail.BackColor, "hospital sidebar");
+        Check.Equal(Color.FromArgb(30, 73, 118), window.Rail.PageButton(0).BackColor, "active overview");
+        Check.Equal(Color.FromArgb(15, 82, 186), window.NavToggleButton.BackColor, "primary action");
         Check.Equal("Tổng quan", window.Rail.ButtonText(0), "rail overview VI");
         Check.Equal("Chờ", window.StateLabel.Text, "state VI");
         Check.Equal("Giao diện: Sáng", window.ThemeButton.Text, "theme button VI");
@@ -570,6 +574,34 @@ internal static class ShellTests
         typeof(StudioText), typeof(StudioKeys),
     ];
 
+    // A four-byte window across instructions can coincide with a store method token.
+    // Inspect only real method operands, including constructors and method handles.
+    private static readonly Dictionary<ushort, OperandType> Operands = typeof(OpCodes)
+        .GetFields(BindingFlags.Public | BindingFlags.Static)
+        .Select(field => (OpCode)field.GetValue(null)!)
+        .ToDictionary(op => unchecked((ushort)op.Value), op => op.OperandType);
+
+    private static IEnumerable<int> MethodTokens(byte[] il)
+    {
+        for (int i = 0; i < il.Length;)
+        {
+            ushort code = il[i++];
+            if (code == 0xfe) code = (ushort)(0xfe00 | il[i++]);
+            var operand = Operands[code];
+            if (operand is OperandType.InlineMethod or OperandType.InlineTok)
+                yield return BitConverter.ToInt32(il, i);
+            i += operand switch
+            {
+                OperandType.InlineNone => 0,
+                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                OperandType.InlineVar => 2,
+                OperandType.InlineI8 or OperandType.InlineR => 8,
+                OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(il, i),
+                _ => 4,
+            };
+        }
+    }
+
     private static void Shell_NeverReferencesProfileStore(string output)
     {
         var store = typeof(StudioSettingsStore);
@@ -578,6 +610,11 @@ internal static class ShellTests
             BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
         foreach (var m in store.GetMethods(all)) storeTokens.Add(m.MetadataToken);
         foreach (var c in store.GetConstructors(all)) storeTokens.Add(c.MetadataToken);
+
+        var sample = BitConverter.GetBytes(storeTokens.First());
+        Check.True(!MethodTokens([(byte)OpCodes.Ldc_I4.Value, .. sample]).Any(), "integer is not a method reference");
+        Check.True(MethodTokens([(byte)OpCodes.Call.Value, .. sample]).Single() == storeTokens.First(),
+            "store call must be detected");
 
         foreach (var type in ShellTypes.SelectMany(t =>
                      new[] { t }.Concat(t.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))))
@@ -592,9 +629,8 @@ internal static class ShellTests
                 var body = method.GetMethodBody();
                 if (body is null) continue;
                 var il = body.GetILAsByteArray()!;
-                for (var i = 0; i + 4 <= il.Length; i++)
+                foreach (var token in MethodTokens(il))
                 {
-                    var token = BitConverter.ToInt32(il, i);
                     if (!storeTokens.Contains(token)) continue;
                     MethodBase? resolved = null;
                     try
@@ -1073,7 +1109,7 @@ internal static class ShellTests
                 Math.Max(10, Math.Min(100, contentBounds.Height - 20)));
             Check.Equal(palette.Surface.ToArgb(), DominantColor(bmp, headerRegion),
                 $"header surface dominant {tag}: {DescribeRegion(bmp, headerRegion)}; full: {DescribeRegion(bmp, new Rectangle(0, 0, root.Width, root.Height))}");
-            Check.Equal(palette.Surface.ToArgb(), DominantColor(bmp, railRegion),
+            Check.Equal(palette.Sidebar.ToArgb(), DominantColor(bmp, railRegion),
                 $"rail surface dominant {tag}: {DescribeRegion(bmp, railRegion)}");
             Check.Equal(palette.Background.ToArgb(), DominantColor(bmp, contentRegion),
                 $"content background dominant {tag}: {DescribeRegion(bmp, contentRegion)}");
@@ -1154,7 +1190,7 @@ internal static class ShellTests
             "overview body reapplied on attach");
         Check.Equal(light.Text.ToArgb(), window.Overview.HeadingForeColor.ToArgb(),
             "overview heading reapplied on attach");
-        Check.Equal(light.Background.ToArgb(), window.Overview.FirstRow.BackColor.ToArgb(),
+        Check.Equal(light.Surface.ToArgb(), window.Overview.FirstRow.BackColor.ToArgb(),
             "overview rows reapplied on attach");
     }
 
@@ -1278,6 +1314,23 @@ internal static class ShellTests
         Check.Equal("OV", window.Rail.ButtonText(0), "ASCII short code when collapsed");
         Check.Equal("Overview", window.Rail.ButtonAccessibleName(0), "accessible name kept");
         Check.Equal("Expand navigation", window.NavToggleButton.Text, "toggle text when collapsed");
+
+        // With the vertical scrollbar at 120 DPI the rail has just 35 pixels.
+        // Equal first letters must still produce distinct rendered labels.
+        using var compact = new NavigationRail();
+        compact.AddPage("monitor", "Monitor", "Theo dõi");
+        compact.AddPage("map", "Map", "Sơ đồ");
+        compact.SetCollapsed(true);
+        using var mo = new Bitmap(35, 34);
+        using var ma = new Bitmap(35, 34);
+        for (int index = 0; index < 2; index++)
+        {
+            var button = compact.PageButton(index);
+            button.Width = 35;
+            button.DrawToBitmap(index == 0 ? mo : ma, button.ClientRectangle);
+        }
+        Check.True(Enumerable.Range(18, 14).Any(x => Enumerable.Range(6, 22).Any(y =>
+            mo.GetPixel(x, y) != ma.GetPixel(x, y))), "second letter of MO and MA must be visible");
 
         Ui.Click(window.LanguageButton);
         Check.Equal("OV", window.Rail.ButtonText(0), "short code stable across languages");
