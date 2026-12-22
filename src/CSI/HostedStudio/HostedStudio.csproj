@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Share the Studio views without distributing a standalone entry point or Bridge scripts. -->
+    <Compile Include="../ResearchStudio/**/*.cs"
+             Exclude="../ResearchStudio/Program.cs;../ResearchStudio/bin/**;../ResearchStudio/obj/**" />
+    <ProjectReference Include="../ResearchCore/ResearchCore.csproj" />
+    <EmbeddedResource Include="../Bridge/bridge.py;../Bridge/protocol.py;../Bridge/camera_preview.py" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Bridge/research_sources.py" LogicalName="research_sources.py" />
+    <EmbeddedResource Include="../Bridge/sources.sha256" LogicalName="sources.sha256" />
+    <EmbeddedResource Include="../ResearchStudio/lan_view.py" LogicalName="lan_view.py" />
+  </ItemGroup>
+</Project>

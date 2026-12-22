@@ -921,6 +921,7 @@ public sealed class StudioWindow : Form, IStudioNavigation
     }
 
     // Test hooks.
+    internal bool LanView => factory.LanView;
     internal StudioSession? Session => session;
     internal OverviewPage Overview => overview;
     internal NavigationRail Rail => rail;

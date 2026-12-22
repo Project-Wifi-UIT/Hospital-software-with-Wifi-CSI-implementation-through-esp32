@@ -390,6 +390,77 @@ try {
         $form.Dispose()
     }
     Assert-Console ($handler.Peak -eq 1 -and $handler.Writes -eq 3 -and !$handler.Active) 'exactly three fake remaps, no overlapping or pending requests'
+    # Exercise the real Studio composition without opening a visible window or the user profile.
+    $hosted = [Reflection.Assembly]::LoadFrom((Join-Path $bin HostedStudio.dll))
+    $scratch = [IO.Directory]::CreateTempSubdirectory('studio-console-')
+    $store = [Activator]::CreateInstance($hosted.GetType('Csi.Research.Studio.StudioSettingsStore'), @($scratch.FullName))
+    $prepare = $formType.GetMethod('PrepareStudioAsync',$flags)
+    $tokenField = $apiType.GetField('token',$flags)
+    $r[$privatePath] = "[$technician]"
+    $r[$clinicalPath] = "[$grant]"
+    $r[$fleetPath] = $nodes
+    try {
+        foreach ($scenario in 'anonymous','nurse','revoked','scope','expiry','logout','late','close','pair') {
+            if ($scenario -eq 'pair') {
+                $r[$privatePath] = "[$technician]".Replace('"A","B"','"WardA-101"')
+                $pair = $nodes.Replace('"A"','"WardA-101"').Replace('synthetic','esp32s3-01')
+                $node = ($pair | ConvertFrom-Json).nodes[0]
+                $second = ($node | ConvertTo-Json -Compress).Replace('esp32s3-01','esp32s3-02')
+                $r[$fleetPath] = $pair.Replace(']}',",$second]}")
+            }
+            $tokenField.SetValue($api, $(if ($scenario -ne 'anonymous') { 'synthetic-login' }))
+            $form = New-ConsoleForm ($scenario -ne 'nurse')
+            try {
+                Wait-Result ($prepare.Invoke($form,@($store)))
+                Assert-Console ($null -eq (Read-Field $form studio)) "$scenario no cached Studio entry"
+                Wait-Result (Invoke-Refresh)
+                if ($scenario -eq 'revoked') { $r[$privatePath] = '403' }
+                if ($scenario -eq 'late') { $handler.Delay = $fleetPath }
+                $start = $handler.Calls.Count
+                $open = $prepare.Invoke($form,@($store))
+                if ($scenario -eq 'late') {
+                    Assert-Console (!$open.IsCompleted) 'Studio waits for fresh fleet result'
+                    Assert-Console (!(Read-Field $form research).Enabled) 'blocked refresh disables Studio action'
+                    $tokenField.SetValue($api,'replacement-login')
+                    Invoke-Tick
+                    $handler.Release()
+                }
+                Wait-Result $open
+                Assert-Console ((Read-Field $form research).Enabled) "$scenario refresh releases busy state"
+                $studio = Read-Field $form studio
+                if ($scenario -in 'anonymous','nurse','revoked','late') {
+                    Assert-Console ($null -eq $studio) "$scenario cannot launch Studio"
+                    continue
+                }
+                Assert-Console ($handler.Calls.Count -eq $start + 2 -and $studio.RegisteredPageIds.Count -eq 10 -and
+                    $studio.CurrentPageId -eq 'overview') 'fresh engineer fleet read opens all Studio pages'
+                $null = $studio.Handle
+                $factory = Read-Field $studio factory
+                if ($scenario -eq 'pair') {
+                    Assert-Console (Read-Field $form studioHasPair) 'both assigned receivers qualify for LAN'
+                    Assert-Console (!$factory.IsAvailable('Offline')) 'LAN cannot browse recordings'
+                    $r[$fleetPath] = $pair
+                    Wait-Result (Invoke-Refresh)
+                    Assert-Console ($studio.IsDisposed -and $null -eq (Read-Field $form studio)) 'loss of one receiver closes Studio'
+                    continue
+                }
+                Assert-Console ($factory.IsAvailable('Synthetic') -and !$factory.IsAvailable('Live') -and
+                    !$factory.IsAvailable('Offline')) 'hosted Studio cannot start a hardware or dataset bridge'
+                Wait-Result ($prepare.Invoke($form,@($store)))
+                Assert-Console ($studio -eq (Read-Field $form studio)) 'one Studio per console'
+                switch ($scenario) {
+                    scope { $r[$privatePath] = "[$technician]".Replace('PRIVATE_TEST','OTHER'); Wait-Result (Invoke-Refresh) }
+                    expiry { $clock.Milliseconds += 30000; Invoke-Tick }
+                    logout { $tokenField.SetValue($api,$null); Invoke-Tick }
+                    close { $form.Dispose() }
+                }
+                Assert-Console ($studio.IsDisposed -and $null -eq (Read-Field $form studio)) "$scenario disposes Studio"
+            } finally {
+                $r[$privatePath] = "[$technician]"
+                $form.Dispose()
+            }
+        }
+    } finally { $scratch.Delete($true) }
     Write-Output "$tests passed"
 } finally {
     $form.Dispose()

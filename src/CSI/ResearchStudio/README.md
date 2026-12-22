@@ -2,6 +2,55 @@
 
 Build the Windows .NET 10 ResearchStudio project in Release mode. The executable starts in Synthetic mode, with no camera, radio, recording or external service. Theme and language settings are per-user. The Diagnostics page can request a health snapshot.
 
+## From the Hospital App
+
+Sign in with an active DeviceTechnician appointment with ManageDevices and at least one assigned room.
+Open the ESP32 fleet view (Thiết bị ESP32) or select that appointment in Bảng CSI.
+Choose **Research Studio** under the appointment selector. The console checks the current
+appointment and fleet with the server again before opening or focusing the owned window.
+Keep the console open. Changing appointments, losing access, or closing the console
+disposes the hosted Studio. The console refreshes every 10 seconds and expires a fleet view
+after 30 seconds if the server cannot renew it.
+
+The Hospital App starts Studio in Synthetic mode. On the provisioned acquisition PC,
+an ESP32 engineer managing both active WardA-101 receivers can select **Diagnostics → Live**
+and open **Monitor**. Losing either receiver from the authorized fleet closes the window.
+Return to Synthetic or close Studio to release the port. The standalone operator can instead
+run `ResearchStudio.exe --lan` to open Live Monitor directly. Only one listener can run.
+
+### Display-only LAN receiver
+
+Use the trusted local Python environment with cryptography and the pinned research checkout.
+Provision `%LOCALAPPDATA%/Csi/ResearchStudio/lan.json` with string fields `Python` (absolute
+python.exe path), `PythonSha256` (operator-verified executable hash) and `ResearchRoot`
+(absolute checkout path). Protect these files with local account permissions. The local
+WSSEC1 registry stays in the research checkout. No credentials belong in the JSON settings.
+The PC must own 192.168.1.100 on the private router and receive UDP 55101 from
+esp32s3-01 (.11) and esp32s3-02 (.12). The application makes no firewall changes.
+
+The viewer authenticates packets, stores only replay counters in lan-replay.sqlite3,
+and plots per-direction averages of nonzero CSI magnitudes, their within-packet spread,
+RSSI and packet counts in roughly 100 ms intervals. It omits invalid first words.
+Both nodes must send valid CSI. Three seconds of silence on either link ends the feed.
+This mode has no recordings, activity classification, calibrated phase or offline
+dataset access. Select Live again after resolving a missing source or port conflict.
+
+### Optional LAN camera preview
+
+On the acquisition PC, create a dedicated `CameraBridge` directory next to `lan.json`.
+Copy only `bridge.py`, `protocol.py`, `research_sources.py`, `camera_preview.py` and
+`sources.sha256` from this build’s Bridge directory and an approved DirectShow
+`ffmpeg.exe` into it. Set `CameraFfmpegSha256` in `lan.json` to the verified hexadecimal
+SHA256 of this executable. The configured Python environment needs NumPy. Keep the
+directory private, free of extra files and synchronized with the installed build.
+Remove the setting and restart Studio to disable camera support.
+
+In Live mode, open **Camera**, obtain consent, check the preview consent box and
+choose **Start**. The fixed HP True Vision FHD camera opens only for this preview.
+Escape, emergency stop, unchecking consent or leaving Camera stops it. Closing the
+session also releases the camera. No microphone, video file or calibration recording
+is enabled. Return to Monitor to see the ongoing radio feed.
+
 ## Configured launch
 
 An operator who has verified the local Python installation and pinned research checkout can supply these two options in order.
@@ -10,7 +59,7 @@ An operator who has verified the local Python installation and pinned research c
 .\ResearchStudio.exe --python $trustedPython --research-root $trustedResearchRoot
 ```
 
-Use fully qualified local paths and keep the bundled Bridge directory with the executable. Never supply credentials. Do not launch an untrusted interpreter or use a working directory as the source of bridge code. Without the two options only Synthetic is enabled. An unavailable backend remains unavailable until the operator selects a mode again. Mode selection starts a new session after the previous one drains.
+Use fully qualified local paths and keep the bundled Bridge directory with the executable. Never supply credentials. Do not launch an untrusted interpreter or use a working directory as the source of bridge code. Without launch options only Synthetic is enabled. An unavailable backend remains unavailable until the operator selects a mode again. Mode selection starts a new session after the previous one drains.
 
 Diagnostic export requires a configured, accessible research root, even in Synthetic mode. Choose a new local JSON file outside that tree. Use full directory names and avoid links, junctions and substituted drives. Studio refuses ambiguous destinations and never replaces existing files.
 

@@ -7,6 +7,24 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
         using var window = CreateConfiguredWindow(StudioSettingsStore.ForCurrentUser(), args);
+        if (args is ["--lan"])
+        {
+            if (!window.LanView)
+            {
+                MessageBox.Show("LAN view is not configured. Check lan.json.", "Research Studio");
+                return;
+            }
+            window.Shown += async (_, _) =>
+            {
+                try
+                {
+                    await window.NavigateAsync("diagnostics", CancellationToken.None);
+                    if (await window.SwitchModeAsync(ResearchMode.Live) && !window.IsDisposed)
+                        await window.NavigateAsync("monitor", CancellationToken.None);
+                }
+                catch (Exception) when (window.IsDisposed || window.Disposing) { }
+            };
+        }
         Application.Run(window);
     }
 
@@ -15,27 +33,13 @@ internal static class Program
 
     internal static StudioWindow CreateConfiguredWindow(StudioSettingsStore store, string[] args)
     {
+        if (args is ["--lan"]) return StudioLauncher.CreateLanView(store);
         BridgeOptions? options = args is ["--python", var python, "--research-root", var root]
             && Path.IsPathFullyQualified(python) && Path.IsPathFullyQualified(root)
             ? new(python, Path.Combine(AppContext.BaseDirectory, "Bridge", "bridge.py"), root) : null;
         var factory = new StudioFactory(mode => mode == ResearchMode.Synthetic
             ? new SyntheticBackend()
             : new PipeBackend(options ?? throw new NotSupportedException(), mode), options != null);
-        var window = new StudioWindow(factory, store.Load());
-        window.RegisterPage(new MonitorPage(window, window.Settings), "Monitor", "Theo dõi");
-        window.RegisterPage(new DevicesPage(window, window.Settings), "Devices", "Thiết bị");
-        window.RegisterPage(new MapPage(window, window.Settings), "Room map", "Sơ đồ phòng");
-        _ = new StudioPages(window, factory, options?.ResearchRoot);
-        window.SettingsChanged += settings =>
-        {
-            if (!store.TrySave(settings))
-            {
-                string message = settings.Language == StudioLanguage.Vietnamese
-                    ? "Không thể lưu cài đặt. Thay đổi chỉ áp dụng cho phiên này."
-                    : "Settings could not be saved. Changes apply only to this session.";
-                MessageBox.Show(window, message, window.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        };
-        return window;
+        return StudioLauncher.Create(store, factory, options?.ResearchRoot);
     }
 }

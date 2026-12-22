@@ -52,7 +52,7 @@ internal sealed class RecordingControls : FlowLayoutPanel
         Consent.Text = vi ? "Cho phép thu và ghi tín hiệu CSI một lần" : "Allow CSI capture and recording once";
         Start.Text = vi ? "Bắt đầu ghi" : "Start recording";
         Stop.Text = vi ? "Dừng (Esc)" : "Stop (Esc)";
-        Visible = host.Session?.Mode == ResearchMode.Live;
+        Visible = !host.LanView && host.Session?.Mode == ResearchMode.Live;
         if (owner != null && owner != host.Session)
         {
             owner = null;
@@ -72,7 +72,7 @@ internal sealed class RecordingControls : FlowLayoutPanel
     private void RefreshState()
     {
         if (IsDisposed || Disposing) return;
-        bool ready = host.Session is { Mode: ResearchMode.Live, RunningBackend: not null,
+        bool ready = !host.LanView && host.Session is { Mode: ResearchMode.Live, RunningBackend: not null,
             Cancellation.IsCancellationRequested: false } && owner == null;
         Model.Enabled = Study.Enabled = ready;
         Consent.Enabled = ready && Model.SelectedIndex >= 0 && Path.IsPathFullyQualified(Study.Text);
@@ -92,7 +92,7 @@ internal sealed class RecordingControls : FlowLayoutPanel
 
     internal async Task BeginAsync()
     {
-        if (!Start.Enabled || !Consent.Checked || owner != null || host.CurrentPageId != MonitorPage.PageId ||
+        if (host.LanView || !Start.Enabled || !Consent.Checked || owner != null || host.CurrentPageId != MonitorPage.PageId ||
             host.Session is not { Mode: ResearchMode.Live, RunningBackend: { } backend } session ||
             session.Cancellation.IsCancellationRequested) return;
         var study = Study.Text;

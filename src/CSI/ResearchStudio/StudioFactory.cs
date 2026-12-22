@@ -12,13 +12,15 @@ public sealed class StudioFactory
         create = createBackend ?? throw new ArgumentNullException(nameof(createBackend));
     }
 
+    internal bool LanView { get; init; }
     private readonly bool connectedModes;
 
     internal StudioFactory(Func<ResearchMode, IResearchBackend> createBackend, bool connectedModes)
         : this(createBackend) => this.connectedModes = connectedModes;
 
     public bool IsAvailable(ResearchMode mode) => create != null &&
-        (mode == ResearchMode.Synthetic || connectedModes && mode is ResearchMode.Live or ResearchMode.Offline);
+        (mode == ResearchMode.Synthetic || LanView && mode == ResearchMode.Live ||
+            connectedModes && mode is ResearchMode.Live or ResearchMode.Offline);
 
     public StudioSession CreateSession(SynchronizationContext ui, ResearchMode mode = ResearchMode.Synthetic)
     {

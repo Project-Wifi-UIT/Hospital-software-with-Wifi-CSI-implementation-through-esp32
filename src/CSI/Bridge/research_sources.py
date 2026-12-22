@@ -28,10 +28,12 @@ class ResearchSources:
         self.root = root
         self.loaded = False
 
-    def verify(self):
+    def verify(self, manifest=None):
         canonical(self.root)
         modules = {}
-        for line in Path(__file__).with_name("sources.sha256").read_text("ascii").splitlines():
+        if manifest is None:
+            manifest = Path(__file__).with_name("sources.sha256").read_text("ascii")
+        for line in manifest.splitlines():
             digest, relative = line.split()
             path = self.root / relative
             safe(path.parent, True)

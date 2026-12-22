@@ -12,6 +12,7 @@
     <DefineConstants>$(DefineConstants);CLIENT_DISTRIBUTION</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../CSI/HostedStudio/HostedStudio.csproj" />
     <ProjectReference Include="..\Shared\Shared.csproj" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
     <PackageReference Include="QRCoder" Version="1.8.1" />

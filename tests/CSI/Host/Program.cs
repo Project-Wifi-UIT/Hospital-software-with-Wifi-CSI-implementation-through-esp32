@@ -18,10 +18,54 @@ internal static partial class SwitchChecks
         Control.CheckForIllegalCrossThreadCalls = true;
         using var ui = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(ui);
+        var id = Guid.NewGuid();
+        var sample = LanViewBackend.Parse("[[3,5,-45,2],[4,6,-42,1]]", id, 0, 100000);
+        Check(sample.Links.Length == 2 && sample.Links[0].To == "esp32s3-01" &&
+            sample.Links[1].To == "esp32s3-02" && sample.Links[1].Packets == 4, "LAN pair by receiver");
+        Check(LanViewBackend.Parse("[null,null]", id, 1, 200000).Links.Length == 0, "LAN gap has no samples");
+        foreach (var bad in new[] { "[null,null]", "[[0,2,-40,1],null]", "[null,[1.5,2,-40,1]]" })
+        {
+            try { LanViewBackend.Parse(bad, id, 0, 100000); throw new InvalidOperationException(); }
+            catch (InvalidDataException) { Check(true, "LAN rejects invalid first sample"); }
+        }
+        CameraProvisioning();
         var run = Run();
         while (!run.IsCompleted) { Application.DoEvents(); Thread.Sleep(1); }
         run.GetAwaiter().GetResult();
         return 0;
+    }
+
+    private static void CameraProvisioning()
+    {
+        var dir = Directory.CreateTempSubdirectory("lan-preview-");
+        var pins = new List<FileStream>();
+        var stub = Path.Combine(dir.FullName, "ffmpeg.exe");
+        File.WriteAllText(stub, "synthetic fixture only");
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(stub)));
+        bool Verify(string expected)
+        {
+            try { return LanCameraBridge.Verify(dir.FullName, expected, pins); }
+            finally { foreach (var file in pins) file.Dispose(); pins.Clear(); }
+        }
+        try
+        {
+            Check(!Verify(hash), "incomplete preview installation rejected");
+            foreach (var name in new[] { "bridge.py", "protocol.py", "research_sources.py", "camera_preview.py", "sources.sha256" })
+            {
+                using var source = typeof(StudioWindow).Assembly.GetManifestResourceStream(name)!;
+                using var target = File.Create(Path.Combine(dir.FullName, name));
+                source.CopyTo(target);
+            }
+            Check(Verify(hash), "exact camera components accepted without launching");
+            Check(!Verify(new string('0', 64)), "unexpected FFmpeg rejected");
+            var extra = Path.Combine(dir.FullName, "unexpected.py");
+            File.WriteAllText(extra, "");
+            Check(!Verify(hash), "extra camera module rejected");
+            File.Delete(extra);
+            File.AppendAllText(Path.Combine(dir.FullName, "camera_preview.py"), "# changed");
+            Check(!Verify(hash), "changed preview code rejected");
+        }
+        finally { dir.Delete(true); }
     }
 
     sealed class Catalog(DatasetInfo listed) : Csi.Research.Studio.Datasets.IDatasetsAdapter

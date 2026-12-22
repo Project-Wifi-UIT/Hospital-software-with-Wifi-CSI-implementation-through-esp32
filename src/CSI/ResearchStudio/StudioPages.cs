@@ -67,13 +67,16 @@ internal sealed class StudioPages
         bound = backend;
         var live = backend is PipeBackend { Mode: ResearchMode.Live } connected ? connected : null;
         var offline = backend is PipeBackend { Mode: ResearchMode.Offline } reader ? reader : null;
-        camera.Bind(live == null ? null : new PreviewSessionCameraAdapter(live.Preview));
+        // The LAN companion exposes preview only. Calibration and data operations
+        // remain bound exclusively to the full standalone research backend.
+        var preview = live?.Preview ?? (backend as LanViewBackend)?.Preview;
+        camera.Bind(preview == null ? null : new PreviewSessionCameraAdapter(preview));
         wizard.Bind(live == null ? null : new CalibrationAdapter(live));
         datasets.Bind(offline == null ? null : new DatasetSessionAdapter(offline.Datasets));
         diagnostics.Bind(backend == null ? null :
             DiagnosticsSource.FromBackend(backend, session!.Cancellation) with
             {
-                Preview = () => live?.Preview.Status,
+                Preview = () => preview?.Status,
                 Packets = () => packets
             });
     }

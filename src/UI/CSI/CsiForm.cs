@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Hospital.Csi;
+using Csi.Research.Studio;
 using HospitalUsers.Forms.CsiControls;
 using HospitalUsers.Services;
 
@@ -19,6 +20,10 @@ internal sealed partial class CsiForm : Form
         AccessibleName = "Chọn nhiệm vụ", TabIndex = 0
     };
     private readonly Button refresh = ActionButton("Làm mới");
+    private readonly Button research = ActionButton("Research Studio");
+    private StudioWindow? studio;
+    private bool openingStudio;
+    private bool studioHasPair;
     private readonly Label retryNotice = new()
     {
         AutoSize = true, Dock = DockStyle.Fill, Visible = false, ForeColor = CsiDesign.Amber,
@@ -63,7 +68,7 @@ internal sealed partial class CsiForm : Form
         var header = new TableLayoutPanel
         {
             Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(16),
-            ColumnCount = 2, RowCount = 4, BackColor = Color.White, TabIndex = 0
+            ColumnCount = 2, RowCount = 5, BackColor = Color.White, TabIndex = 0
         };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -80,6 +85,19 @@ internal sealed partial class CsiForm : Form
         header.SetColumnSpan(confirmTransfer, 2);
         header.Controls.Add(receipt, 0, 3);
         header.SetColumnSpan(receipt, 2);
+        research.Visible = false;
+        research.TabIndex = 3;
+        research.AccessibleName = "Research Studio";
+        research.Click += async (_, _) =>
+        {
+            var window = await PrepareStudioAsync(StudioSettingsStore.ForCurrentUser());
+            if (window == null) return;
+            if (!window.Visible) window.Show(this);
+            if (window.WindowState == FormWindowState.Minimized) window.WindowState = FormWindowState.Normal;
+            window.Activate();
+        };
+        header.Controls.Add(research, 0, 4);
+        header.SetColumnSpan(research, 2);
         header.SizeChanged += (_, _) => receipt.MaximumSize = new Size(
             Math.Max(1, header.ClientSize.Width - header.Padding.Horizontal - receipt.Margin.Horizontal), 0);
         confirmTransfer.TabIndex = 2;
@@ -139,8 +157,53 @@ internal sealed partial class CsiForm : Form
         }
     }
 
+    private bool HasStudioAccess() =>
+        login is { Length: > 0 } && displayed is { Fleet: not null, Access.Fleet: true } snapshot &&
+        HospitalApiClient.IsDashboardChoice(snapshot.Access);
+
+    // Match the two provisioned receivers to the server's WardA-101 deployment.
+    private static bool HasRadioPair(ConsoleSnapshot snapshot) =>
+        snapshot.Access is { Fleet: true, Manage: true, Role: "DeviceTechnician" } &&
+        snapshot.Access.Rooms.Contains("WardA-101") && snapshot.Fleet is { } fleet &&
+        new[] { "esp32s3-01", "esp32s3-02" }.All(id => fleet.Nodes.Any(node =>
+            node.Device == id && node.Room == "WardA-101" && !node.Retired && !node.Pending));
+
+    // Never launch from a cached navigation choice. Reuse the console's serialized
+    // discovery and fleet read, including the login, room scope and expiry checks.
+    private async Task<StudioWindow?> PrepareStudioAsync(StudioSettingsStore store)
+    {
+        if (openingStudio || active != null || dialog != null || !CheckLogin() || ExpireIfDue() ||
+            !HasStudioAccess()) return null;
+        var scope = displayed!.Access;
+        openingStudio = true;
+        try
+        {
+            await RefreshAsync();
+            if (!CheckLogin() || ExpireIfDue() || !HasStudioAccess() ||
+                !ConsoleSnapshot.SameScope(scope, displayed!.Access)) return null;
+            if (studio is not { IsDisposed: false })
+            {
+                studioHasPair = HasRadioPair(displayed);
+                studio = studioHasPair ? StudioLauncher.CreateLanView(store) : StudioLauncher.CreateSynthetic(store);
+            }
+            return studio;
+        }
+        finally { openingStudio = false; }
+    }
+
+    private void RevokeStudio()
+    {
+        research.Visible = false;
+        var window = studio;
+        studio = null;
+        // Revocation must remove the owned window immediately, even during
+        // navigation. Studio disposal cancels navigation and stops its session.
+        window?.Dispose();
+    }
+
     private void Clear(string text, CsiTone tone)
     {
+        RevokeStudio();
         SetConfirmation(false);
         receipt.Visible = false;
         receipt.Text = "";
@@ -168,9 +231,13 @@ internal sealed partial class CsiForm : Form
             return;
         }
         if (dialog is DeviceDialog prompt && !prompt.StillEligible(snapshot)) prompt.Close();
+        if (displayed != null && (!ConsoleSnapshot.SameScope(displayed.Access, snapshot.Access) ||
+            studio != null && studioHasPair != HasRadioPair(snapshot)))
+            RevokeStudio();
         displayed = snapshot;
         if (snapshot.Fleet is { } nodes) fleet.Bind(snapshot.Access, nodes, transport);
         else clinical.Bind(snapshot.Access, snapshot.Rooms, transport);
+        research.Visible = HasStudioAccess();
         status.Visible = false;
         if (snapshot.Access.Fleet) fleet.Visible = true;
         else clinical.Visible = true;
@@ -305,6 +372,7 @@ internal sealed partial class CsiForm : Form
         if (!CheckLogin() || active != null) return;
         // Keep the focused control enabled. The active request gates repeat clicks.
         refresh.UseWaitCursor = true;
+        research.Enabled = false;
         do
         {
             pending = false;
@@ -392,7 +460,11 @@ internal sealed partial class CsiForm : Form
                 lastRefresh = clock.GetTimestamp();
             }
         } while (pending && !stopped);
-        if (!stopped) refresh.UseWaitCursor = false;
+        if (!stopped)
+        {
+            refresh.UseWaitCursor = false;
+            research.Enabled = true;
+        }
     }
 
     internal static bool IsRequestFailure(Exception ex) => ex is HttpRequestException or IOException or
@@ -403,6 +475,7 @@ internal sealed partial class CsiForm : Form
     {
         if (stopped) return;
         stopped = true;
+        RevokeStudio();
         timer.Dispose();
         // A dispatched command is already recorded on the session (CsiMarkDispatched),
         // so cancelling here cannot erase the uncertain-outcome warning: the next

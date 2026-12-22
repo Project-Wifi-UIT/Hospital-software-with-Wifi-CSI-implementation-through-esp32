@@ -189,7 +189,7 @@ public sealed class MonitorPage : UserControl, IStudioPage
     private void UpdateRecording()
     {
         Recording.UpdateState();
-        if (host.Session?.Mode == ResearchMode.Live)
+        if (!host.LanView && host.Session?.Mode == ResearchMode.Live)
         {
             if (Recording.Parent == null) header.Controls.Add(Recording);
         }
