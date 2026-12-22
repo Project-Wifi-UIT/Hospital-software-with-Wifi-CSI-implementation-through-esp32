@@ -22,7 +22,7 @@ internal sealed class LanCameraBridge : IAsyncDisposable
         {
             if (!Verify(directory, hash, opened)) return;
             var owner = new PipeBackend(new BridgeOptions(options.Python,
-                Path.Combine(directory, "bridge.py"), options.ResearchRoot), ResearchMode.Live);
+                Path.Combine(directory, "bridge.py"), options.ResearchRoot) { WarmCamera = true }, ResearchMode.Live);
             Task startup;
             lock (gate)
             {

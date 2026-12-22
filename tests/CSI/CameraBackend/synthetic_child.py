@@ -19,6 +19,26 @@ def guard(event, _):
 sys.addaudithook(guard)
 root = Path(sys.argv[2])
 scenario = root.name
+if "CSI_CUDA_CACHE" in os.environ:
+    os.environ["CSI_CUDA_CACHE"] = str(root / "mock-cache")
+
+
+class Compiler:
+    def __init__(self):
+        self.end = time.monotonic() + (27 if scenario == "cold_cuda" else 30)
+        self.returncode = 1 if scenario == "no_cuda" else None
+
+    def poll(self):
+        if time.monotonic() >= self.end:
+            self.returncode = 0
+        return self.returncode
+
+    def kill(self):
+        self.returncode = -1
+
+    def wait(self, timeout):
+        assert self.returncode is not None
+        return self.returncode
 
 
 class Fake:
@@ -37,6 +57,9 @@ class Fake:
                 or (scenario == "cuda_timeout" and self.cuda)):
             self.stopped.wait(6)
             return b""
+        if scenario == "cold_cuda" and not self.count:
+            self.stopped.wait(1.8)
+            self.start = time.monotonic()
         self.count += 1
         if self.stopped.wait(max(0, self.start + self.count / 30 - time.monotonic())):
             return b""
@@ -60,7 +83,16 @@ class Fake:
 
 # Keep production preparation and the launch gate. Replace file access
 # and the process itself to avoid touching any executable.
-def fake_popen(args, **_):
+def fake_popen(args, **kwargs):
+    if "lavfi" in args:
+        assert "dshow" not in args and kwargs["stdout"] == preview.subprocess.DEVNULL
+        assert kwargs["env"]["CUDA_CACHE_PATH"] == str(root / "mock-cache")
+        (root / "warming").touch()
+        return Compiler()
+    if scenario == "warm_cancel":
+        (root / "unexpected_camera").touch()
+    if scenario == "no_cuda":
+        assert "scale_cuda" not in args[args.index("-vf") + 1]
     from vision_csi import room_camera
     return Fake(room_camera, "scale_cuda" in args[args.index("-vf") + 1])
 

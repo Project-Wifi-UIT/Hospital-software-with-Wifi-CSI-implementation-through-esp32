@@ -36,7 +36,7 @@ internal static class Program
         if (args is ["--lan"]) return StudioLauncher.CreateLanView(store);
         BridgeOptions? options = args is ["--python", var python, "--research-root", var root]
             && Path.IsPathFullyQualified(python) && Path.IsPathFullyQualified(root)
-            ? new(python, Path.Combine(AppContext.BaseDirectory, "Bridge", "bridge.py"), root) : null;
+            ? new(python, Path.Combine(AppContext.BaseDirectory, "Bridge", "bridge.py"), root) { WarmCamera = true } : null;
         var factory = new StudioFactory(mode => mode == ResearchMode.Synthetic
             ? new SyntheticBackend()
             : new PipeBackend(options ?? throw new NotSupportedException(), mode), options != null);

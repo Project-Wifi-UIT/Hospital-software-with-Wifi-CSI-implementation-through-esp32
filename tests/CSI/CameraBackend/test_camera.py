@@ -52,6 +52,26 @@ class Tests(unittest.TestCase):
                 self.assertEqual("scale_cuda=640:360" in filters, cuda)
                 self.assertIn("scale=160:90:flags=area,format=gray", filters)
 
+    def test_warmup_cancelled_before_launch(self):
+        cancelled = threading.Event()
+        cancelled.set()
+        owner = preview.Preview(None, None, None, cancelled, 0, threading.Condition())
+        with patch.dict(preview.os.environ, CSI_CUDA_CACHE="synthetic"), patch.object(Path, "mkdir"), \
+             patch.object(preview, "safe"), patch.object(preview.subprocess, "Popen") as spawn:
+            self.assertFalse(owner.warm_cuda(self.api))
+            spawn.assert_not_called()
+
+    def test_compiler_timeout_reaps_before_fallback(self):
+        owner = preview.Preview(None, None, None, threading.Event(), 0, threading.Condition())
+        with patch.dict(preview.os.environ, CSI_CUDA_CACHE="synthetic"), patch.object(Path, "mkdir"), \
+             patch.object(preview, "launch") as launch, patch.object(preview.time, "monotonic", side_effect=[0, 29.99, 30]):
+            process = launch.return_value
+            process.poll.return_value = None
+            self.assertFalse(owner.warm_cuda(self.api))
+            process.kill.assert_called_once()
+            process.wait.assert_called_once()
+            self.assertFalse(owner.cleanup_error)
+
     def test_withdrawal_during_launch_preparation(self):
         from unittest.mock import Mock
         for attempt in (1, 2):
@@ -92,6 +112,9 @@ class Tests(unittest.TestCase):
                     finally:
                         resume.set()
                         worker.join(3)
+                        session.preview.join(3)
+                    self.assertFalse(session.preview.is_alive())
+                    self.assertEqual([reply["code"] for reply in session.replies], ["cancelled"])
                     self.assertFalse(timed_out.is_set())
                     self.assertFalse(worker.is_alive())
                     popen.assert_not_called()

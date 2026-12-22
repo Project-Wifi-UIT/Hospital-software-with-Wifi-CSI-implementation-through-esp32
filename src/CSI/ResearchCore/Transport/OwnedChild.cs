@@ -30,7 +30,7 @@ internal sealed class OwnedChild : IDisposable
             var limits = new ExtendedLimits { Flags = 0x2000 }; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
             Check(!job.IsInvalid && SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf<ExtendedLimits>()));
             Pipe = CreateServer(name);
-            process = Launch(exe, script, name, root);
+            process = Launch(exe, script, name, root, options.WarmCamera);
         }
         catch
         {
@@ -70,7 +70,7 @@ internal sealed class OwnedChild : IDisposable
     }
 
     // Atomic job assignment also covers loss of the host during process creation.
-    private Process Launch(string exe, string script, string name, string root)
+    private Process Launch(string exe, string script, string name, string root, bool warmCamera)
     {
         nuint size = 0;
         InitializeProcThreadAttributeList(0, 1, 0, ref size);
@@ -86,7 +86,10 @@ internal sealed class OwnedChild : IDisposable
             var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Attributes = list };
             var args = $"\"{exe}\" -I -B \"{script}\" {name} \"{Path.TrimEndingDirectorySeparator(root).TrimEnd('\\')}\\.\"";
             // No inherited handles, environment secrets or shell expansion.
-            var env = $"SystemRoot={Environment.GetFolderPath(Environment.SpecialFolder.Windows)}\0\0";
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var cache = warmCamera && Path.IsPathFullyQualified(local) && local[1] == ':'
+                ? "CSI_CUDA_CACHE=" + Path.Combine(local, "Csi", "ResearchStudio", "PreviewCudaCache") + "\0" : "";
+            var env = cache + $"SystemRoot={Environment.GetFolderPath(Environment.SpecialFolder.Windows)}\0\0";
             Check(CreateProcessW(exe, new System.Text.StringBuilder(args), 0, 0, false,
                 0x08080400, env, Path.GetDirectoryName(script)!, ref startup, out var info));
             using var thread = new SafeFileHandle(info.Thread, true);

@@ -33,17 +33,21 @@ def server(handle):
     return pid.value
 
 
-def launch(api, cuda, cancelled, gate, authorize=None):
+def launch(api, cuda, cancelled, gate, authorize=None, *, probe=False):
     # The isolated child has no PATH. Only accept a locally provisioned
     # executable beside the trusted bridge, never one in the study directory.
     executable = Path(__file__).with_name("ffmpeg.exe")
     safe(executable)
-    args = api.command(["-threads", "1", "-f", "dshow", "-i", "video=" + api.HP], cuda)
+    source = (["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=15:duration=0.2"]
+              if probe else ["-threads", "1", "-f", "dshow", "-i", "video=" + api.HP])
+    args = api.command(source, cuda)
     args[0] = str(executable)
     # Studio has an explicit session lifetime instead of the CLI's 150 s trial.
     limit = args.index("-t")
     del args[limit:limit + 2]
     env = {"SystemRoot": os.environ["SystemRoot"]}
+    if cuda and os.environ.get("CSI_CUDA_CACHE"):
+        env["CUDA_CACHE_PATH"] = os.environ["CSI_CUDA_CACHE"]
     # Session.accept and Session.close revoke under the same condition.
     # Keep preparation outside it, then authorize and create as a single step.
     with gate:
@@ -52,7 +56,8 @@ def launch(api, cuda, cancelled, gate, authorize=None):
         if authorize:
             authorize()
         return subprocess.Popen(args, creationflags=subprocess.CREATE_NO_WINDOW, env=env,
-                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL if probe else subprocess.PIPE,
+                                stderr=subprocess.DEVNULL)
 
 
 class Capture:
@@ -111,11 +116,22 @@ class Preview(threading.Thread):
         self.sources, self.control, self.name = sources, control, name
         self.cancelled, self.origin, self.gate = cancelled, origin, gate
         self.ready = threading.Event()
+        self.on_ready = None
         self.code = "unavailable"
         self.cleanup_error = False
         self.received = False
         self._capture = None
         self.authorize = None
+
+    def signal_ready(self):
+        # Only the preview thread publishes readiness. Calibration waits on
+        # the event directly, while previewStart owes exactly one reply.
+        if self.ready.is_set():
+            return
+        self.ready.set()
+        callback, self.on_ready = self.on_ready, None
+        if callback:
+            callback(self.code)
 
     def health(self):
         return "running" if self.is_alive() and self.code == "ok" and not self.cancelled.is_set() else "unavailable"
@@ -129,6 +145,33 @@ class Preview(threading.Thread):
                         and time.monotonic() - capture.scores[-1] <= .32):
                     return capture.scores[-1], capture.change
 
+    def warm_cuda(self, api):
+        # Prime the same resize filter on generated pixels before opening DirectShow.
+        # The isolated interpreter has no inherited NVIDIA profile/cache settings.
+        cache = os.environ.get("CSI_CUDA_CACHE")
+        if not cache:
+            return True
+        try:
+            Path(cache).mkdir(parents=True, exist_ok=True)
+            process = launch(api, True, self.cancelled, self.gate, self.authorize, probe=True)
+        except OSError:
+            return False
+        if process is None:
+            return False
+        try:
+            end = time.monotonic() + 30
+            while process.poll() is None:
+                if self.cancelled.wait(.04) or time.monotonic() >= end:
+                    return False
+            return process.returncode == 0
+        finally:
+            try:
+                if process.poll() is None:
+                    process.kill()
+                process.wait(timeout=1)
+            except (OSError, subprocess.TimeoutExpired):
+                self.cleanup_error = True
+
     def run(self):
         handle = None
         try:
@@ -140,8 +183,8 @@ class Preview(threading.Thread):
             from vision_csi import room_camera
             # Try the real CUDA filter once. Only retry before publishing
             # anything, and only after the first process has been reaped.
-            for cuda in (True, False):
-                if self.cancelled.is_set():
+            for cuda in ((True, False) if self.warm_cuda(room_camera) else (False,)):
+                if self.cleanup_error or self.cancelled.is_set():
                     break
                 try:
                     self.attempt(room_camera, cuda, handle)
@@ -154,7 +197,7 @@ class Preview(threading.Thread):
         finally:
             if handle is not None:
                 win.CloseHandle(handle)
-            self.ready.set()
+            self.signal_ready()
 
     def attempt(self, api, cuda, handle):
         capture = Capture(api, cuda)
@@ -172,7 +215,9 @@ class Preview(threading.Thread):
             sent = 0
             previous_us = -1
             while not self.cancelled.is_set():
-                if time.monotonic() - last > 1.5:
+                # DirectShow device negotiation can itself take over 1.5 s.
+                first = not sent and os.environ.get("CSI_CUDA_CACHE")
+                if time.monotonic() - last > (3.0 if first else 1.5):
                     return
                 if not capture.updated.wait(.04):
                     continue
@@ -196,7 +241,7 @@ class Preview(threading.Thread):
                 sent += 1
                 self._capture = capture
                 self.code = "ok"
-                self.ready.set()
+                self.signal_ready()
         finally:
             self._capture = None
             try:

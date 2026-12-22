@@ -47,6 +47,10 @@ Remove the setting and restart Studio to disable camera support.
 
 In Live mode, open **Camera**, obtain consent, check the preview consent box and
 choose **Start**. The fixed HP True Vision FHD camera opens only for this preview.
+Before the camera opens, Studio tests CUDA scaling on generated frames for up to
+30 seconds. NVIDIA caches compiled kernels under `%LOCALAPPDATA%/Csi/ResearchStudio/PreviewCudaCache`.
+This cache contains no camera frames. If GPU initialization fails, Studio tries CPU
+preview before showing the first frame. The badge identifies the active backend.
 Escape, emergency stop, unchecking consent or leaving Camera stops it. Closing the
 session also releases the camera. No microphone, video file or calibration recording
 is enabled. Return to Monitor to see the ongoing radio feed.

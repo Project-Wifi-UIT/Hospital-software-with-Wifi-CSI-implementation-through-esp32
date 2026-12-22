@@ -15,7 +15,7 @@ var script = Path.GetFullPath("tests/CSI/CameraBackend/synthetic_child.py");
 var pixels = new byte[PreviewSession.FrameSize];
 try
 {
-    foreach (var name in new[] { "cleanup_overlap_cancel", "cleanup_overlap_stop", "overlap_cancel", "overlap_stop",
+    foreach (var name in new[] { "warm_cancel", "cold_cuda", "no_cuda", "cleanup_overlap_cancel", "cleanup_overlap_stop", "overlap_cancel", "overlap_stop",
                                  "cleanup_cancel", "cleanup", "cleanup_shutdown",
                                  "fallback", "cuda", "pending", "failed", "stall", "silent",
                                  "malformed", "duplicate", "disconnect", "shutdown", "cuda_timeout", "slow" })
@@ -28,9 +28,17 @@ try
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(Path.Combine(args[1], file), destination);
         }
-        var backend = new PipeBackend(new(args[0], script, folder.FullName), ResearchMode.Live);
+        var backend = new PipeBackend(new(args[0], script, folder.FullName)
+            { WarmCamera = name is "warm_cancel" or "cold_cuda" or "no_cuda" }, ResearchMode.Live);
+        if (name is "cold_cuda" or "cuda")
+        {
+            var budget = (TimeSpan)typeof(PipeBackend).GetProperty("CalibrationStartup",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(backend)!;
+            Check(budget == TimeSpan.FromSeconds(name == "cold_cuda" ? 61 : 45),
+                $"{name} calibration allows radio readiness and first frame");
+        }
         var camera = backend.Preview;
-        using var timeout = new CancellationTokenSource(12000);
+        using var timeout = new CancellationTokenSource(name == "cold_cuda" ? 45000 : 12000);
         var ct = timeout.Token;
         async Task Until(Func<bool> predicate)
         {
@@ -59,13 +67,21 @@ try
             }
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var start = camera.StartAsync(true, lifetime.Token);
-            if (name == "pending")
+            if (name is "cold_cuda" or "warm_cancel")
+                await Until(() => File.Exists(Path.Combine(folder.FullName, "warming")));
+            if (name == "cold_cuda")
             {
-                await Task.Delay(300, ct);
+                Check(await Health() == "unavailable" && !start.IsCompleted, "health served during warmup");
+            }
+            if (name is "pending" or "warm_cancel")
+            {
+                if (name == "pending") await Task.Delay(300, ct);
                 lifetime.Cancel();
                 try { await start; throw new Exception("missing cancellation"); }
                 catch (OperationCanceledException) { Check(true, "pending cancellation"); }
                 Check((await camera.StopAsync()).Ok && await Health() == "off", "pending drained");
+                if (name == "warm_cancel")
+                    Check(!File.Exists(Path.Combine(folder.FullName, "unexpected_camera")), "no device launch on warmup cancellation");
                 continue;
             }
             var result = await start;
@@ -81,6 +97,12 @@ try
                 await Until(() => camera.Status.State is "stalled" or "unavailable");
                 Check(!camera.TryCopyLatest(pixels, out _), $"{name} stale frame discarded");
                 if (name is "silent" or "stall") Check(camera.Status.State == "stalled", "pipe watchdog");
+                continue;
+            }
+            if (name == "cold_cuda")
+            {
+                Check(camera.Status.Backend == "cuda", "27-second cold CUDA compile plus device startup");
+                Check((await camera.StopAsync()).Ok && await Health() == "off", "cold camera released");
                 continue;
             }
             if (name == "cuda_timeout")
@@ -127,7 +149,7 @@ try
             Check(await Health() == "running", "exact health shape");
             await Until(() => camera.Status.PreviewFps > 0 && camera.Status.ScoreHz > 0);
             Check(camera.TryCopyLatest(pixels, out var snapshot) &&
-                  snapshot.Backend == (name == "fallback" ? "cpu" : "cuda") &&
+                  snapshot.Backend == (name is "fallback" or "no_cuda" ? "cpu" : "cuda") &&
                   pixels.Length == 691200 && pixels[0] == 17 && pixels[1] == 28 && pixels[^1] == 39,
                   $"{name} RGB24 and actual backend");
             Check(snapshot.ScoreHz is > 7 and <= 12 && snapshot.PreviewFps > 15,

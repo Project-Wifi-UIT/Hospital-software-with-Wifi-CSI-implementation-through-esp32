@@ -37,6 +37,11 @@ public sealed class PipeBackend : IResearchBackend
     private Guid? publishedRound;
     private string? failure;
     private Call? stop;
+    // Only first-frame startup may wait for cold CUDA kernel compilation.
+    // Stop requests and a stalled running stream retain their short deadlines.
+    internal TimeSpan PreviewStartup => options.WarmCamera ? TimeSpan.FromSeconds(41) : Deadline;
+    // A calibration round waits for radio readiness before starting the preview.
+    internal TimeSpan CalibrationStartup => options.WarmCamera ? TimeSpan.FromSeconds(20) + PreviewStartup : TimeSpan.FromSeconds(45);
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
 
     public PipeBackend(BridgeOptions options) : this(options, ResearchMode.Offline) { }
@@ -330,7 +335,7 @@ public sealed class PipeBackend : IResearchBackend
                 lock (gate)
                     if (!closing && pending.ContainsKey(call.Id)) BeginClose("timeout");
             }, null, name is "datasetList" or "datasetDetails" or "datasetExport" or "modelEvaluate" or "replayWindows" or "datasetWithdraw"
-                ? TimeSpan.FromMinutes(2) : Deadline, Timeout.InfiniteTimeSpan);
+                ? TimeSpan.FromMinutes(2) : name == "previewStart" ? PreviewStartup : Deadline, Timeout.InfiniteTimeSpan);
         wake.Writer.TryWrite(true);
         return call;
     }

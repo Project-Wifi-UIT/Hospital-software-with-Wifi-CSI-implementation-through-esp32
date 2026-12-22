@@ -306,7 +306,7 @@ public sealed class PreviewSession
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         try
         {
-            deadline.CancelAfter(run.Round == null ? 5000 : 45000);
+            deadline.CancelAfter(run.Round == null ? owner.PreviewStartup : owner.CalibrationStartup);
             await run.Pipe.WaitForConnectionAsync(deadline.Token).ConfigureAwait(false);
             PreviewPipe.Verify(control, run.Pipe);
             while (!token.IsCancellationRequested)

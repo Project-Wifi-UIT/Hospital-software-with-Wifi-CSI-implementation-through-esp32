@@ -300,9 +300,18 @@ class Session:
                 if self.preview and self.preview.is_alive():
                     return self.reply(msg, "busy")
                 self.preview = Preview(self.sources, self.pipe, data["pipe"], cancelled, self.start, self.cv)
+                # Keep the request active until the first frame or failure. The
+                # command worker must still service health and stop during JIT.
+                def complete(code):
+                    with self.cv:
+                        del self.active[msg["id"]]
+                        if not self.closed:
+                            self.replies.append(self.reply(msg, "cancelled" if cancelled.is_set() else code))
+                            self.cv.notify_all()
+
+                self.preview.on_ready = complete
                 self.preview.start()
-            self.preview.ready.wait()
-            return self.reply(msg, self.preview.code)
+            return None
         if name == "syntheticStart":
             if self.mode != "synthetic":
                 return self.reply(msg, "denied")
@@ -366,6 +375,8 @@ class Session:
                 msg = self.work.popleft()
                 _, cancelled = self.active[msg["id"]]
             result = self.execute(msg, cancelled)
+            if result is None and msg["name"] == "previewStart":
+                continue  # The preview thread publishes the reply under cv.
             # A cancelled start has no commit. Its owner must unwind (including
             # radio teardown) before subsequent work can claim the same study.
             if (msg["name"] in ("journalStart", "recordingStart") and self.stream
