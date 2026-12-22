@@ -97,7 +97,10 @@ internal sealed partial class CsiForm : Form
             window.Activate();
         };
         header.Controls.Add(research, 0, 4);
-        header.SetColumnSpan(research, 2);
+        radio.Visible = false;
+        radio.TabIndex = 4;
+        radio.Click += async (_, _) => await ToggleRadioAsync();
+        header.Controls.Add(radio, 1, 4);
         header.SizeChanged += (_, _) => receipt.MaximumSize = new Size(
             Math.Max(1, header.ClientSize.Width - header.Padding.Horizontal - receipt.Margin.Horizontal), 0);
         confirmTransfer.TabIndex = 2;
@@ -178,6 +181,9 @@ internal sealed partial class CsiForm : Form
         openingStudio = true;
         try
         {
+            StopRadio();
+            UpdateRadioButton();
+            if (!await released || stopped || !CheckLogin() || ExpireIfDue()) return null;
             await RefreshAsync();
             if (!CheckLogin() || ExpireIfDue() || !HasStudioAccess() ||
                 !ConsoleSnapshot.SameScope(scope, displayed!.Access)) return null;
@@ -185,14 +191,17 @@ internal sealed partial class CsiForm : Form
             {
                 studioHasPair = HasRadioPair(displayed);
                 studio = studioHasPair ? StudioLauncher.CreateLanView(store) : StudioLauncher.CreateSynthetic(store);
+                ObserveStudio(studio);
             }
             return studio;
         }
-        finally { openingStudio = false; }
+        finally { openingStudio = false; if (!stopped) UpdateRadioButton(); }
     }
 
     private void RevokeStudio()
     {
+        StopRadio();
+        radio.Visible = false;
         research.Visible = false;
         var window = studio;
         studio = null;
@@ -232,12 +241,14 @@ internal sealed partial class CsiForm : Form
         }
         if (dialog is DeviceDialog prompt && !prompt.StillEligible(snapshot)) prompt.Close();
         if (displayed != null && (!ConsoleSnapshot.SameScope(displayed.Access, snapshot.Access) ||
-            studio != null && studioHasPair != HasRadioPair(snapshot)))
+            studio != null && studioHasPair != HasRadioPair(snapshot) ||
+            !HasRadioPair(snapshot) && (receiver != null || preparing != null)))
             RevokeStudio();
         displayed = snapshot;
         if (snapshot.Fleet is { } nodes) fleet.Bind(snapshot.Access, nodes, transport);
         else clinical.Bind(snapshot.Access, snapshot.Rooms, transport);
         research.Visible = HasStudioAccess();
+        UpdateRadioButton();
         status.Visible = false;
         if (snapshot.Access.Fleet) fleet.Visible = true;
         else clinical.Visible = true;
@@ -307,6 +318,7 @@ internal sealed partial class CsiForm : Form
     private async Task TickAsync()
     {
         if (!CheckLogin() || ExpireIfDue()) return;
+        UpdateRadioButton();
         if (displayed is { } data)
         {
             var age = clock.GetElapsedTime(data.Started);

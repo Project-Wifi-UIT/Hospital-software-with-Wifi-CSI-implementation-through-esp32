@@ -3,6 +3,16 @@ namespace Csi.Research.Studio;
 /// <summary>Shared page composition for the desktop executable and the hospital console.</summary>
 public static class StudioLauncher
 {
+    // Radio only. The dashboard cannot instantiate the preview or any recording commands.
+    public static async Task<StudioSession?> PrepareFleetReceiverAsync(Form owner, CancellationToken ct)
+    {
+        var options = LanViewOptions.Load();
+        if (options == null || !await LanPort.EnsureAsync(owner, true, ct) || ct.IsCancellationRequested)
+            return null;
+        return new StudioSession(SynchronizationContext.Current!, ResearchMode.Live,
+            _ => new LanViewBackend(options with { CameraFfmpegSha256 = null }));
+    }
+
     public static StudioWindow CreateSynthetic(StudioSettingsStore store) =>
         Create(store, new StudioFactory(_ => new SyntheticBackend()), null);
 

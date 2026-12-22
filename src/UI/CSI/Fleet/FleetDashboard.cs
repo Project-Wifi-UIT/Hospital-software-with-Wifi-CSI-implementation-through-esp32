@@ -600,6 +600,20 @@ internal sealed class FleetDashboard : UserControl, ICsiWrap
         errorCard.SetValue("Lỗi gửi", errors.ToString(), "tổng bộ đếm của fleet");
     }
 
+    private FleetRadio? radio;
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal FleetRadio? Radio
+    {
+        get => radio;
+        set
+        {
+            if (radio == value) return;
+            radio = value;
+            if (radio == null && !IsDisposed && !Disposing) ApplyFreshness(lastTotalAge);
+        }
+    }
+
     private void ApplyFreshness(TimeSpan total)
     {
         var fleet = currentFleet;
@@ -615,18 +629,28 @@ internal sealed class FleetDashboard : UserControl, ICsiWrap
             return;
         }
 
-        int live = 0, counted = 0;
+        int live = 0, counted = 0, local = 0;
         foreach (var view in views.Values)
         {
             counted++;
             var (text, tone) = FreshnessText(view.Node, fleet.ServerUtc, total);
+            var sample = view.Node is { Room: "WardA-101", Pending: false, Retired: false }
+                ? Radio?.Current(view.Node.Device) : null;
+            view.Card.ShowRadio(view.Node, sample);
+            if (sample != null)
+            {
+                local++;
+                text = $"Trực tiếp LAN · {sample.Packets:N0} gói";
+                tone = CsiTone.Live;
+            }
             view.Card.Freshness.SetStatus(text, tone);
             if (tone == CsiTone.Live) live++;
             UpdateActionVisibility(view);
         }
 
-        liveCard.SetValue("Đang đồng bộ", live.ToString(), "trong 30 giây");
-        fleetFreshness.SetStatus(FleetFreshnessText(live, counted), FleetFreshnessTone(live, counted));
+        liveCard.SetValue("Đang đồng bộ", live.ToString(), local > 0 ? $"{local} qua LAN" : "trong 30 giây");
+        fleetFreshness.SetStatus(local > 0 ? $"Trực tiếp LAN · {local}/2 thiết bị" : FleetFreshnessText(live, counted),
+            local > 0 ? (local == 2 ? CsiTone.Live : CsiTone.Warning) : FleetFreshnessTone(live, counted));
         ApplyHeaderViewport();
     }
 

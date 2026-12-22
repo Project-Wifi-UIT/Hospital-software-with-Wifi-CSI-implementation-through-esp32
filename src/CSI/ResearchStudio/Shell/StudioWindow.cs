@@ -928,6 +928,7 @@ public sealed class StudioWindow : Form, IStudioNavigation
 
     // Test hooks.
     internal bool LanView => factory.LanView;
+    public bool IsLanLive => factory.LanView && session is { Mode: ResearchMode.Live, State: StudioState.Running };
     internal StudioSession? Session => session;
     internal OverviewPage Overview => overview;
     internal NavigationRail Rail => rail;

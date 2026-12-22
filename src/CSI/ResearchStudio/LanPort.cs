@@ -69,9 +69,11 @@ internal static class LanPort
         }
     }
 
-    internal static async Task<bool> EnsureAsync(StudioWindow window, CancellationToken ct)
+    internal static Task<bool> EnsureAsync(StudioWindow window, CancellationToken ct)
+        => EnsureAsync(window, window.Settings.Language == StudioLanguage.Vietnamese, ct);
+
+    internal static async Task<bool> EnsureAsync(Form window, bool vi, CancellationToken ct)
     {
-        bool vi = window.Settings.Language == StudioLanguage.Vietnamese;
         bool Confirm() => MessageBox.Show(window, vi
             ? "Windows đang dành riêng cổng UDP 55101. Cho phép sửa với quyền quản trị? WinNAT sẽ khởi động lại và có thể tạm ngắt mạng máy ảo và container."
             : "Windows reserved UDP 55101. Repair it with administrator access? Restarting WinNAT may briefly interrupt networking for virtual machines and containers.",

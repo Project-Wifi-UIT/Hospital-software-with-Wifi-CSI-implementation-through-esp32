@@ -12,6 +12,17 @@ Keep the console open. Changing appointments, losing access, or closing the cons
 disposes the hosted Studio. The console refreshes every 10 seconds and expires a fleet view
 after 30 seconds if the server cannot renew it.
 
+On the acquisition PC, sign in through the private Hospital App as the device technician.
+When both active ESP32-S3 receivers are assigned to WardA-101, select **Xem CSI trực tiếp**
+on the dashboard. The two cards show local packet totals, packets per second and signal
+strength in dBm. Rates appear after the first full second. A receiver that goes silent
+for two seconds loses its LAN reading. Server upload counts are independent of local packets.
+Select **Dừng CSI trực tiếp** to stop. This view starts neither camera nor recording.
+
+Opening Research Studio stops the dashboard listener before handing over UDP 55101.
+In Studio's Live mode the dashboard follows the same session. Closing Studio returns
+control to the dashboard, where the operator can start another live session.
+
 The Hospital App starts Studio in Synthetic mode. On the provisioned acquisition PC,
 an ESP32 engineer managing both active WardA-101 receivers can select **Diagnostics → Live**
 and open **Monitor**. Losing either receiver from the authorized fleet closes the window.

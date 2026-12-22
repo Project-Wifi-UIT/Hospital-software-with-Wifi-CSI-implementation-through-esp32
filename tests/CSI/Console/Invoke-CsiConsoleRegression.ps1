@@ -418,6 +418,16 @@ try {
                 if ($scenario -eq 'revoked') { $r[$privatePath] = '403' }
                 if ($scenario -eq 'late') { $handler.Delay = $fleetPath }
                 $start = $handler.Calls.Count
+                if ($scenario -eq 'pair') {
+                    $fake = [Csi.Research.Studio.StudioSession].GetConstructors($flags)[0].Invoke(
+                        @([Threading.SynchronizationContext]::new(),[Csi.Research.ResearchMode]::Live,$null))
+                    $formType.GetField('receiver',$flags).SetValue($form,$fake)
+                    Wait-Result ($formType.GetMethod('ToggleRadioAsync',$flags).Invoke($form,@()))
+                    Assert-Console ($fake.State -eq 'Stopped' -and $null -eq (Read-Field $form receiver)) 'stop drains the dashboard receiver'
+                    $other = [Csi.Research.Studio.StudioSession].GetConstructors($flags)[0].Invoke(
+                        @([Threading.SynchronizationContext]::new(),[Csi.Research.ResearchMode]::Live,$null))
+                    $formType.GetField('receiver',$flags).SetValue($form,$other)
+                }
                 $open = $prepare.Invoke($form,@($store))
                 if ($scenario -eq 'late') {
                     Assert-Console (!$open.IsCompleted) 'Studio waits for fresh fleet result'
@@ -440,9 +450,52 @@ try {
                 if ($scenario -eq 'pair') {
                     Assert-Console (Read-Field $form studioHasPair) 'both assigned receivers qualify for LAN'
                     Assert-Console (!$factory.IsAvailable('Offline')) 'LAN cannot browse recordings'
+                    Assert-Console ($other.State -eq 'Stopped' -and $null -eq (Read-Field $form receiver)) 'Studio handoff releases dashboard session'
+                    Assert-Console (!$studio.IsLanLive) 'synthetic session cannot report live device readings'
+                    # Inject the actual Studio contract. No physical receiver or camera.
+                    $panel = Read-Field $form fleet
+                    $meter = [Activator]::CreateInstance($ui.GetType('HospitalUsers.Forms.FleetRadio'),$flags,$null,@($clock),$null)
+                    $property = $panel.GetType().GetProperty('Radio',$flags)
+                    $property.SetValue($panel,$meter)
+                    $cards = Read-Field $panel views
+                    $one = Read-Field $cards['esp32s3-01'] Card
+                    $two = Read-Field $cards['esp32s3-02'] Card
+                    $session = [guid]::NewGuid()
+                    $link1 = [Csi.Research.LinkSample]::new('esp32s3-02','esp32s3-01',10,$null,-42,2,50)
+                    $link2 = [Csi.Research.LinkSample]::new('esp32s3-01','esp32s3-02',11,$null,-55,3,48)
+                    function Add-RadioSample($seq,$links) {
+                        $batch = [Collections.Immutable.ImmutableArray]::CreateRange[Csi.Research.LinkSample]([Csi.Research.LinkSample[]]$links)
+                        $frame = [Csi.Research.Studio.StudioSignal]::new($session,$seq,$seq*1000000L,$batch,$null,'CSI',$null)
+                        $meter.GetType().GetMethod('Add',$flags).Invoke($meter,@($frame))
+                    }
+                    Add-RadioSample 0 @($link1,$link2)
+                    $clock.Milliseconds += 1000
+                    Add-RadioSample 1 @($link1,$link2)
+                    Add-RadioSample 1 @($link1,$link2)
+                    $panel.UpdateFreshness([timespan]::FromSeconds(1))
+                    Assert-Console ($one.Freshness.AccessibleDescription -match 'LAN · 100 gói' -and
+                        $one.AccessibleDescription -match '50[.,]0 gói/s · -42[.,]0 dBm') 'first receiver counts unique batches and shows its rate'
+                    Assert-Console ($two.Freshness.AccessibleDescription -match 'LAN · 96 gói' -and
+                        $two.AccessibleDescription -match '48[.,]0 gói/s · -55[.,]0 dBm') 'second receiver has independent readings'
+                    Wait-Result (Invoke-Refresh)
+                    Assert-Console ($one.AccessibleDescription -match 'Máy chủ: 0' -and
+                        $one.Freshness.AccessibleDescription -match 'LAN') 'refresh preserves live data without inventing uploads'
+                    $clock.Milliseconds += 1000
+                    Add-RadioSample 2 @($link2)
+                    $clock.Milliseconds += 1000
+                    $panel.UpdateFreshness([timespan]::FromSeconds(2))
+                    Assert-Console ($one.Freshness.AccessibleDescription -notmatch 'LAN' -and
+                        $one.AccessibleDescription -notmatch 'dBm' -and
+                        $two.Freshness.AccessibleDescription -match 'LAN') 'silence expires each receiver independently'
+                    $session = [guid]::NewGuid()
+                    Add-RadioSample 0 @($link1)
+                    $panel.UpdateFreshness([timespan]::FromSeconds(2))
+                    Assert-Console ($one.Freshness.AccessibleDescription -match 'LAN · 50 gói' -and
+                        $two.Freshness.AccessibleDescription -notmatch 'LAN') 'new session discards previous totals'
                     $r[$fleetPath] = $pair
                     Wait-Result (Invoke-Refresh)
                     Assert-Console ($studio.IsDisposed -and $null -eq (Read-Field $form studio)) 'loss of one receiver closes Studio'
+                    Assert-Console ($null -eq $property.GetValue($panel)) 'losing pair clears LAN measurements'
                     continue
                 }
                 Assert-Console ($factory.IsAvailable('Synthetic') -and !$factory.IsAvailable('Live') -and

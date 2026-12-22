@@ -56,6 +56,24 @@ internal sealed class DeviceStatusCard : CsiCard
         AccessibleDescription = $"{link.Text}. {counters.Text}";
     }
 
+    private bool showingRadio;
+
+    internal void ShowRadio(NodeHealth node, FleetRadio.Receiver? sample)
+    {
+        if (sample == null)
+        {
+            if (showingRadio) Bind(node);
+            showingRadio = false;
+            return;
+        }
+        showingRadio = true;
+        var rate = sample.Rate is double hz ? $"{hz:0.0} gói/s" : "Đang đo";
+        var signal = sample.Rssi is double dbm ? $" · {dbm:0.0} dBm" : "";
+        link.Text = $"{node.Room} · {rate}{signal}";
+        counters.Text = $"Máy chủ: {node.Uploads} lượt gửi · {node.Errors} lỗi";
+        AccessibleDescription = $"{link.Text}. {counters.Text}";
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)
