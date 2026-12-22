@@ -435,6 +435,12 @@ public sealed class StudioWindow : Form, IStudioNavigation
             if (closing || shutdownRequested || disposed) return false;
             OnSessionUpdated(new StudioSnapshot(clean ? StudioState.Stopped : StudioState.CleanupIncomplete, [], dropped));
             if (!clean || closing || shutdownRequested || disposed) return false;
+            // Release our previous receiver before checking for an exclusive bind.
+            if (mode == ResearchMode.Live && factory.LanView)
+            {
+                if (!await LanPort.EnsureAsync(this, shutdownSignal.Token) ||
+                    closing || shutdownRequested || disposed) return false;
+            }
             StartMode(mode);
             return !shutdownRequested && !closing && !disposed;
         }

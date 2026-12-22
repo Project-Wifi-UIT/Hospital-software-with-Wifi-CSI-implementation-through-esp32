@@ -392,6 +392,7 @@ try {
     Assert-Console ($handler.Peak -eq 1 -and $handler.Writes -eq 3 -and !$handler.Active) 'exactly three fake remaps, no overlapping or pending requests'
     # Exercise the real Studio composition without opening a visible window or the user profile.
     $hosted = [Reflection.Assembly]::LoadFrom((Join-Path $bin HostedStudio.dll))
+    Assert-Console ($hosted.GetManifestResourceNames() -contains "LanPort.ps1") "hosted LAN repair is packaged"
     $scratch = [IO.Directory]::CreateTempSubdirectory('studio-console-')
     $store = [Activator]::CreateInstance($hosted.GetType('Csi.Research.Studio.StudioSettingsStore'), @($scratch.FullName))
     $prepare = $formType.GetMethod('PrepareStudioAsync',$flags)

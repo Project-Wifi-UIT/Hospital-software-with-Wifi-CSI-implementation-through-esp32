@@ -28,6 +28,17 @@ WSSEC1 registry stays in the research checkout. No credentials belong in the JSO
 The PC must own 192.168.1.100 on the private router and receive UDP 55101 from
 esp32s3-01 (.11) and esp32s3-02 (.12). The application makes no firewall changes.
 
+Both the engineer console and standalone LAN view check the exclusive UDP bind
+on each switch to Live. If Windows dynamically reserved 55101, Studio offers a
+one-time repair. Approve only when a brief interruption to virtual machine or
+container networking is acceptable. Windows asks for administrator access for
+the built-in repair only. It pauses WinNAT, requests a persistent single-port
+exclusion for UDP 55101, restarts WinNAT and checks the bind as the signed-in
+user. Other applications using the port, a missing local address, disabled
+PowerShell or a denied repair require operator attention. Close other receivers
+and check the address and WinNAT before retrying Live. The repair never changes
+firewall rules, moves device traffic or removes existing exclusions.
+
 The viewer authenticates packets, stores only replay counters in lan-replay.sqlite3,
 and plots per-direction averages of nonzero CSI magnitudes, their within-packet spread,
 RSSI and packet counts in roughly 100 ms intervals. It omits invalid first words.

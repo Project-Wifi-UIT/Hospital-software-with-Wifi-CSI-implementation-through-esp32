@@ -142,6 +142,7 @@ internal static partial class SwitchChecks
         var selection = new DatasetSelection(new string('a',64), new string('b',64));
         DatasetInfo listed = new(selection,"verified",3,false,2,
             [new("train","train",18,18,6,6,6), new("validation","train",18,18,6,6,6)]);
+        await CheckLanPortAsync();
         await Picker(listed, ct);
         await ReentrantRelease(listed, ct);
         int clears = 0, binds = 0;

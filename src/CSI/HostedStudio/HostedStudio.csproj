@@ -14,5 +14,6 @@
     <EmbeddedResource Include="../Bridge/research_sources.py" LogicalName="research_sources.py" />
     <EmbeddedResource Include="../Bridge/sources.sha256" LogicalName="sources.sha256" />
     <EmbeddedResource Include="../ResearchStudio/lan_view.py" LogicalName="lan_view.py" />
+    <EmbeddedResource Include="../ResearchStudio/LanPort.ps1" LogicalName="LanPort.ps1" />
   </ItemGroup>
 </Project>

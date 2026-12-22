@@ -12,6 +12,7 @@
     <EmbeddedResource Include="../Bridge/bridge.py;../Bridge/protocol.py;../Bridge/camera_preview.py" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Bridge/research_sources.py" LogicalName="research_sources.py" />
     <EmbeddedResource Include="../Bridge/sources.sha256" LogicalName="sources.sha256" />
+    <EmbeddedResource Include="LanPort.ps1" LogicalName="LanPort.ps1" />
     <EmbeddedResource Include="../ResearchStudio/lan_view.py" LogicalName="lan_view.py" />
     <Content Include="../Bridge/*.py;../Bridge/sources.sha256" Link="Bridge/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
