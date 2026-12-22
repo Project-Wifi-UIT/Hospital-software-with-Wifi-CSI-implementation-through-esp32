@@ -3,6 +3,7 @@
 using System.Text.Json;
 using HospitalUsers.Models;
 using HospitalUsers.Services;
+using HospitalUsers.UI;
 
 namespace HospitalUsers.Forms;
 
@@ -131,7 +132,7 @@ public partial class AdminDashboardForm : AppForm
     protected override void ApplyDpiScale()
     {
         base.ApplyDpiScale();
-        ScaleDataGridView(grdLogs, Math.Max(1f, DeviceDpi / 96f), header96: 40, row96: 36);
+        ScaleDataGridView(grdLogs, Math.Max(1f, DeviceDpi / 96f), header96: 42, row96: 40);
         ApplyResponsiveLayout();
     }
 
@@ -312,29 +313,29 @@ public partial class AdminDashboardForm : AppForm
             bool critical = string.Equals(log.Severity, "CRITICAL", StringComparison.OrdinalIgnoreCase);
             if (critical)
             {
-                row.DefaultCellStyle.BackColor = Color.FromArgb(255, 238, 240);
-                row.DefaultCellStyle.ForeColor = Red;
+                row.DefaultCellStyle.BackColor = UiTheme.DangerBg;
+                row.DefaultCellStyle.ForeColor = UiTheme.DangerText;
                 row.DefaultCellStyle.Font = boldRowFont;
             }
             else if (string.Equals(log.Severity, "WARNING", StringComparison.OrdinalIgnoreCase))
             {
-                row.Cells["colSeverity"].Style.ForeColor = Color.FromArgb(169, 110, 22);
+                row.Cells["colSeverity"].Style.ForeColor = UiTheme.WarningText;
                 row.Cells["colSeverity"].Style.Font = boldRowFont;
             }
             else
             {
-                row.Cells["colSeverity"].Style.ForeColor = Color.FromArgb(14, 98, 214);
+                row.Cells["colSeverity"].Style.ForeColor = UiTheme.Primary;
             }
 
             if (critical || string.Equals(log.Status, "DENIED", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(log.Status, "FAILED", StringComparison.OrdinalIgnoreCase))
             {
-                row.Cells["colStatus"].Style.ForeColor = Red;
+                row.Cells["colStatus"].Style.ForeColor = UiTheme.DangerText;
                 row.Cells["colStatus"].Style.Font = boldRowFont;
             }
             else if (string.Equals(log.Status, "SUCCESS", StringComparison.OrdinalIgnoreCase))
             {
-                row.Cells["colStatus"].Style.ForeColor = Green;
+                row.Cells["colStatus"].Style.ForeColor = UiTheme.SuccessText;
             }
         }
 
@@ -444,9 +445,10 @@ public partial class AdminDashboardForm : AppForm
         applyingLayout = true;
 
         bool narrow = IsNarrowWindow;
-        int padX = ScalePx(narrow ? 14 : 36);
+        int scrollReserve = Math.Max(ScalePx(20), SystemInformation.VerticalScrollBarWidth);
+        int padX = ScalePx(narrow ? 14 : 20);
         int contentWidth = Content.ClientSize.Width + (Content.VerticalScroll.Visible ? SystemInformation.VerticalScrollBarWidth : 0);
-        int availW = Math.Max(ScalePx(260), contentWidth - padX * 2 - ScalePx(20));
+        int availW = Math.Max(ScalePx(260), contentWidth - padX * 2 - scrollReserve);
 
         pnlHeader.SuspendLayout();
         tblAdminInfo.SuspendLayout();
@@ -531,9 +533,10 @@ public partial class AdminDashboardForm : AppForm
             }
 
             // Thanh tim kiem & loc Log: dung PreferredHeight va SizeButtonToText + Anchor Left|Right de can giua khong cat chu.
-            SizeButtonToText(btnLamMoiLog, 112, 36, horizontalPad96: 22, verticalPad96: 12);
-            Control[] filters = [txtTimKiemLog, cboNguonLog, cboLocMucDo, cboLocTrangThai, btnLamMoiLog];
+            SizeButtonToText(btnLamMoiLog, 92, 36, horizontalPad96: 14, verticalPad96: 10);
+            Control[] filters = [boxTimKiemLog, cboNguonLog, cboLocMucDo, cboLocTrangThai, btnLamMoiLog];
             int filterRowH = Math.Max(ScalePx(44), filters.Max(c => c.PreferredSize.Height) + ScalePx(10));
+            boxTimKiemLog.Height = Math.Max(ScalePx(36), filterRowH - ScalePx(6));
             btnLamMoiLog.Height = filterRowH - ScalePx(6);
             foreach (var control in filters)
             {
@@ -543,17 +546,17 @@ public partial class AdminDashboardForm : AppForm
             }
 
             int ComboWidth(ComboBox combo) => combo.Items.Cast<string>()
-                .Max(item => TextRenderer.MeasureText(item, combo.Font).Width) + ScalePx(38);
+                .Max(item => TextRenderer.MeasureText(item, combo.Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width) + ScalePx(26);
             int sourceW = ComboWidth(cboNguonLog);
             int severityW = ComboWidth(cboLocMucDo);
             int statusW = ComboWidth(cboLocTrangThai);
-            int refreshW = btnLamMoiLog.Width + ScalePx(8);
+            int refreshW = btnLamMoiLog.Width + ScalePx(6);
             tblLogFilters.Controls.Clear();
             tblLogFilters.ColumnStyles.Clear();
             tblLogFilters.RowStyles.Clear();
-            tblLogFilters.SetColumnSpan(txtTimKiemLog, 1);
+            tblLogFilters.SetColumnSpan(boxTimKiemLog, 1);
             tblLogFilters.SetColumnSpan(cboNguonLog, 1);
-            if (!narrow && availW >= sourceW + severityW + statusW + refreshW + ScalePx(112))
+            if (!narrow && availW >= sourceW + severityW + statusW + refreshW + ScalePx(84))
             {
                 tblLogFilters.ColumnCount = 5;
                 tblLogFilters.RowCount = 1;
@@ -570,8 +573,8 @@ public partial class AdminDashboardForm : AppForm
                 tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
                 tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, severityW));
                 tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Math.Max(statusW, refreshW)));
-                tblLogFilters.Controls.Add(txtTimKiemLog, 0, 0);
-                tblLogFilters.SetColumnSpan(txtTimKiemLog, 2);
+                tblLogFilters.Controls.Add(boxTimKiemLog, 0, 0);
+                tblLogFilters.SetColumnSpan(boxTimKiemLog, 2);
                 tblLogFilters.Controls.Add(btnLamMoiLog, 2, 0);
                 tblLogFilters.Controls.Add(cboNguonLog, 0, 1);
                 tblLogFilters.Controls.Add(cboLocMucDo, 1, 1);
@@ -583,7 +586,7 @@ public partial class AdminDashboardForm : AppForm
                 tblLogFilters.RowCount = 3;
                 tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
                 tblLogFilters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-                tblLogFilters.Controls.Add(txtTimKiemLog, 0, 0);
+                tblLogFilters.Controls.Add(boxTimKiemLog, 0, 0);
                 tblLogFilters.Controls.Add(btnLamMoiLog, 1, 0);
                 tblLogFilters.Controls.Add(cboNguonLog, 0, 1);
                 tblLogFilters.SetColumnSpan(cboNguonLog, 2);
@@ -595,7 +598,7 @@ public partial class AdminDashboardForm : AppForm
             tblLogFilters.Location = new Point(padX, pnlAdminInfoCard.Bottom + ScalePx(10));
             tblLogFilters.Size = new Size(availW, filterRowH * tblLogFilters.RowCount);
             pnlHeader.Height = (HasLogs ? tblLogFilters.Bottom : pnlAdminInfoCard.Bottom) + ScalePx(10);
-            pnlBody.Padding = ScalePadding(narrow ? 14 : 36, 6, narrow ? 14 : 36, 6);
+            pnlBody.Padding = ScalePadding(narrow ? 14 : 20, 6, narrow ? 14 : 20, 6);
             lblLogSummary.Height = MeasureTextHeight(lblLogSummary, availW, ScalePx(26), multiLine: true);
 
             SizeButtonToText(btnKiemTraLog, 156, 40);

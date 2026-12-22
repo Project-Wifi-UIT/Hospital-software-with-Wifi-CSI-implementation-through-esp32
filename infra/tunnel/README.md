@@ -1,4 +1,4 @@
-# Tunnel (`Tunnel/`)
+# Tunnel (`infra/tunnel/`)
 
 Cloudflare Tunnel unit and bootstrap health endpoint for exposing `HospitalApi` publicly while keeping `/admin` and `/api/admin` restricted to private Tailscale sockets:
 

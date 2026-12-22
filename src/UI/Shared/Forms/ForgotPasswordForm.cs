@@ -18,6 +18,61 @@ public partial class ForgotPasswordForm : AppForm
         btnHuy.Click += (_, _) => Close();
         FormClosing += (_, e) => e.Cancel = busy;
     }
+
+    protected override void OnResponsiveLayoutChanged()
+    {
+        if (Content is null || lblTitle is null) return;
+        int w = Content.ClientSize.Width;
+        int padX = ScalePx(IsNarrowWindow ? 20 : 48);
+        int innerW = Math.Max(ScalePx(240), w - padX * 2);
+        int y = ScalePx(32);
+
+        lblTitle.SetBounds(padX, y, innerW, MeasureTextHeight(lblTitle, innerW, ScalePx(40)));
+        y = lblTitle.Bottom + ScalePx(6);
+        lblSubtitle.SetBounds(padX, y, innerW, MeasureTextHeight(lblSubtitle, innerW, ScalePx(44), multiLine: true));
+        y = lblSubtitle.Bottom + ScalePx(22);
+
+        lblTaiKhoan.SetBounds(padX, y, innerW, ScalePx(22));
+        y = lblTaiKhoan.Bottom + ScalePx(4);
+
+        SizeButtonToText(btnNhanMa, 184, 42, horizontalPad96: 24);
+        int gap = ScalePx(12);
+        if (innerW >= ScalePx(420))
+        {
+            int inputW = innerW - btnNhanMa.Width - gap;
+            boxTaiKhoan.SetBounds(padX, y, inputW, ScalePx(42));
+            btnNhanMa.Location = new Point(padX + inputW + gap, y);
+            y += ScalePx(42) + ScalePx(24);
+        }
+        else
+        {
+            boxTaiKhoan.SetBounds(padX, y, innerW, ScalePx(42));
+            y = boxTaiKhoan.Bottom + ScalePx(8);
+            btnNhanMa.SetBounds(padX, y, innerW, ScalePx(42));
+            y = btnNhanMa.Bottom + ScalePx(20);
+        }
+
+        lblMatKhauMoi.SetBounds(padX, y, innerW, ScalePx(22));
+        y = lblMatKhauMoi.Bottom + ScalePx(4);
+        boxMatKhauMoi.SetBounds(padX, y, innerW, ScalePx(42));
+        y = boxMatKhauMoi.Bottom + ScalePx(16);
+
+        lblXacNhan.SetBounds(padX, y, innerW, ScalePx(22));
+        y = lblXacNhan.Bottom + ScalePx(4);
+        boxXacNhan.SetBounds(padX, y, innerW, ScalePx(42));
+        y = boxXacNhan.Bottom + ScalePx(8);
+
+        lblHint.SetBounds(padX, y, innerW, MeasureTextHeight(lblHint, innerW, ScalePx(26), multiLine: true));
+        y = lblHint.Bottom + ScalePx(8);
+
+        lblThongBao.SetBounds(padX, y, innerW, ScalePx(48));
+        y = lblThongBao.Bottom + ScalePx(14);
+
+        int cancelW = ScalePx(140);
+        int submitW = Math.Min(ScalePx(280), Math.Max(ScalePx(150), innerW - cancelW - gap));
+        btnHuy.SetBounds(padX, y, cancelW, ScalePx(42));
+        btnDoiMatKhau.SetBounds(padX + innerW - submitW, y, submitW, ScalePx(42));
+    }
     public ForgotPasswordForm(IOtpAuthService auth, string identifier) : this() { service = auth; txtTaiKhoan.Text = identifier; }
     // Bat tat o nhap mat khau moi tuy theo da co recoveryToken hop le tu may chu hay chua.
     private void SetBusy(bool value)

@@ -1,5 +1,6 @@
 using HospitalUsers.Models;
 using HospitalUsers.Services;
+using HospitalUsers.UI;
 
 namespace HospitalUsers.Forms;
 
@@ -24,8 +25,10 @@ internal sealed class HandoffForm : Form
         ClientSize = new Size(780, 560);
         MinimumSize = new Size(620, 470);
         StartPosition = FormStartPosition.CenterParent;
-        Font = new Font("Segoe UI", 10);
-        var layout = new TableLayoutPanel { Padding = new Padding(14), Dock = DockStyle.Fill, RowCount = 5, ColumnCount = 2 };
+        Font = UiTheme.Body;
+        BackColor = UiTheme.CanvasBg;
+        UiTheme.StyleFlatButton(confirm, HospitalButtonVariant.Secondary);
+        var layout = new TableLayoutPanel { Padding = new Padding(16), Dock = DockStyle.Fill, RowCount = 5, ColumnCount = 2, BackColor = UiTheme.CanvasBg };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 57));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 70));
@@ -42,8 +45,10 @@ internal sealed class HandoffForm : Form
         layout.SetColumnSpan(actions, 2);
         layout.Controls.Add(status, 0, 4);
         layout.SetColumnSpan(status, 2);
-        var refresh = new Button { Text = "Tải lại", AutoSize = true };
-        var save = new Button { Text = "Gửi ghi chú", AutoSize = true };
+        var refresh = new Button { Text = "Tải lại", AutoSize = true, Padding = new Padding(8, 3, 8, 3) };
+        UiTheme.StyleFlatButton(refresh, HospitalButtonVariant.Secondary);
+        var save = new Button { Text = "Gửi ghi chú", AutoSize = true, Padding = new Padding(8, 3, 8, 3) };
+        UiTheme.StyleFlatButton(save, HospitalButtonVariant.Primary);
         actions.Controls.AddRange([save, confirm, refresh]);
         save.Click += async (_, _) => await RunAsync(async () =>
         {

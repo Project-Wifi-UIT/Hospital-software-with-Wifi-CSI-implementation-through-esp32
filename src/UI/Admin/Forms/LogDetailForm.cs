@@ -2,6 +2,7 @@
 // Ke thua AppForm de dong bo giao dien xanh-trang, font Segoe UI va ho tro co gian responsive duoi 800px.
 using System.Text;
 using HospitalUsers.Models;
+using HospitalUsers.UI;
 
 namespace HospitalUsers.Forms;
 
@@ -201,18 +202,18 @@ public partial class LogDetailForm : AppForm
     {
         if (string.Equals(severity, "CRITICAL", StringComparison.OrdinalIgnoreCase))
         {
-            lblSeverityBadge.BackColor = Color.FromArgb(255, 236, 238);
-            lblSeverityBadge.ForeColor = Red;
+            lblSeverityBadge.BackColor = UiTheme.DangerBg;
+            lblSeverityBadge.ForeColor = UiTheme.DangerText;
         }
         else if (string.Equals(severity, "WARNING", StringComparison.OrdinalIgnoreCase))
         {
-            lblSeverityBadge.BackColor = Color.FromArgb(255, 245, 226);
-            lblSeverityBadge.ForeColor = Color.FromArgb(169, 110, 22);
+            lblSeverityBadge.BackColor = UiTheme.WarningBg;
+            lblSeverityBadge.ForeColor = UiTheme.WarningText;
         }
         else
         {
-            lblSeverityBadge.BackColor = Color.FromArgb(234, 244, 255);
-            lblSeverityBadge.ForeColor = Color.FromArgb(14, 98, 214);
+            lblSeverityBadge.BackColor = UiTheme.InfoBg;
+            lblSeverityBadge.ForeColor = UiTheme.InfoText;
         }
     }
 
@@ -220,19 +221,19 @@ public partial class LogDetailForm : AppForm
     {
         if (string.Equals(status, "SUCCESS", StringComparison.OrdinalIgnoreCase))
         {
-            lblStatusBadge.BackColor = Color.FromArgb(232, 247, 239);
-            lblStatusBadge.ForeColor = Green;
+            lblStatusBadge.BackColor = UiTheme.SuccessBg;
+            lblStatusBadge.ForeColor = UiTheme.SuccessText;
         }
         else if (string.Equals(status, "FAILED", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(status, "DENIED", StringComparison.OrdinalIgnoreCase))
         {
-            lblStatusBadge.BackColor = Color.FromArgb(255, 236, 238);
-            lblStatusBadge.ForeColor = Red;
+            lblStatusBadge.BackColor = UiTheme.DangerBg;
+            lblStatusBadge.ForeColor = UiTheme.DangerText;
         }
         else
         {
-            lblStatusBadge.BackColor = Color.FromArgb(237, 241, 247);
-            lblStatusBadge.ForeColor = Navy;
+            lblStatusBadge.BackColor = UiTheme.SurfaceSubtle;
+            lblStatusBadge.ForeColor = UiTheme.TextPrimary;
         }
     }
 

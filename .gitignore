@@ -29,6 +29,7 @@ artifacts/
 test-output/
 tmp/
 output/
+.scratch/
 reports/_work/
 .postman/
 

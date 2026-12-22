@@ -2,6 +2,7 @@
 // v0.9.0 - Admin path API-only: da xoa using HospitalUsers.Data vi khong con su dung UserRepository truc tiep
 using HospitalUsers.Models;
 using HospitalUsers.Services;
+using HospitalUsers.UI;
 
 namespace HospitalUsers.Forms;
 
@@ -23,7 +24,14 @@ public partial class MainForm : AppForm
     protected override bool StretchContent => true;
 
     // Khoi tao form chinh va gan su kien cho cac nut chuc nang.
-    private readonly Button handoffs = new() { Text = "Bàn giao ca", Visible = false };
+    private readonly HospitalButton handoffs = new()
+    {
+        Text = "Bàn giao ca",
+        Variant = HospitalButtonVariant.Secondary,
+        IconKind = HospitalIconKind.FileLog,
+        IconSize = 15,
+        Visible = false
+    };
 
     public MainForm()
     {
@@ -74,7 +82,7 @@ public partial class MainForm : AppForm
     protected override void ApplyDpiScale()
     {
         base.ApplyDpiScale();
-        ScaleDataGridView(grdSuKienPhong, Math.Max(1f, DeviceDpi / 96f), header96: 36, row96: 34);
+        ScaleDataGridView(grdSuKienPhong, Math.Max(1f, DeviceDpi / 96f), header96: 42, row96: 40);
         ApplyResponsiveLayout();
     }
 
@@ -120,10 +128,31 @@ public partial class MainForm : AppForm
 
         bool authorized = IsAuthorized(user);
         lblValue5.ForeColor = authorized
-            ? Color.FromArgb(24, 114, 76)
+            ? UiTheme.SuccessText
             : user.ApprovalStatus == "REJECTED"
-                ? Red
-                : Color.FromArgb(169, 110, 22);
+                ? UiTheme.DangerText
+                : UiTheme.WarningText;
+
+        if (user.IsAdmin)
+        {
+            badgeApprovalStatus.Tone = StatusBadgeTone.Info;
+            badgeApprovalStatus.Text = "Quản trị viên";
+        }
+        else if (user.ApprovalStatus == "APPROVED")
+        {
+            badgeApprovalStatus.Tone = StatusBadgeTone.Approved;
+            badgeApprovalStatus.Text = "Đã duyệt";
+        }
+        else if (user.ApprovalStatus == "REJECTED")
+        {
+            badgeApprovalStatus.Tone = StatusBadgeTone.Rejected;
+            badgeApprovalStatus.Text = "Từ chối";
+        }
+        else
+        {
+            badgeApprovalStatus.Tone = StatusBadgeTone.Pending;
+            badgeApprovalStatus.Text = "Chờ duyệt";
+        }
 
         lblAccessNotice.Text = user.IsAdmin
             ? "Tài khoản Quản trị viên: Phê duyệt yêu cầu nhân sự, quản lý phiên và giám sát cảnh báo toàn viện."
@@ -193,8 +222,10 @@ public partial class MainForm : AppForm
                 lblGreeting.Location = new Point(padX, lblPageTitle.Bottom + ScalePx(4));
                 lblGreeting.Size = new Size(availW, MeasureTextHeight(lblGreeting, availW, ScalePx(36), multiLine: true));
 
+                badgeApprovalStatus.Location = new Point(padX, lblGreeting.Bottom + ScalePx(4));
+
                 btnTaiLai.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-                btnTaiLai.Location = new Point(padX, lblGreeting.Bottom + ScalePx(6));
+                btnTaiLai.Location = new Point(padX, badgeApprovalStatus.Bottom + ScalePx(8));
 
                 lblReloadStatus.TextAlign = ContentAlignment.TopLeft;
                 lblReloadStatus.Location = new Point(padX, btnTaiLai.Bottom + ScalePx(4));
@@ -212,8 +243,11 @@ public partial class MainForm : AppForm
                 lblPageTitle.Location = new Point(padX, ScalePx(14));
                 lblPageTitle.Size = new Size(leftHeaderW, MeasureTextHeight(lblPageTitle, leftHeaderW, ScalePx(20)));
 
+                int greetingTextW = TextRenderer.MeasureText(lblGreeting.Text, lblGreeting.Font, new Size(leftHeaderW, ScalePx(42)), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width + ScalePx(8);
+                int greetingW = Math.Min(Math.Max(ScalePx(120), greetingTextW), Math.Max(ScalePx(120), leftHeaderW - badgeApprovalStatus.Width - ScalePx(12)));
                 lblGreeting.Location = new Point(padX, lblPageTitle.Bottom + ScalePx(4));
-                lblGreeting.Size = new Size(leftHeaderW, MeasureTextHeight(lblGreeting, leftHeaderW, ScalePx(36)));
+                lblGreeting.Size = new Size(greetingW, MeasureTextHeight(lblGreeting, greetingW, ScalePx(36)));
+                badgeApprovalStatus.Location = new Point(lblGreeting.Right + ScalePx(10), lblGreeting.Top + Math.Max(0, (lblGreeting.Height - badgeApprovalStatus.Height) / 2));
 
                 int statusW = Math.Clamp(availW - leftHeaderW - ScalePx(12), 1, ScalePx(360));
                 lblReloadStatus.TextAlign = ContentAlignment.TopRight;
@@ -233,9 +267,9 @@ public partial class MainForm : AppForm
                 lblPageSubtitle.Size = new Size(availW, MeasureTextHeight(lblPageSubtitle, availW, ScalePx(22), multiLine: true));
             }
 
-            pnlHeaderDivider.Location = new Point(padX, lblPageSubtitle.Bottom + ScalePx(8));
-            pnlHeaderDivider.Size = new Size(availW, Math.Max(1, ScalePx(1)));
-            pnlHeader.Height = pnlHeaderDivider.Bottom + ScalePx(6);
+            pnlHeaderDivider.Location = new Point(0, lblPageSubtitle.Bottom + ScalePx(10));
+            pnlHeaderDivider.Size = new Size(Content.ClientSize.Width, Math.Max(1, ScalePx(1)));
+            pnlHeader.Height = pnlHeaderDivider.Bottom;
 
             // Khoi ho so nhan vien 8 dong: tinh chieu cao moi dong theo font va DPI thuc te.
             pnlBody.Padding = ScalePadding(narrow ? 14 : 40, 8, narrow ? 14 : 40, 8);
@@ -266,9 +300,12 @@ public partial class MainForm : AppForm
             pnlMonitoring.Padding = ScalePadding(14, 10, 14, 10);
             int monInnerW = Math.Max(ScalePx(200), availW - pnlMonitoring.Padding.Horizontal);
 
-            lblMonitoringTitle.Height = MeasureTextHeight(lblMonitoringTitle, monInnerW, ScalePx(24));
-            lblMonitoringSummary.Height = MeasureTextHeight(lblMonitoringSummary, monInnerW, ScalePx(22), multiLine: true);
-            pnlMonitoringHeader.Height = lblMonitoringTitle.Height + lblMonitoringSummary.Height + ScalePx(6);
+            int monTitleH = MeasureTextHeight(lblMonitoringTitle, Math.Max(120, monInnerW - badgeMonitoringState.Width - ScalePx(12)), ScalePx(24));
+            lblMonitoringTitle.SetBounds(0, 0, Math.Max(120, monInnerW - badgeMonitoringState.Width - ScalePx(12)), monTitleH);
+            badgeMonitoringState.Location = new Point(monInnerW - badgeMonitoringState.Width, Math.Max(0, (monTitleH - badgeMonitoringState.Height) / 2));
+            int monSumH = MeasureTextHeight(lblMonitoringSummary, monInnerW, ScalePx(22), multiLine: true);
+            lblMonitoringSummary.SetBounds(0, monTitleH + ScalePx(4), monInnerW, monSumH);
+            pnlMonitoringHeader.Height = lblMonitoringSummary.Bottom + ScalePx(8);
 
             SizeButtonToText(btnLamMoiSuKien, 128, 34);
             SizeButtonToText(btnXacNhanCanhBao, 188, 34);
@@ -437,13 +474,17 @@ public partial class MainForm : AppForm
 
                 if (ev.EventType == "possible-fall" && !ev.Acknowledged)
                 {
-                    grdSuKienPhong.Rows[rowIndex].DefaultCellStyle.BackColor = Color.FromArgb(255, 236, 238);
-                    grdSuKienPhong.Rows[rowIndex].DefaultCellStyle.ForeColor = Red;
+                    grdSuKienPhong.Rows[rowIndex].DefaultCellStyle.BackColor = UiTheme.DangerBg;
+                    grdSuKienPhong.Rows[rowIndex].DefaultCellStyle.ForeColor = UiTheme.DangerText;
+                    grdSuKienPhong.Rows[rowIndex].DefaultCellStyle.SelectionBackColor = Color.FromArgb(0xFE, 0xCA, 0xCA);
+                    grdSuKienPhong.Rows[rowIndex].DefaultCellStyle.SelectionForeColor = UiTheme.DangerPressed;
                     grdSuKienPhong.Rows[rowIndex].DefaultCellStyle.Font = fallHighlightFont;
                 }
             }
 
-            lblMonitoringSummary.ForeColor = fallCount > 0 ? Red : Green;
+            badgeMonitoringState.Tone = fallCount > 0 ? StatusBadgeTone.Alert : StatusBadgeTone.Approved;
+            badgeMonitoringState.Text = fallCount > 0 ? $"{fallCount} cảnh báo" : "Ổn định";
+            lblMonitoringSummary.ForeColor = fallCount > 0 ? UiTheme.DangerText : UiTheme.SuccessText;
             lblMonitoringSummary.Text = fallCount > 0
                 ? $"Cảnh báo khẩn: Phát hiện {fallCount} sự kiện nghi ngờ té ngã chưa tiếp nhận!"
                 : $"Hệ thống ổn định • Đang hiển thị {events.Count} bản ghi cảm biến WiFi CSI.";
@@ -484,8 +525,7 @@ public partial class MainForm : AppForm
             if (confirm != DialogResult.Yes) return;
             breakGlassActive = true;
             btnTruyCapKhanCap.Text = "Tắt Break-glass";
-            btnTruyCapKhanCap.BackColor = Red;
-            btnTruyCapKhanCap.ForeColor = Color.White;
+            btnTruyCapKhanCap.Variant = HospitalButtonVariant.Danger;
         }
         else
         {
@@ -499,8 +539,7 @@ public partial class MainForm : AppForm
     {
         breakGlassActive = false;
         btnTruyCapKhanCap.Text = "Truy cập khẩn cấp";
-        btnTruyCapKhanCap.BackColor = Color.White;
-        btnTruyCapKhanCap.ForeColor = Red;
+        btnTruyCapKhanCap.Variant = HospitalButtonVariant.Secondary;
     }
 
     // Tai lai ho so tu API/CSDL de nguoi dung biet ngay khi tai khoan vua duoc admin duyet.

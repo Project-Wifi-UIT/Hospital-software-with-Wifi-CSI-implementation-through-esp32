@@ -23,6 +23,41 @@ public partial class OtpForm : AppForm
         timerCountdown.Tick += (_, _) => UpdateCountdown();
         FormClosing += (_, e) => e.Cancel = busy;
     }
+
+    protected override void OnResponsiveLayoutChanged()
+    {
+        if (Content is null || lblTitle is null) return;
+        int w = Content.ClientSize.Width;
+        int padX = ScalePx(IsNarrowWindow ? 20 : 48);
+        int innerW = Math.Min(ScalePx(500), Math.Max(ScalePx(240), w - padX * 2));
+        int left = Math.Max(padX, (w - innerW) / 2);
+        int y = ScalePx(48);
+
+        lblTitle.SetBounds(left, y, innerW, MeasureTextHeight(lblTitle, innerW, ScalePx(40)));
+        y = lblTitle.Bottom + ScalePx(8);
+        lblSubtitle.SetBounds(left, y, innerW, MeasureTextHeight(lblSubtitle, innerW, ScalePx(44), multiLine: true));
+        y = lblSubtitle.Bottom + ScalePx(28);
+
+        lblOtp.SetBounds(left, y, innerW, ScalePx(22));
+        y = lblOtp.Bottom + ScalePx(6);
+        boxOtp.SetBounds(left, y, innerW, ScalePx(46));
+        y = boxOtp.Bottom + ScalePx(8);
+
+        lblCountdown.SetBounds(left, y, innerW, MeasureTextHeight(lblCountdown, innerW, ScalePx(24), multiLine: true));
+        y = lblCountdown.Bottom + ScalePx(20);
+
+        btnXacThuc.SetBounds(left, y, innerW, ScalePx(44));
+        y = btnXacThuc.Bottom + ScalePx(12);
+
+        int gap = ScalePx(12);
+        int cancelW = ScalePx(140);
+        int resendW = Math.Max(ScalePx(140), innerW - cancelW - gap);
+        btnGuiLai.SetBounds(left, y, resendW, ScalePx(42));
+        btnHuy.SetBounds(left + resendW + gap, y, innerW - resendW - gap, ScalePx(42));
+        y = btnGuiLai.Bottom + ScalePx(18);
+
+        lblThongBao.SetBounds(left, y, innerW, ScalePx(72));
+    }
     // Nhan challenge OTP va bat dau dem nguoc hieu luc/thoi gian cho gui lai
     public OtpForm(IOtpAuthService auth, OperationResult challenge) : this()
     {

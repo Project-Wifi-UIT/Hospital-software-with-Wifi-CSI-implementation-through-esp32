@@ -6,5 +6,5 @@ temporary Cloudflare Quick Tunnel to test public connectivity. The tracked
 
 For the hospital application, use the named tunnel at
 [api.uitenglishclub.link](https://api.uitenglishclub.link). It routes to the
-ASP.NET Core API on `127.0.0.1:18081`. The [API deployment guide](../HospitalApi/README.md)
+ASP.NET Core API on `127.0.0.1:18081`. The [API deployment guide](../../../src/API/README.md)
 covers the Windows client, Ubuntu services, SQL Server, SMTP and the Cloudflare route.

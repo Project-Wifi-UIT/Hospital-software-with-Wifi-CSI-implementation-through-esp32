@@ -17,6 +17,10 @@ public interface IPatientAuthService
 {
     Task<PatientLoginResult> LoginAsync(string identifier, string password);
     Task LogoutAsync();
+    Task<PatientAuthActionResult> RegisterAsync(PatientRegisterRequest request);
+    Task<PatientPasswordResetOtpResult> RequestPasswordResetAsync(string contact);
+    Task<PatientAuthActionResult> VerifyResetOtpAsync(string contact, string otpCode);
+    Task<PatientAuthActionResult> ResetPasswordAsync(string contact, string otpCode, string newPassword, string confirmPassword);
 }
 
 // Hop dong tra cuu ho so FHIR R4, quan ly dong thuan va lich su truy cap cho cong benh nhan.
@@ -99,6 +103,7 @@ public sealed class PatientPortalService : IPatientAuthService, IPatientPortalSe
     // LoginAsync tang failedAttempts va dung lockedUntil de chan thu lai trong thoi gian khoa.
     private int failedAttempts;
     private DateTimeOffset? lockedUntil;
+    private readonly PatientPortalAuthService authDelegate = new();
 
     // Kho ho so gia lap theo phien lam viec (cho phep cap nhat Consent va ghi AccessHistory nhat quan).
     private readonly Dictionary<string, (string Password, PatientProfile Profile)> patientsById;
@@ -397,6 +402,42 @@ public sealed class PatientPortalService : IPatientAuthService, IPatientPortalSe
     }
 
     public Task LogoutAsync() => Task.CompletedTask;
+
+    public async Task<PatientAuthActionResult> RegisterAsync(PatientRegisterRequest request)
+    {
+        var result = await authDelegate.RegisterAsync(request);
+        if (result.Success && result.PatientId is not null && authDelegate.TryGetAccountSnapshot(result.PatientId, out string password, out var profile))
+        {
+            patientsById[result.PatientId] = (password, profile);
+            loginAliasToPatientId[result.PatientId] = result.PatientId;
+            if (!string.IsNullOrWhiteSpace(profile.Phone))
+                loginAliasToPatientId[profile.Phone] = result.PatientId;
+            if (!string.IsNullOrWhiteSpace(profile.Email))
+                loginAliasToPatientId[profile.Email] = result.PatientId;
+        }
+        return result;
+    }
+
+    public Task<PatientPasswordResetOtpResult> RequestPasswordResetAsync(string contact)
+        => authDelegate.RequestPasswordResetAsync(contact);
+
+    public Task<PatientAuthActionResult> VerifyResetOtpAsync(string contact, string otpCode)
+        => authDelegate.VerifyResetOtpAsync(contact, otpCode);
+
+    public async Task<PatientAuthActionResult> ResetPasswordAsync(string contact, string otpCode, string newPassword, string confirmPassword)
+    {
+        var result = await authDelegate.ResetPasswordAsync(contact, otpCode, newPassword, confirmPassword);
+        if (result.Success && result.PatientId is not null && authDelegate.TryGetAccountSnapshot(result.PatientId, out string password, out _))
+        {
+            if (patientsById.TryGetValue(result.PatientId, out var existing))
+            {
+                patientsById[result.PatientId] = (password, existing.Profile);
+            }
+            failedAttempts = 0;
+            lockedUntil = null;
+        }
+        return result;
+    }
 
     // Tai lai ho so FHIR R4 hien tai theo ma benh nhan.
     public async Task<PatientProfile?> GetProfileAsync(string patientId)

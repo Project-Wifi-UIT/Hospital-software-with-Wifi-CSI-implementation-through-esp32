@@ -1,15 +1,15 @@
 # Hospital API deployment
 
-[Cấu hình và thử hồ sơ bảo mật với ABAC, CP-ABE, Azure FHIR và Orthanc](../docs/CLINICAL-ABAC-CPABE.md).
+[Cấu hình và thử hồ sơ bảo mật với ABAC, CP-ABE, Azure FHIR và Orthanc](../../docs/CLINICAL-ABAC-CPABE.md).
 
 Current integration notes: see `Database/005-account-csi.sql` for CSI schema and
-session versioning, and [local Observation audit guide](../docs/OBSERVATION-AUDIT-LOCAL.md)
+session versioning, and [local Observation audit guide](../../docs/OBSERVATION-AUDIT-LOCAL.md)
 for Observation audit and `HospitalEvidence` verification.
 The integration is locally tested with synthetic storage; SQL and deployment
 validation remain separate. The historical deployment instructions below are not
 sufficient for this branch without those additions.
 
-> **Authenticator update:** current source uses authenticator app codes and recovery codes. Follow [the current authentication contract and VM deployment guide](../docs/AUTHENTICATOR.md). The email OTP implementation and SMTP runbook below describe the previous release and are retained for migration/rollback reference; email send/resend endpoints now return 410. Deploy the matching updated Windows client.
+> **Authenticator update:** current source uses authenticator app codes and recovery codes. Follow [the current authentication contract and VM deployment guide](../../docs/AUTHENTICATOR.md). The email OTP implementation and SMTP runbook below describe the previous release and are retained for migration/rollback reference; email send/resend endpoints now return 410. Deploy the matching updated Windows client.
 
 ## Overview
 
@@ -22,11 +22,11 @@ This is the deployment arrangement documented for the project; it is not a live 
 | Source / public boundary | Contract |
 | --- | --- |
 | [Program.cs](./Program.cs): `Program.Main`, `ApiHost.Build` | Starts the HTTP application and registers the [endpoint reference](#endpoint-reference). `Build` accepts optional `IUserRepository`, `TimeProvider`, and `IOtpEmailSender` substitutions. `--check-otp-config` builds the host without serving HTTP, checks SMTP settings and password-reset procedure access, prints booleans, and returns exit code 0 only when both checks pass. |
-| [OtpAuthService.cs](./OtpAuthService.cs): `BeginRegistration`, `BeginLogin`, `BeginRecovery`, `Send`, `Resend`, `Verify`, `Reset` | Coordinates validation and the delivery-ticket → OTP challenge → registration/session/recovery-grant workflow. Each operation returns an `ApiResult` and HTTP status. |
-| [OtpStore.cs](./OtpStore.cs): `OtpPayload`, `OtpIssue`, `OtpStore` | Holds OTP challenges, send histories, delivery tickets, and recovery grants. Exposes `Issue`, `Peek`, `Consume`, `CreateDeliveryTicket`, `DeliveryTicket`, `CreateRecoveryGrant`, `RecoveryGrant`, `Cancel`, `InvalidateUser`, and `CredentialVersion`. |
-| [SessionStore.cs](./SessionStore.cs): `SessionStore`, `Session` | `Create`, `Find`, `Revoke`, and `RevokeUser` manage bearer sessions with staff ID, credential version, and expiry. |
-| [OtpMail.cs](./OtpMail.cs): `IOtpEmailSender`, `SmtpOtpEmailSender`, `OtpMailQueue` | `IsConfigured`/`SendAsync` define the mail boundary. `Enqueue` submits real recipients to the background worker; a null recipient is a recovery decoy that does not send email. |
-| [Deployment helpers](./deployment/README.md) | Ubuntu environment loading, Gmail configuration, API user service, and the historical Quick Tunnel unit. |
+| `OtpAuthService` (removed; replaced by TOTP in [AuthenticatorService.cs](./Authentication/AuthenticatorService.cs)) | Historical email OTP contract; send/resend endpoints now return `410`. |
+| [OtpStore.cs](./Authentication/OtpStore.cs): `OtpPayload`, `OtpIssue`, `OtpStore` | Holds OTP challenges, send histories, delivery tickets, and recovery grants. Exposes `Issue`, `Peek`, `Consume`, `CreateDeliveryTicket`, `DeliveryTicket`, `CreateRecoveryGrant`, `RecoveryGrant`, `Cancel`, `InvalidateUser`, and `CredentialVersion`. |
+| [SessionStore.cs](./Authentication/SessionStore.cs): `SessionStore`, `Session` | `Create`, `Find`, `Revoke`, and `RevokeUser` manage bearer sessions with staff ID, credential version, and expiry. |
+| `OtpMail` (removed; historical SMTP reference only) | Replaced by authenticator app TOTP/recovery codes; see [AUTHENTICATOR.md](../../docs/AUTHENTICATOR.md). |
+| [Deployment helpers](../../infra/server/README.md) | Ubuntu environment loading, Gmail configuration, API user service, and the historical Quick Tunnel unit. |
 
 Request/response records and database/service contracts come from the compile-linked `HospitalUsers` files listed in `HospitalApi.csproj`. Runtime database access uses `HOSPITAL_DB_CONNECTION`; SMTP uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM` (`ApiHost.Build`, `SmtpOtpEmailSender`).
 
@@ -54,17 +54,17 @@ On Windows, install the .NET 10 SDK and run these commands from the repository r
 
 ```powershell
 curl.exe --fail --show-error https://api.uitenglishclub.link/health
-.\Launcher\Start-InternetApp.ps1 -ApiUrl 'https://api.uitenglishclub.link'
+.\scripts\Start-InternetApp.ps1 -ApiUrl 'https://api.uitenglishclub.link'
 ```
 
-The launcher builds and runs `HospitalUsers`. It selects the HTTPS base URL in this order: `-ApiUrl`, `HOSPITAL_API_URL`, the ignored `api-url.local.txt`, then `https://api.uitenglishclub.link`. If a stale override points to a different hostname, update or remove it. For the packaged Windows client, follow [Client quickstart](../docs/CLIENT-QUICKSTART.txt).
+The launcher builds and runs `HospitalUsers`. It selects the HTTPS base URL in this order: `-ApiUrl`, `HOSPITAL_API_URL`, the ignored `api-url.local.txt`, then `https://api.uitenglishclub.link`. If a stale override points to a different hostname, update or remove it. For the packaged Windows client, follow [Client quickstart](../../docs/CLIENT-QUICKSTART.txt).
 
 <!-- v0.9.0 - Dang nhap bang ma TOTP tu ung dung authenticator; endpoint email OTP cu tra 410 -->
 Sign in with an authorized account and a TOTP code from an authenticator app (the old email OTP endpoints now return 410). New registrations stay pending until an administrator approves them. An administrator can use **Quản trị yêu cầu** to review, approve, or reject a pending account. The browser root page shows API status. Open the desktop app for registration, sign-in, and administration.
 
 ## Deploy or update the API on Ubuntu
 
-For opt-in scoped appointments, the complete 22-role hospital authority hierarchy, and dev/staging role test accounts, see [SCOPED-APPOINTMENTS.md](../docs/SCOPED-APPOINTMENTS.md), [AUTHORITY-HIERARCHY.md](../docs/AUTHORITY-HIERARCHY.md), and [ROLE-ACCOUNTS.md](../docs/ROLE-ACCOUNTS.md).
+For opt-in scoped appointments, the complete 22-role hospital authority hierarchy, and dev/staging role test accounts, see [SCOPED-APPOINTMENTS.md](../../docs/SCOPED-APPOINTMENTS.md), [AUTHORITY-HIERARCHY.md](../../docs/AUTHORITY-HIERARCHY.md), and [ROLE-ACCOUNTS.md](../../docs/ROLE-ACCOUNTS.md).
 
 These steps assume an x64 Ubuntu host with Python 3, systemd, Docker, and the named tunnel connector on the same host as the API. Build from the organization repository's `main` branch using a .NET 10 SDK. For private administration, connect over the team's authorized SSH or Tailscale route.
 
@@ -104,7 +104,7 @@ DB_PASSWORD=<application SQL password>
 From the repository root on the build machine, publish a self-contained Linux x64 release.
 
 ```powershell
-dotnet publish .\API\HospitalApi.csproj -c Release -r linux-x64 --self-contained true -o .\test-output\api-linux
+dotnet publish .\src\API\HospitalApi.csproj -c Release -r linux-x64 --self-contained true -o .\test-output\api-linux
 ```
 
 Transfer the entire publish directory to Ubuntu over SSH as a new directory under `~/hospital-api/releases/`, for example `~/hospital-api/releases/build-001`. Have a checkout of the same source revision on Ubuntu for the launcher, unit and migration files. From that checkout, run the following as the API account. Substitute the directory you uploaded.
@@ -112,9 +112,9 @@ Transfer the entire publish directory to Ubuntu over SSH as a new directory unde
 ```bash
 release="$HOME/hospital-api/releases/build-001"
 test -f "$release/HospitalApi" && chmod 755 "$release/HospitalApi"
-install -m 700 Server/start-api.py "$HOME/hospital-api/start-api.py"
+install -m 700 infra/server/start-api.py "$HOME/hospital-api/start-api.py"
 install -d -m 700 "$HOME/.config/systemd/user"
-sed "s|/home/khim|$HOME|g" Server/hospital-api.service \
+sed "s|/home/khim|$HOME|g" infra/server/hospital-api.service \
   > "$HOME/.config/systemd/user/hospital-api.service"
 ```
 
@@ -125,7 +125,7 @@ The launcher runs `~/hospital-api/current/HospitalApi`. On a new host, create `c
 Run the Gmail helper locally on Ubuntu with a Gmail account that supports app passwords. The helper prompts for the app password and sends a test message to the sender before saving the configuration.
 
 ```bash
-python3 Server/configure-smtp.py --sender 'your-sender@gmail.com'
+python3 infra/server/configure-smtp.py --sender 'your-sender@gmail.com'
 python3 "$HOME/hospital-api/start-api.py" --check-otp-config
 sudo loginctl enable-linger "$(id -un)"
 systemctl --user daemon-reload
@@ -142,7 +142,7 @@ For the existing tunnel, check its connector is healthy and its published applic
 
 For a new remotely managed tunnel, add your domain to Cloudflare, then go to **Networking → Tunnels**. Create a tunnel, install `cloudflared` on the Ubuntu host, and run the Linux service installation command provided by the dashboard. Add a **Published application** route for your hostname with service type **HTTP** and origin `127.0.0.1:18081`. Confirm that Cloudflare created the corresponding DNS record. Use your new public HTTPS URL in the Windows launcher and package command. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/).
 
-The dashboard's service installation typically creates `cloudflared.service`. For that installation, check it with `sudo systemctl status cloudflared` and `sudo journalctl -u cloudflared -n 50 --no-pager`. If the named connector uses another unit, use its actual name and systemd scope. Keep its tunnel token on the server. The checked-in `Tunnel/hospital-bootstrap-tunnel.service` starts the historical Quick Tunnel. See [bootstrap history](../Tunnel/server-bootstrap/README.md).
+The dashboard's service installation typically creates `cloudflared.service`. For that installation, check it with `sudo systemctl status cloudflared` and `sudo journalctl -u cloudflared -n 50 --no-pager`. If the named connector uses another unit, use its actual name and systemd scope. Keep its tunnel token on the server. The checked-in `infra/tunnel/hospital-bootstrap-tunnel.service` starts the historical Quick Tunnel. See [bootstrap history](../../infra/tunnel/server-bootstrap/README.md).
 
 The desktop client uses the hospital API's bearer token after OTP. A Cloudflare Access browser sign-in or interstitial on the API routes prevents the unmodified desktop client from reaching the API.
 
@@ -152,7 +152,7 @@ The desktop client uses the hospital API's bearer token after OTP. A Cloudflare 
 $api = 'https://api.uitenglishclub.link'
 curl.exe --fail --show-error "$api/health"
 curl.exe -sS -o NUL -w '%{http_code}' "$api/api/me"
-.\Launcher\Start-InternetApp.ps1 -ApiUrl $api
+.\scripts\Start-InternetApp.ps1 -ApiUrl $api
 ```
 
 Expect HTTP 200 and JSON with `"status":"ok"` from `/health`, and HTTP 401 from `/api/me` without a token. Open the public root in a browser to confirm it displays the API status page. Using approved test accounts and a mailbox you control, verify registration OTP, sign-in OTP, profile retrieval, admin approval, and password recovery. An authorized administrator can promote an existing test account from Ubuntu with `sudo bash Database/promote-admin.sh BV-1024` after replacing the example ID with the exact registered staff ID.
@@ -210,19 +210,19 @@ GO
 | POST/GET | `/api/admin/maintenance/*`, `/api/admin/devices/*` | Separated Host/DB named maintenance, `PrivacyOfficer` data-exposure approval & ESP32 lifecycle/destination-confirmed room remaps |
 | POST/GET | `/api/admin/transition/*` | Account/MFA transition assessment, `PendingVerification` queue, single-room ESP32 carry-forward & 2-source rollback audit/remediation |
 
-Protected calls use `Authorization: Bearer <accessToken>`, and scoped administrative actions also require a single `X-Authority-Appointment` header. See [AUTHORITY-HIERARCHY.md](../docs/AUTHORITY-HIERARCHY.md) and [ROLE-ACCOUNTS.md](../docs/ROLE-ACCOUNTS.md) for all 22 roles, 30 powers, dev/staging test credentials, and `database/seed-role-accounts.sql`. Sessions expire after eight hours and are stored in memory (`SessionStore.Create`). The request limits and loopback proxy boundary are specified in [Invariants](#invariants).
+Protected calls use `Authorization: Bearer <accessToken>`, and scoped administrative actions also require a single `X-Authority-Appointment` header. See [AUTHORITY-HIERARCHY.md](../../docs/AUTHORITY-HIERARCHY.md) and [ROLE-ACCOUNTS.md](../../docs/ROLE-ACCOUNTS.md) for all 22 roles, 30 powers, dev/staging test credentials, and `Database/seed-role-accounts.sql`. Sessions expire after eight hours and are stored in memory (`SessionStore.Create`). The request limits and loopback proxy boundary are specified in [Invariants](#invariants).
 
 ## Verification
 
 Run isolated API/OTP, hierarchy, LocalDB SQL, and role-seed checks without contacting live staging/production servers:
 
 ```powershell
-dotnet run --project .\SmokeTest\HospitalApi.SmokeTests.csproj -c Release
-dotnet run --project .\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --all-hierarchy
-dotnet run --project .\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --audit-only
-dotnet run --project .\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --rate-limit-sql Database
-dotnet run --project .\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --dicom-release-sql Database
-dotnet run --project .\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --verify-role-seed .
+dotnet run --project .\tests\SmokeTest\HospitalApi.SmokeTests.csproj -c Release
+dotnet run --project .\tests\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --all-hierarchy
+dotnet run --project .\tests\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --audit-only
+dotnet run --project .\tests\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --rate-limit-sql Database
+dotnet run --project .\tests\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --dicom-release-sql Database
+dotnet run --project .\tests\SmokeTest\HospitalApi.SmokeTests.csproj -c Release -- --verify-role-seed .
 ```
 
-[Historical SQL and UI test evidence](../reports/evidence/2026-10-13/README.md).
+[Historical UI verification captures](../../docs/evidence/2026-10-23/README.md).

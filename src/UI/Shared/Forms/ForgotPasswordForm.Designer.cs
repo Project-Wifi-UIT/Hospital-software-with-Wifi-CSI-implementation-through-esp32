@@ -1,6 +1,7 @@
-// Dat vi tri, mau sac, nut bam va o nhap cho man hinh ForgotPasswordForm.
-// Xu ly khi bam nut nam trong ForgotPasswordForm.cs; Dispose don tai nguyen khi dong cua so.
+// Dat vi tri, mau sac, nut bam va o nhap cho man hinh ForgotPasswordForm theo Design System HospitalUsers.UI.
 #nullable enable
+using HospitalUsers.UI;
+
 namespace HospitalUsers.Forms;
 
 partial class ForgotPasswordForm
@@ -9,182 +10,210 @@ partial class ForgotPasswordForm
     private Label lblTitle = null!;
     private Label lblSubtitle = null!;
     private Label lblTaiKhoan = null!;
+    private HospitalTextBox boxTaiKhoan = null!;
     private TextBox txtTaiKhoan = null!;
-    private Button btnNhanMa = null!;
+    private HospitalButton btnNhanMa = null!;
     private Label lblMatKhauMoi = null!;
+    private HospitalTextBox boxMatKhauMoi = null!;
     private TextBox txtMatKhauMoi = null!;
     private Label lblXacNhan = null!;
+    private HospitalTextBox boxXacNhan = null!;
     private TextBox txtXacNhan = null!;
     private Label lblHint = null!;
-    private Button btnDoiMatKhau = null!;
-    private Button btnHuy = null!;
+    private HospitalButton btnDoiMatKhau = null!;
+    private HospitalButton btnHuy = null!;
     private Label lblThongBao = null!;
+
     // Giai phong container components khi dong form
     protected override void Dispose(bool disposing)
     {
         if (disposing) components?.Dispose();
         base.Dispose(disposing);
     }
+
     private void InitializeComponent()
     {
         components = new System.ComponentModel.Container();
         SuspendLayout();
-        // Tieu de va huong dan 2 buoc khoi phuc mat khau
-        lblTitle = new Label();
-        lblTitle.Name = "lblTitle";
-        lblTitle.Location = new Point(48, 35);
-        lblTitle.Size = new Size(710, 62);
-        lblTitle.Font = new Font("Segoe UI", 28F, FontStyle.Regular);
-        lblTitle.ForeColor = Color.FromArgb(21, 49, 89);
-        lblTitle.Text = "Khôi phục mật khẩu";
-        lblTitle.AutoSize = false;
-        lblTitle.TabStop = false;
+
+        lblTitle = new Label
+        {
+            Name = "lblTitle",
+            Location = new Point(48, 36),
+            Size = new Size(710, 48),
+            Font = UiTheme.PageTitle,
+            ForeColor = UiTheme.TextPrimary,
+            BackColor = Color.Transparent,
+            Text = "Khôi phục mật khẩu",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblTitle);
-        lblSubtitle = new Label();
-        lblSubtitle.Name = "lblSubtitle";
-        lblSubtitle.Location = new Point(48, 112);
-        lblSubtitle.Size = new Size(710, 70);
-        lblSubtitle.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        lblSubtitle.ForeColor = Color.FromArgb(21, 49, 89);
-        lblSubtitle.Text = "01 Nhập mã khôi phục đã lưu  →  02 Đặt mật khẩu mới\nMỗi mã chỉ dùng một lần. Không cần truy cập email.";
-        lblSubtitle.AutoSize = false;
-        lblSubtitle.TabStop = false;
+
+        lblSubtitle = new Label
+        {
+            Name = "lblSubtitle",
+            Location = new Point(48, 90),
+            Size = new Size(710, 48),
+            Font = UiTheme.Body,
+            ForeColor = UiTheme.TextSecondary,
+            BackColor = Color.Transparent,
+            Text = "01  Nhập mã khôi phục đã lưu   →   02  Đặt mật khẩu mới\nMỗi mã chỉ dùng một lần. Không cần truy cập email.",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblSubtitle);
-        // O nhap ma nhan vien/email va nut xac minh ma khoi phuc
-        lblTaiKhoan = new Label();
-        lblTaiKhoan.Name = "lblTaiKhoan";
-        lblTaiKhoan.Location = new Point(48, 200);
-        lblTaiKhoan.Size = new Size(710, 28);
-        lblTaiKhoan.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        lblTaiKhoan.ForeColor = Color.FromArgb(21, 49, 89);
-        lblTaiKhoan.Text = "Mã nhân viên hoặc email đã đăng ký *";
-        lblTaiKhoan.AutoSize = false;
-        lblTaiKhoan.TabStop = false;
+
+        lblTaiKhoan = new Label
+        {
+            Name = "lblTaiKhoan",
+            Location = new Point(48, 168),
+            Size = new Size(710, 24),
+            Font = UiTheme.LabelBold,
+            ForeColor = UiTheme.TextPrimary,
+            BackColor = Color.Transparent,
+            Text = "Mã nhân viên hoặc email đã đăng ký *",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblTaiKhoan);
-        txtTaiKhoan = new TextBox();
-        txtTaiKhoan.Name = "txtTaiKhoan";
-        txtTaiKhoan.Location = new Point(48, 239);
-        txtTaiKhoan.Size = new Size(476, 32);
-        txtTaiKhoan.Font = new Font("Segoe UI", 12F, FontStyle.Regular);
-        txtTaiKhoan.ForeColor = Color.FromArgb(21, 49, 89);
-        txtTaiKhoan.Text = "";
-        txtTaiKhoan.MaxLength = 100;
+
+        boxTaiKhoan = new HospitalTextBox
+        {
+            IconKind = HospitalIconKind.User,
+            PlaceholderText = "BV-1024 hoặc ten@hospitalX.vn",
+            MaxLength = 100,
+            Location = new Point(48, 198),
+            Size = new Size(476, 42)
+        };
+        boxTaiKhoan.SetInnerName("txtTaiKhoan");
+        txtTaiKhoan = boxTaiKhoan.InnerTextBox;
         txtTaiKhoan.TabIndex = 0;
-        Content.Controls.Add(txtTaiKhoan);
-        btnNhanMa = new Button();
-        btnNhanMa.Name = "btnNhanMa";
-        btnNhanMa.Location = new Point(544, 235);
-        btnNhanMa.Size = new Size(214, 44);
-        btnNhanMa.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        btnNhanMa.ForeColor = Color.FromArgb(21, 49, 89);
-        btnNhanMa.Text = "Dùng mã khôi phục";
-        btnNhanMa.FlatStyle = FlatStyle.Flat;
-        btnNhanMa.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnNhanMa.BackColor = Color.White;
-        btnNhanMa.Cursor = Cursors.Hand;
-        btnNhanMa.BackColor = Color.FromArgb(0,108,239);
-        btnNhanMa.ForeColor = Color.White;
-        btnNhanMa.FlatAppearance.BorderSize = 0;
-        btnNhanMa.TabIndex = 1;
+        Content.Controls.Add(boxTaiKhoan);
+
+        btnNhanMa = new HospitalButton
+        {
+            Name = "btnNhanMa",
+            Text = "Dùng mã khôi phục",
+            Variant = HospitalButtonVariant.Primary,
+            IconKind = HospitalIconKind.Key,
+            Location = new Point(540, 198),
+            Size = new Size(218, 42),
+            TabIndex = 1
+        };
         Content.Controls.Add(btnNhanMa);
-        // Cap o nhap mat khau moi va xac nhan mat khau (mo khoa o buoc 2)
-        lblMatKhauMoi = new Label();
-        lblMatKhauMoi.Name = "lblMatKhauMoi";
-        lblMatKhauMoi.Location = new Point(48, 342);
-        lblMatKhauMoi.Size = new Size(710, 28);
-        lblMatKhauMoi.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        lblMatKhauMoi.ForeColor = Color.FromArgb(21, 49, 89);
-        lblMatKhauMoi.Text = "Mật khẩu mới *";
-        lblMatKhauMoi.AutoSize = false;
-        lblMatKhauMoi.TabStop = false;
+
+        lblMatKhauMoi = new Label
+        {
+            Name = "lblMatKhauMoi",
+            Location = new Point(48, 274),
+            Size = new Size(710, 24),
+            Font = UiTheme.LabelBold,
+            ForeColor = UiTheme.TextPrimary,
+            BackColor = Color.Transparent,
+            Text = "Mật khẩu mới *",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblMatKhauMoi);
-        txtMatKhauMoi = new TextBox();
-        txtMatKhauMoi.Name = "txtMatKhauMoi";
-        txtMatKhauMoi.Location = new Point(48, 379);
-        txtMatKhauMoi.Size = new Size(710, 32);
-        txtMatKhauMoi.Font = new Font("Segoe UI", 12F, FontStyle.Regular);
-        txtMatKhauMoi.ForeColor = Color.FromArgb(21, 49, 89);
-        txtMatKhauMoi.Text = "";
-        txtMatKhauMoi.MaxLength = 64;
-        txtMatKhauMoi.UseSystemPasswordChar = true;
+
+        boxMatKhauMoi = new HospitalTextBox
+        {
+            IconKind = HospitalIconKind.Lock,
+            IsPassword = true,
+            PlaceholderText = "Nhập mật khẩu mới",
+            MaxLength = 64,
+            Location = new Point(48, 304),
+            Size = new Size(710, 42)
+        };
+        boxMatKhauMoi.SetInnerName("txtMatKhauMoi");
+        txtMatKhauMoi = boxMatKhauMoi.InnerTextBox;
         txtMatKhauMoi.Enabled = false;
         txtMatKhauMoi.TabIndex = 2;
-        Content.Controls.Add(txtMatKhauMoi);
-        lblXacNhan = new Label();
-        lblXacNhan.Name = "lblXacNhan";
-        lblXacNhan.Location = new Point(48, 449);
-        lblXacNhan.Size = new Size(710, 28);
-        lblXacNhan.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        lblXacNhan.ForeColor = Color.FromArgb(21, 49, 89);
-        lblXacNhan.Text = "Nhập lại mật khẩu mới *";
-        lblXacNhan.AutoSize = false;
-        lblXacNhan.TabStop = false;
+        Content.Controls.Add(boxMatKhauMoi);
+
+        lblXacNhan = new Label
+        {
+            Name = "lblXacNhan",
+            Location = new Point(48, 370),
+            Size = new Size(710, 24),
+            Font = UiTheme.LabelBold,
+            ForeColor = UiTheme.TextPrimary,
+            BackColor = Color.Transparent,
+            Text = "Nhập lại mật khẩu mới *",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblXacNhan);
-        txtXacNhan = new TextBox();
-        txtXacNhan.Name = "txtXacNhan";
-        txtXacNhan.Location = new Point(48, 486);
-        txtXacNhan.Size = new Size(710, 32);
-        txtXacNhan.Font = new Font("Segoe UI", 12F, FontStyle.Regular);
-        txtXacNhan.ForeColor = Color.FromArgb(21, 49, 89);
-        txtXacNhan.Text = "";
-        txtXacNhan.MaxLength = 64;
-        txtXacNhan.UseSystemPasswordChar = true;
+
+        boxXacNhan = new HospitalTextBox
+        {
+            IconKind = HospitalIconKind.Lock,
+            IsPassword = true,
+            PlaceholderText = "Xác nhận mật khẩu mới",
+            MaxLength = 64,
+            Location = new Point(48, 400),
+            Size = new Size(710, 42)
+        };
+        boxXacNhan.SetInnerName("txtXacNhan");
+        txtXacNhan = boxXacNhan.InnerTextBox;
         txtXacNhan.Enabled = false;
         txtXacNhan.TabIndex = 3;
-        Content.Controls.Add(txtXacNhan);
-        lblHint = new Label();
-        lblHint.Name = "lblHint";
-        lblHint.Location = new Point(48, 538);
-        lblHint.Size = new Size(710, 50);
-        lblHint.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblHint.ForeColor = Color.FromArgb(21, 49, 89);
-        lblHint.Text = "12–64 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt; không chứa tên/email.";
-        lblHint.AutoSize = false;
-        lblHint.TabStop = false;
+        Content.Controls.Add(boxXacNhan);
+
+        lblHint = new Label
+        {
+            Name = "lblHint",
+            Location = new Point(48, 454),
+            Size = new Size(710, 36),
+            Font = UiTheme.Caption,
+            ForeColor = UiTheme.TextMuted,
+            BackColor = Color.Transparent,
+            Text = "12–64 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt; không chứa tên/email.",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblHint);
-        // Nut doi mat khau, nut huy, nhan thong bao va thuoc tinh form
-        btnDoiMatKhau = new Button();
-        btnDoiMatKhau.Name = "btnDoiMatKhau";
-        btnDoiMatKhau.Location = new Point(416, 666);
-        btnDoiMatKhau.Size = new Size(342, 44);
-        btnDoiMatKhau.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        btnDoiMatKhau.ForeColor = Color.FromArgb(21, 49, 89);
-        btnDoiMatKhau.Text = "Đổi mật khẩu";
-        btnDoiMatKhau.FlatStyle = FlatStyle.Flat;
-        btnDoiMatKhau.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnDoiMatKhau.BackColor = Color.White;
-        btnDoiMatKhau.Cursor = Cursors.Hand;
-        btnDoiMatKhau.BackColor = Color.FromArgb(0,108,239);
-        btnDoiMatKhau.ForeColor = Color.White;
-        btnDoiMatKhau.FlatAppearance.BorderSize = 0;
-        btnDoiMatKhau.Enabled = false;
-        btnDoiMatKhau.TabIndex = 4;
-        Content.Controls.Add(btnDoiMatKhau);
-        btnHuy = new Button();
-        btnHuy.Name = "btnHuy";
-        btnHuy.Location = new Point(48, 666);
-        btnHuy.Size = new Size(164, 44);
-        btnHuy.Font = new Font("Segoe UI", 11F, FontStyle.Regular);
-        btnHuy.ForeColor = Color.FromArgb(21, 49, 89);
-        btnHuy.Text = "Hủy";
-        btnHuy.FlatStyle = FlatStyle.Flat;
-        btnHuy.FlatAppearance.BorderColor = Color.FromArgb(211, 226, 247);
-        btnHuy.BackColor = Color.White;
-        btnHuy.Cursor = Cursors.Hand;
-        btnHuy.TabIndex = 5;
-        btnHuy.DialogResult = DialogResult.Cancel;
-        Content.Controls.Add(btnHuy);
-        lblThongBao = new Label();
-        lblThongBao.Name = "lblThongBao";
-        lblThongBao.Location = new Point(48, 592);
-        lblThongBao.Size = new Size(710, 64);
-        lblThongBao.Font = new Font("Segoe UI", 10F, FontStyle.Regular);
-        lblThongBao.ForeColor = Color.FromArgb(21, 49, 89);
-        lblThongBao.Text = "";
-        lblThongBao.AutoSize = false;
-        lblThongBao.TabStop = false;
-        lblThongBao.ForeColor = Color.FromArgb(184,48,62);
+
+        lblThongBao = new Label
+        {
+            Name = "lblThongBao",
+            Location = new Point(48, 498),
+            Size = new Size(710, 56),
+            Font = UiTheme.Body,
+            ForeColor = UiTheme.DangerText,
+            BackColor = Color.Transparent,
+            Text = "",
+            AutoSize = false,
+            TabStop = false
+        };
         Content.Controls.Add(lblThongBao);
+
+        btnHuy = new HospitalButton
+        {
+            Name = "btnHuy",
+            Text = "Hủy",
+            Variant = HospitalButtonVariant.Secondary,
+            Location = new Point(48, 568),
+            Size = new Size(156, 44),
+            TabIndex = 5,
+            DialogResult = DialogResult.Cancel
+        };
+        Content.Controls.Add(btnHuy);
+
+        btnDoiMatKhau = new HospitalButton
+        {
+            Name = "btnDoiMatKhau",
+            Text = "Đổi mật khẩu",
+            Variant = HospitalButtonVariant.Primary,
+            IconKind = HospitalIconKind.Check,
+            Location = new Point(448, 568),
+            Size = new Size(310, 44),
+            Enabled = false,
+            TabIndex = 4
+        };
+        Content.Controls.Add(btnDoiMatKhau);
+
         AcceptButton = btnNhanMa;
         CancelButton = btnHuy;
         Name = "ForgotPasswordForm";

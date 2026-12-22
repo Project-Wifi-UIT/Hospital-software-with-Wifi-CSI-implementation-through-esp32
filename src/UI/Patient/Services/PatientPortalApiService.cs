@@ -59,6 +59,34 @@ public sealed class PatientPortalApiService : IPatientAuthService, IPatientPorta
         }
     }
 
+#if CLIENT_DISTRIBUTION
+    private const string unavailableMessage = "Tính năng này chưa được kích hoạt trên máy chủ hiện tại.";
+
+    public Task<PatientAuthActionResult> RegisterAsync(PatientRegisterRequest request)
+        => Task.FromResult(new PatientAuthActionResult(false, unavailableMessage));
+
+    public Task<PatientPasswordResetOtpResult> RequestPasswordResetAsync(string contact)
+        => Task.FromResult(new PatientPasswordResetOtpResult(false, unavailableMessage));
+
+    public Task<PatientAuthActionResult> VerifyResetOtpAsync(string contact, string otpCode)
+        => Task.FromResult(new PatientAuthActionResult(false, unavailableMessage));
+
+    public Task<PatientAuthActionResult> ResetPasswordAsync(string contact, string otpCode, string newPassword, string confirmPassword)
+        => Task.FromResult(new PatientAuthActionResult(false, unavailableMessage));
+#else
+    public Task<PatientAuthActionResult> RegisterAsync(PatientRegisterRequest request)
+        => PatientPortalAuthService.Shared.RegisterAsync(request);
+
+    public Task<PatientPasswordResetOtpResult> RequestPasswordResetAsync(string contact)
+        => PatientPortalAuthService.Shared.RequestPasswordResetAsync(contact);
+
+    public Task<PatientAuthActionResult> VerifyResetOtpAsync(string contact, string otpCode)
+        => PatientPortalAuthService.Shared.VerifyResetOtpAsync(contact, otpCode);
+
+    public Task<PatientAuthActionResult> ResetPasswordAsync(string contact, string otpCode, string newPassword, string confirmPassword)
+        => PatientPortalAuthService.Shared.ResetPasswordAsync(contact, otpCode, newPassword, confirmPassword);
+#endif
+
     public Task<PatientProfile?> GetProfileAsync(string patientId) =>
         ReadProfileAsync(patientId, HttpMethod.Get, "api/patient/me");
 

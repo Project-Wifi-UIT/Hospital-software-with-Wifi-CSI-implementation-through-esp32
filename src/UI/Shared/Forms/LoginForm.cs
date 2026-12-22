@@ -1,6 +1,7 @@
 // Nhan tai khoan, mat khau va mo buoc xac thuc tiep theo.
 // Xoa o mat khau sau khi gui; dang xuat khi dong man hinh da dang nhap.
 using HospitalUsers.Services;
+using HospitalUsers.UI;
 
 namespace HospitalUsers.Forms;
 
@@ -38,7 +39,23 @@ public partial class LoginForm : AppForm
             UpdateLoginAvailability();
             if (blockedLogins.Count == 0) lockTimer.Stop();
         };
-        txtTenDangNhap.TextChanged += (_, _) => UpdateLoginAvailability();
+        txtTenDangNhap.TextChanged += (_, _) =>
+        {
+            UpdateLoginAvailability();
+            if (lblLoiTaiKhoan.Text.Length > 0)
+            {
+                lblLoiTaiKhoan.Text = "";
+                boxTenDangNhap.HasError = false;
+            }
+        };
+        txtMatKhau.TextChanged += (_, _) =>
+        {
+            if (lblLoiMatKhau.Text.Length > 0)
+            {
+                lblLoiMatKhau.Text = "";
+                boxMatKhau.HasError = false;
+            }
+        };
         FormClosed += (_, _) => lockTimer.Dispose();
         if (adminOnly)
         {
@@ -47,7 +64,7 @@ public partial class LoginForm : AppForm
             btnCongBenhNhan.Visible = false;
             btnCongBenhNhan.TabStop = false;
         }
-        chkHienMatKhau.CheckedChanged += (_, _) => txtMatKhau.UseSystemPasswordChar = !chkHienMatKhau.Checked;
+        chkHienMatKhau.CheckedChanged += (_, _) => boxMatKhau.PasswordVisible = chkHienMatKhau.Checked;
         btnDangNhap.Click += async (_, _) => await SubmitAsync();
         btnThoat.Click += (_, _) => Close();
         btnDangKy.Click += (_, _) => OpenRegistration();
@@ -60,6 +77,78 @@ public partial class LoginForm : AppForm
         FormClosing += (_, e) => { if (busy) e.Cancel = true; };
     }
 
+    protected override void OnResponsiveLayoutChanged()
+    {
+        if (Content is null || lblPageTitle is null) return;
+        int w = Content.ClientSize.Width;
+        int padX = ScalePx(IsNarrowWindow ? 20 : 48);
+        int maxFormW = ScalePx(480);
+        int formW = Math.Min(maxFormW, Math.Max(ScalePx(240), w - padX * 2));
+        int left = Math.Max(padX, (w - formW) / 2);
+
+        SizeButtonToText(btnCongBenhNhan, 160, 34, horizontalPad96: 24);
+        btnCongBenhNhan.Location = new Point(Math.Max(padX, w - ScalePx(20) - btnCongBenhNhan.Width), ScalePx(18));
+
+        int y = (btnCongBenhNhan.Visible ? btnCongBenhNhan.Bottom : ScalePx(24)) + ScalePx(20);
+        int titleH = MeasureTextHeight(lblPageTitle, formW, ScalePx(42));
+        lblPageTitle.SetBounds(left, y, formW, titleH);
+        y += titleH + ScalePx(6);
+
+        int subH = MeasureTextHeight(lblPageSubtitle, formW, ScalePx(36), multiLine: true);
+        lblPageSubtitle.SetBounds(left, y, formW, subH);
+        y += subH + ScalePx(4);
+
+        int statusH = MeasureTextHeight(lblServerStatus, formW, ScalePx(22));
+        lblServerStatus.SetBounds(left, y, formW, statusH);
+        y += statusH + ScalePx(22);
+
+        int labelH = ScalePx(22);
+        int inputH = ScalePx(42);
+        int errH = ScalePx(24);
+
+        lblIdentifier.SetBounds(left, y, formW, labelH);
+        y += labelH + ScalePx(4);
+        boxTenDangNhap.SetBounds(left, y, formW, inputH);
+        y += inputH + ScalePx(2);
+        lblLoiTaiKhoan.SetBounds(left, y, formW, errH);
+        y += errH + ScalePx(8);
+
+        lblPassword.SetBounds(left, y, formW, labelH);
+        y += labelH + ScalePx(4);
+        boxMatKhau.SetBounds(left, y, formW, inputH);
+        y += inputH + ScalePx(2);
+        lblLoiMatKhau.SetBounds(left, y, formW, errH);
+        y += errH + ScalePx(6);
+
+        SizeButtonToText(btnQuenMatKhau, 136, 30, horizontalPad96: 16);
+        int rowH = Math.Max(chkHienMatKhau.Height, btnQuenMatKhau.Height);
+        chkHienMatKhau.Location = new Point(left, y + (rowH - chkHienMatKhau.Height) / 2);
+        btnQuenMatKhau.Location = new Point(left + formW - btnQuenMatKhau.Width, y + (rowH - btnQuenMatKhau.Height) / 2);
+        y += rowH + ScalePx(18);
+
+        btnDangNhap.SetBounds(left, y, formW, ScalePx(44));
+        y += btnDangNhap.Height + ScalePx(16);
+
+        lblDivider.SetBounds(left, y, formW, ScalePx(22));
+        y += lblDivider.Height + ScalePx(12);
+
+        int exitW = ScalePx(128);
+        int gap = ScalePx(12);
+        if (btnDangKy.Visible)
+        {
+            int regW = Math.Max(ScalePx(140), formW - exitW - gap);
+            btnDangKy.SetBounds(left, y, regW, ScalePx(42));
+            btnThoat.SetBounds(left + regW + gap, y, formW - regW - gap, ScalePx(42));
+        }
+        else
+        {
+            btnThoat.SetBounds(left, y, formW, ScalePx(42));
+        }
+        y += ScalePx(42) + ScalePx(14);
+
+        lblThongBao.SetBounds(left, y, formW, ScalePx(48));
+    }
+
     // Mo cong dang nhap danh cho benh nhan va xoa mat khau nhan vien dang nhap do.
     private void OpenPatientPortal()
     {
@@ -68,6 +157,14 @@ public partial class LoginForm : AppForm
         Hide();
         using var patientApi = service is HospitalApiClient api ? new PatientPortalApiService(api.BaseUrl) : null;
         using var patientLogin = patientApi is null ? new PatientLoginForm() : new PatientLoginForm(patientApi);
+        patientLogin.OnLoginSucceededAsync = (patient, authService) =>
+        {
+            var portalService = authService as IPatientPortalService ?? PatientPortalAuthService.Shared;
+            var assistantService = ReferenceEquals(authService, patientApi) ? patientApi as IPatientAssistantService : null;
+            using var portal = new PatientPortalForm(patient, portalService, assistantService);
+            portal.ShowDialog(patientLogin);
+            return Task.CompletedTask;
+        };
         patientLogin.ShowDialog();
         Show();
         txtTenDangNhap.Focus();
@@ -78,6 +175,7 @@ public partial class LoginForm : AppForm
     {
         if (busy || !btnDangNhap.Enabled) return;
         lblLoiTaiKhoan.Text = lblLoiMatKhau.Text = lblThongBao.Text = "";
+        boxTenDangNhap.HasError = boxMatKhau.HasError = false;
         SetBusy(true);
         // identifier gan ket phan hoi khoa cua LoginAsync voi gia tri vua nhap.
         string identifier = txtTenDangNhap.Text.Trim();
@@ -98,6 +196,8 @@ public partial class LoginForm : AppForm
             {
                 lblLoiTaiKhoan.Text = result.Errors.GetValueOrDefault("Identifier", "");
                 lblLoiMatKhau.Text = result.Errors.GetValueOrDefault("Password", "");
+                boxTenDangNhap.HasError = lblLoiTaiKhoan.Text.Length > 0;
+                boxMatKhau.HasError = lblLoiMatKhau.Text.Length > 0;
             }
             txtMatKhau.Clear();
             if (lblLoiTaiKhoan.Text.Length > 0) txtTenDangNhap.Focus(); else txtMatKhau.Focus();
@@ -147,7 +247,7 @@ public partial class LoginForm : AppForm
         if (register.RegisteredStaffId is not null)
         {
             txtTenDangNhap.Text = register.RegisteredStaffId;
-            lblThongBao.ForeColor = Color.FromArgb(24, 114, 76);
+            lblThongBao.ForeColor = UiTheme.SuccessText;
             lblThongBao.Text = "Đăng ký thành công. Vui lòng đăng nhập.";
         }
         txtMatKhau.Focus();
@@ -159,6 +259,7 @@ public partial class LoginForm : AppForm
         busy = value;
         foreach (Control c in new Control[] { txtTenDangNhap, txtMatKhau, chkHienMatKhau, btnDangNhap, btnDangKy, btnThoat, btnQuenMatKhau, btnCongBenhNhan }) c.Enabled = !value;
         UpdateLoginAvailability();
+        btnDangNhap.IsLoading = value;
         btnDangNhap.Text = value ? "Đang xử lý..." : "Đăng nhập";
         lblThongBao.ForeColor = Red;
         UseWaitCursor = value;
@@ -177,7 +278,7 @@ public partial class LoginForm : AppForm
         bool connected = await api.CheckServerAsync();
         if (IsDisposed || Disposing) return;
         lblServerStatus.Text = connected ? "Đã kết nối máy chủ" : "Không thể kết nối máy chủ";
-        lblServerStatus.ForeColor = connected ? Color.FromArgb(24, 114, 76) : Red;
+        lblServerStatus.ForeColor = connected ? UiTheme.SuccessText : Red;
         timer.Start();
     }
 
