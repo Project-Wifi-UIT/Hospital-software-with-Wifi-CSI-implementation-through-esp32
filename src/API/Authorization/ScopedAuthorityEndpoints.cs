@@ -27,7 +27,7 @@ internal sealed record AuthorityRequest(string? TargetStaffId, string Role, stri
 
 internal static class ScopedAuthorityEndpoints
 {
-    private static bool CanManageTarget(ScopedAuthority authority, AuthorityLedger? ledger, AuthorityGrant actor, User target, bool delete)
+    internal static bool CanManageTarget(ScopedAuthority authority, AuthorityLedger? ledger, AuthorityGrant actor, User target, bool delete)
     {
         var scopes = authority.Scopes(target);
         return scopes.Length > 0 && scopes.All(actor.Covers) && !actor.SamePerson(target.UserId, target.StaffId)

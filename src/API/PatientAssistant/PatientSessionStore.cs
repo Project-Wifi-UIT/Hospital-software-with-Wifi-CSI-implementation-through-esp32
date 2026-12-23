@@ -10,6 +10,32 @@ internal sealed class PatientSessionStore(TimeProvider clock, JwtTokenManager jw
 {
     private readonly Dictionary<string, Session> sessions = new();
     private readonly object gate = new();
+    // Login and issuance must be atomic relative to a reset.
+    internal PatientPortalLoginResult Login(string identifier, string password,
+        out (string Token, DateTimeOffset ExpiresAt)? issued)
+    {
+        lock (gate)
+        {
+            var result = portalStore.Login(identifier, password);
+            issued = result.Success && result.Patient is not null ? Create(result.Patient.PatientId) : null;
+            return result;
+        }
+    }
+
+    internal bool Reset(string id, string version, (string Salt, string Hash) hash)
+    {
+        lock (gate)
+        {
+            if (portalStore is not PatientPortalStore store || !store.ChangePassword(id, version, hash)) return false;
+            foreach (var pair in sessions.Where(x => x.Value.PatientId == id).ToArray())
+            {
+                pair.Value.Revoked = true;
+                sessions.Remove(pair.Key);
+            }
+            return true;
+        }
+    }
+
     public sealed record Session(string PatientId, DateTimeOffset ExpiresAt)
     {
         internal volatile bool Revoked;

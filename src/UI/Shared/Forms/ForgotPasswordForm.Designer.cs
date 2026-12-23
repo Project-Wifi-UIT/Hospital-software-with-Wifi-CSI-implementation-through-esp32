@@ -58,7 +58,7 @@ partial class ForgotPasswordForm
             Font = UiTheme.Body,
             ForeColor = UiTheme.TextSecondary,
             BackColor = Color.Transparent,
-            Text = "01  Nhập mã khôi phục đã lưu   →   02  Đặt mật khẩu mới\nMỗi mã chỉ dùng một lần. Không cần truy cập email.",
+            Text = "Dùng Authenticator hoặc mã khôi phục để đặt lại ngay. Nếu chọn email, bạn cần quản trị viên duyệt sau khi xác minh.",
             AutoSize = false,
             TabStop = false
         };
@@ -94,7 +94,7 @@ partial class ForgotPasswordForm
         btnNhanMa = new HospitalButton
         {
             Name = "btnNhanMa",
-            Text = "Dùng mã khôi phục",
+            Text = "Authenticator",
             Variant = HospitalButtonVariant.Primary,
             IconKind = HospitalIconKind.Key,
             Location = new Point(540, 198),

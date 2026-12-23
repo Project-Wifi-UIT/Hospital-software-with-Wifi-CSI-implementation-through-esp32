@@ -1,4 +1,4 @@
-# Hospital App Launchers 1.0.0
+# Hospital App Launchers 1.0.1
 
 See the [Windows download links](../../../README.md#install-hospital-app-on-windows-x64). The two public clients have fixed sign-in screens. Patient opens the patient portal. Worker accepts approved, non-admin doctor and nurse accounts. The API remains responsible for authentication and permissions.
 

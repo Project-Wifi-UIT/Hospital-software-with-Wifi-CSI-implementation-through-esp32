@@ -7,7 +7,7 @@ namespace HospitalApi;
 // Luu tam du lieu cua mot yeu cau xac thuc dang cho (dang ky, dang nhap, lien ket TOTP, khoi phuc).
 public sealed record AuthenticatorChallenge(string Purpose, string StaffId, string CredentialVersion,
     Guid? AuthenticatorId = null, string? Secret = null, string? EnrollmentHash = null,
-    Registration? Registration = null, string? Salt = null, string? PasswordHash = null);
+    Registration? Registration = null, string? Salt = null, string? PasswordHash = null, string? ResetVersion = null);
 
 // Bounded, short-lived, one-use bearer challenges; no raw challenge tokens retained.
 // Moi yeu cau het han sau 5 phut, gioi han 10000 muc va chi luu bam SHA-256 cua token.

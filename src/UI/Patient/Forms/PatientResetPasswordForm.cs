@@ -109,16 +109,16 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
         };
 
         // --- Step 1 ---
-        lblContact = CreateFieldLabel("Email hoặc Số điện thoại đã đăng ký *");
+        lblContact = CreateFieldLabel("Email đã xác minh *");
         txtContact = new HospitalTextBox
         {
             IconKind = HospitalIconKind.Mail,
-            PlaceholderText = "VD: 0912345678 hoặc ten@email.com",
+            PlaceholderText = "VD: ten@gmail.com",
             MaxLength = 120,
             TabIndex = 0
         };
         if (!string.IsNullOrWhiteSpace(initialContact) &&
-            (PatientPortalAuthService.IsValidPhone(initialContact) || PatientPortalAuthService.IsValidEmail(initialContact)))
+            PatientPortalAuthService.IsValidEmail(initialContact))
         {
             txtContact.Text = initialContact.Trim();
         }
@@ -198,7 +198,7 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
         };
         btnChangeContact = new HospitalButton
         {
-            Text = "Thay đổi Email / SĐT",
+            Text = "Thay đổi email",
             Variant = HospitalButtonVariant.Secondary,
             IconKind = HospitalIconKind.ArrowLeft,
             TabIndex = 3
@@ -210,7 +210,7 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
         {
             IconKind = HospitalIconKind.Lock,
             IsPassword = true,
-            PlaceholderText = "Tối thiểu 8 ký tự, gồm chữ và số",
+            PlaceholderText = "12–64 ký tự, chữ hoa, thường, số và ký tự đặc biệt",
             MaxLength = 64,
             TabIndex = 0
         };
@@ -481,7 +481,7 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
 
         lblSubtitle.Text = step switch
         {
-            1 => "Bước 1: Nhập email hoặc số điện thoại đã đăng ký tài khoản",
+            1 => "Bước 1: Nhập email đã xác minh cho hồ sơ bệnh nhân",
             2 => "Bước 2: Xác minh danh tính bằng mã OTP 6 chữ số",
             _ => "Bước 3: Tạo mật khẩu mới an toàn cho tài khoản của bạn"
         };
@@ -530,9 +530,9 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
         SetBanner(lblBanner, null, isError: false);
         BindErrorText(lblContactError, txtContact, null);
 
-        if (!PatientPortalAuthService.IsValidPhone(contact) && !PatientPortalAuthService.IsValidEmail(contact))
+        if (!PatientPortalAuthService.IsValidEmail(contact))
         {
-            BindErrorText(lblContactError, txtContact, "Vui lòng nhập email hoặc số điện thoại 10 chữ số hợp lệ.");
+            BindErrorText(lblContactError, txtContact, "Vui lòng nhập email đã xác minh.");
             UpdateSplitLayout();
             txtContact.Focus();
             return;
@@ -565,7 +565,7 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
         activeContact = contact;
         maskedDestination = result.MaskedDestination ?? PatientPortalAuthService.MaskContact(contact);
 
-        lblOtpInfo.Text = $"Nhập mã xác thực 6 chữ số đã gửi tới {maskedDestination}:";
+        lblOtpInfo.Text = $"Nếu email {maskedDestination} hợp lệ, hãy nhập mã 6 chữ số trong 5 phút.";
 #if CLIENT_DISTRIBUTION
         lblDemoOtp.Text = string.Empty;
         pnlDemoOtp.Visible = false;
@@ -582,7 +582,7 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
 
         if (isResend)
         {
-            SetBanner(lblBanner, "Đã gửi lại mã xác thực OTP mới.", isError: false);
+            SetBanner(lblBanner, "Đã yêu cầu gửi lại mã OTP.", isError: false);
 #if !CLIENT_DISTRIBUTION
             pnlDemoOtp.Visible = !string.IsNullOrWhiteSpace(demoOtpCode);
 #endif
@@ -658,7 +658,9 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
         BindErrorText(lblNewPasswordError, txtNewPassword, null);
         BindErrorText(lblConfirmPasswordError, txtConfirmPassword, null);
 
-        string? pwdError = PatientPortalAuthService.ValidatePasswordStrength(newPassword);
+        string? pwdError = authService is PatientPortalApiService
+            ? Validation.PasswordError(newPassword, "", activeContact)
+            : PatientPortalAuthService.ValidatePasswordStrength(newPassword);
         string? confirmError = string.IsNullOrEmpty(confirmPassword)
             ? "Vui lòng xác nhận mật khẩu mới."
             : !string.Equals(newPassword, confirmPassword, StringComparison.Ordinal)
