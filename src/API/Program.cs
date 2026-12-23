@@ -92,6 +92,12 @@ public static class ApiHost
         builder.Services.AddSingleton(new AuthenticatorChallenges(clock ?? TimeProvider.System));
         builder.Services.AddSingleton(sp => testProtector ?? MfaSecretProtector.FromConfiguration(builder.Configuration));
         builder.Services.AddScoped<AuthenticatorService>();
+        builder.Services.AddSingleton<OtpStore>();
+        builder.Services.AddSingleton<RecoveryMailbox>();
+        builder.Services.AddSingleton<IRecoveryMail, GmailRecoveryMail>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<RecoveryMailbox>());
+        builder.Services.AddSingleton<StaffReviews>();
+        builder.Services.AddSingleton<PatientPasswords>();
         // AuthService chia se bo dem PasswordAttempts giua cac request trong tien trinh API.
         builder.Services.AddSingleton<PasswordAttempts>();
         builder.Services.AddScoped<AuthService>();
@@ -104,7 +110,7 @@ public static class ApiHost
         {
             // Dich vu cong benh nhan: kho phien rieng (JWE aud "HospitalPatientPortal"), kho ho so gia lap
             // va proxy Mistral chi dang ky khi bat co. Token nhan vien va benh nhan khong dung chung store.
-            builder.Services.AddSingleton<IPatientPortalStore>(sp => new PatientPortalStore(sp.GetRequiredService<TimeProvider>()));
+            builder.Services.AddSingleton<IPatientPortalStore>(sp => new PatientPortalStore(sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<PatientPasswords>()));
             builder.Services.AddSingleton(sp => new PatientSessionStore(sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<JwtTokenManager>(), sp.GetRequiredService<IPatientPortalStore>()));
             // Ket noi kho danh muc tinh va dich vu audit/evidence that cho tro ly cong benh nhan.
@@ -383,6 +389,7 @@ public static class ApiHost
         HandoffEndpoints.Map(authenticated);
         // Nhat ky quan tri tro ly cong benh nhan nam trong nhom /api/admin da xac thuc san
         // (ke thua Tailscale, lock pham vi, admin cu va 401 token benh nhan).
+        MailRecovery.Map(app, admin, assistantEnabled);
         PatientAssistantEndpoints.MapAdmin(admin, scopedEnabled);
         if (clinicalEnabled)
         {

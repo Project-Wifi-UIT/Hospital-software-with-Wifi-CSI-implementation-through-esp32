@@ -193,7 +193,7 @@ public partial class PatientLoginForm : PatientAuthSplitForm
 
         if (!AllowLocalMockAuthFlows)
         {
-            foreach (Control control in new Control[] { lnkForgotPassword, lblNoAccount, lnkRegister, lblDemoHint })
+            foreach (Control control in new Control[] { lblNoAccount, lnkRegister, lblDemoHint })
             {
                 control.Visible = false;
                 control.TabStop = false;
@@ -499,17 +499,18 @@ public partial class PatientLoginForm : PatientAuthSplitForm
 
     private void OpenResetPasswordForm()
     {
-        if (busy || !AllowLocalMockAuthFlows)
+        if (busy || (!AllowLocalMockAuthFlows && service is not PatientPortalApiService))
         {
             return;
         }
 
         ClearPasswordField();
-        using var resetForm = new PatientResetPasswordForm(localAuthService, txtIdentifier.Text);
+        using var resetForm = new PatientResetPasswordForm(service, txtIdentifier.Text);
         CopyWindowBounds(this, resetForm);
 
         Hide();
         DialogResult dr = resetForm.ShowDialog(this);
+        (service as PatientPortalApiService)?.ClearRecovery();
         if (resetForm.ReturnToStaffPortal)
         {
             Close();
@@ -549,7 +550,7 @@ public partial class PatientLoginForm : PatientAuthSplitForm
         txtIdentifier.Enabled = !value;
         txtPassword.Enabled = !value;
         chkRemember.Enabled = !value;
-        lnkForgotPassword.Enabled = !value && AllowLocalMockAuthFlows;
+        lnkForgotPassword.Enabled = !value && (AllowLocalMockAuthFlows || service is PatientPortalApiService);
         lnkRegister.Enabled = !value && AllowLocalMockAuthFlows;
         btnBackToStaff.Enabled = !value;
         UseWaitCursor = value;

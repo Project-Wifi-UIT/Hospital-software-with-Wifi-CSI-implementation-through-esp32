@@ -1,5 +1,5 @@
 // Giu ma dung mot lan cua luong email cu va ham nhan biet thong tin dang nhap.
-// Luong hien tai dung AuthenticatorService; khong dung file nay de bat lai email OTP.
+// Recovery-only email challenges are isolated from login and authenticator enrollment.
 using System.Security.Cryptography;
 using System.Text;
 using HospitalUsers.Models;
@@ -7,7 +7,7 @@ using HospitalUsers.Models;
 namespace HospitalApi;
 
 public sealed record OtpPayload(string Purpose, string? Email, string StaffId, string CredentialVersion,
-    Registration? Registration = null, string? Salt = null, string? Hash = null);
+    Registration? Registration = null, string? Salt = null, string? Hash = null, Guid? ReviewId = null);
 public sealed record OtpIssue(string Id, string Code, DateTimeOffset ExpiresAt, OtpPayload Payload);
 
 // Kho luu tam ma OTP email cu va ham tinh dau van tay thong tin dang nhap (CredentialVersion).
@@ -40,6 +40,10 @@ public sealed class OtpStore(TimeProvider clock)
             history.RemoveAll(x => x <= now.AddHours(-1));
             if (history.Count >= 5 || history.Count > 0 && history[^1] > now.AddSeconds(-60) || entries.Count >= 10000) return null;
             if (replaceId is not null) entries.Remove(replaceId);
+            if (payload.Purpose is "patient-mail" or "staff-mail")
+                foreach (var previous in entries.Where(x => x.Value.Payload.Purpose == payload.Purpose &&
+                    x.Value.Payload.StaffId == payload.StaffId).Select(x => x.Key).ToArray())
+                    entries.Remove(previous);
             string id = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             string code = RandomNumberGenerator.GetInt32(1000000).ToString("D6");
             var expires = now.AddMinutes(5);

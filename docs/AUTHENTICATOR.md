@@ -5,7 +5,7 @@ Apply [migration 005](../database/005-account-csi.sql) and configure a private
 `HOSPITAL_JWT_KEY` before starting the API. Sessions end on logout or restart.
 The API rechecks current account and MFA state on each protected request.
 
-This change replaces email OTP with password plus RFC 6238 TOTP. There is no SMTP dependency and no passkey flow. Pair Google Authenticator, Microsoft Authenticator, or another compatible app using the locally generated QR code or manual key. Codes use SHA-1, six digits, and 30-second steps, accepting two adjacent time steps (±60 seconds) for clock drift. Accepted steps cannot be reused, including across API restarts. Keep the VM clock synchronized.
+Staff sign-in uses password plus RFC 6238 TOTP or a saved recovery code. Only the optional email password recovery paths require SMTP. Pair Google Authenticator, Microsoft Authenticator, or another compatible app using the locally generated QR code or manual key. Codes use SHA-1, six digits, and 30-second steps, accepting two adjacent time steps (±60 seconds) for clock drift. Accepted steps cannot be reused, including across API restarts. Keep the VM clock synchronized.
 
 ## User flow
 
@@ -19,7 +19,17 @@ Enter your normal password in the updated Windows client, enter the setup token,
 
 New registration requires a valid authenticator code before the account and credential are inserted together. Registration stays `PENDING` and does not grant admin privileges or clinical roles. Email remains contact information and is not marked verified. The administrator still verifies staff identity and approves the requested role.
 
-Login accepts password plus an app code or an unused recovery code. Password recovery requires a recovery code and grants only a five-minute password-reset token. Each recovery code has 128 random bits and is stored only as a SHA-256 digest. Recovery codes are one-use even when requests race. Password reset revokes old sessions and challenges bound to the old password. Keep remaining recovery codes until used; they continue to work with the new password.
+Login accepts password plus an app code or an unused recovery code. The updated client accepts a fresh authenticator step or an unused recovery code for an immediate five-minute password-reset token. The legacy forgot-password challenge still accepts only recovery codes. Each recovery code has 128 random bits and is stored only as a SHA-256 digest. Recovery codes are one-use even when requests race. Password reset revokes old sessions and challenges bound to the old password. Keep remaining recovery codes until used; they continue to work with the new password.
+
+### Mail-assisted password recovery
+
+- On the staff sign-in screen choose **Quên mật khẩu → Authenticator** for the direct path. The client starts `POST /api/auth/recovery/authenticator` and verifies the exact `totp-self-reset` purpose. The proof never creates a login session.
+- For approved non-admin staff with MFA enrolled, choose **Gửi OTP qua email**. The API uses the account's registered address. After verification, keep the form open. The review window lasts five minutes. An administrator on the private dashboard selects **Duyệt đặt lại mật khẩu**, checks identity independently, then approves or declines. Use **Làm mới** to refresh. Scoped deployments require an active ManageAccounts appointment covering the target under the existing account-management rules. Self-approval and root targets are excluded.
+- The employee chooses **Kiểm tra phê duyệt** to redeem the private ticket once. The review ID alone is insufficient. A denied or expired request requires starting over. The employee sets a new password and signs in with MFA. Resetting a password leaves the authenticator pairing intact.
+- The public staff mail routes are POST `/api/auth/recovery/{send,verify,claim}`. Private GET `/api/admin/users/recovery` and POST `/api/admin/users/recovery/{id}` list and decide reviews. The old email sign-in OTP routes remain retired.
+- On the patient portal enter the verified email, verify the code, and set a password. The client uses POST `/api/patient/auth/recovery/{send,verify,reset}` and restores the patient ID for sign-in. This uses the existing demo portal and requires `PatientAssistant__Enabled=true`. The server never treats a seeded contact or demo alias as verified.
+- In a private service environment file set `Recovery__Gmail__Sender` and `Recovery__Gmail__AppPassword` for Gmail SMTP with STARTTLS on port 587. After verifying ownership offline, set one unique `Recovery__Patients__<canonical patient ID>` per approved mailbox. Leave sample IDs unbound. Never commit the environment file. Set `Recovery__PatientDataDirectory` to a stable absolute private directory outside releases. Preserve and back up patient-passwords.json across upgrades. A missing file restores the original demo credentials. This single-instance demo store is unsuitable for real patient enrollment.
+- OTP lifetime is five minutes with five attempts, a 60-second resend delay, and at most five sends per account per hour. Grants, queued mail, and pending reviews expire on restart. SMTP errors are logged without message contents. Use the smoke suite's `--recovery` option with a fake mailbox.
 
 If both authenticator and recovery codes are lost, verify identity through the project team's administrative process before explicitly resetting:
 

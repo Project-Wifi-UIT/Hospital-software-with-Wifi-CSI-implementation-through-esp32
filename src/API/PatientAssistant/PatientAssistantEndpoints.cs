@@ -35,7 +35,7 @@ internal static class PatientAssistantEndpoints
                 return;
             }
 
-            PatientPortalLoginResult result = store.Login(request.Identifier ?? "", request.Password ?? "");
+            PatientPortalLoginResult result = sessions.Login(request.Identifier ?? "", request.Password ?? "", out var session);
             if (result.BlockedUntil is not null)
             {
                 await WriteAsync(ctx, StatusCodes.Status429TooManyRequests,
@@ -55,7 +55,6 @@ internal static class PatientAssistantEndpoints
             }
 
             // Cap phien rieng trong PatientSessionStore; day du 10000 phien -> 503.
-            var session = sessions.Create(result.Patient.PatientId);
             if (session is null)
             {
                 await WriteAsync(ctx, StatusCodes.Status503ServiceUnavailable,

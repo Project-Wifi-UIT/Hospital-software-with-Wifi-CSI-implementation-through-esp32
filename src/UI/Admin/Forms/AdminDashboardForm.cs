@@ -10,6 +10,7 @@ namespace HospitalUsers.Forms;
 public partial class AdminDashboardForm : AppForm
 {
     private readonly User admin;
+    private readonly HospitalButton recovery = new() { Text = "Duyệt đặt lại mật khẩu", Variant = HospitalButtonVariant.Secondary };
     private readonly IAdminService? adminService;
     private readonly IAdminLogReader? logService;
     private readonly IPatientAssistantAuditReader? assistantReader;
@@ -106,6 +107,15 @@ public partial class AdminDashboardForm : AppForm
         btnLamMoiLog.Click += async (_, _) => await LoadLogsAsync();
         btnKiemTraLog.Click += async (_, _) => await InspectSelectedLogAsync();
         btnDuyetTaiKhoan.Click += async (_, _) => await OpenApprovalQueueAsync();
+        if (this.userManagementService is HospitalApiClient api)
+        {
+            flpActions.Controls.Add(recovery);
+            recovery.Click += (_, _) =>
+            {
+                using var dialog = new ResetReviewForm(api);
+                dialog.ShowDialog(this);
+            };
+        }
         btnQuanLyTaiKhoan.Click += async (_, _) => await OpenAccountManagementAsync();
         btnDangXuat.Click += (_, _) => ConfirmLogout();
 
@@ -608,6 +618,11 @@ public partial class AdminDashboardForm : AppForm
             btnKiemTraLog.Margin = actionMargin;
             btnDuyetTaiKhoan.Margin = actionMargin;
             btnQuanLyTaiKhoan.Margin = actionMargin;
+            if (recovery.Parent != null)
+            {
+                SizeButtonToText(recovery, 216, 40);
+                recovery.Margin = actionMargin;
+            }
 
             flpActions.Location = new Point(padX, ScalePx(10));
             flpActions.Width = availW;

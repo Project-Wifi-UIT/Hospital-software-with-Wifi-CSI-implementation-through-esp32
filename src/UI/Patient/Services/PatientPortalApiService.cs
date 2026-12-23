@@ -65,27 +65,48 @@ public sealed class PatientPortalApiService : IPatientAuthService, IPatientPorta
     public Task<PatientAuthActionResult> RegisterAsync(PatientRegisterRequest request)
         => Task.FromResult(new PatientAuthActionResult(false, unavailableMessage));
 
-    public Task<PatientPasswordResetOtpResult> RequestPasswordResetAsync(string contact)
-        => Task.FromResult(new PatientPasswordResetOtpResult(false, unavailableMessage));
-
-    public Task<PatientAuthActionResult> VerifyResetOtpAsync(string contact, string otpCode)
-        => Task.FromResult(new PatientAuthActionResult(false, unavailableMessage));
-
-    public Task<PatientAuthActionResult> ResetPasswordAsync(string contact, string otpCode, string newPassword, string confirmPassword)
-        => Task.FromResult(new PatientAuthActionResult(false, unavailableMessage));
 #else
     public Task<PatientAuthActionResult> RegisterAsync(PatientRegisterRequest request)
         => PatientPortalAuthService.Shared.RegisterAsync(request);
-
-    public Task<PatientPasswordResetOtpResult> RequestPasswordResetAsync(string contact)
-        => PatientPortalAuthService.Shared.RequestPasswordResetAsync(contact);
-
-    public Task<PatientAuthActionResult> VerifyResetOtpAsync(string contact, string otpCode)
-        => PatientPortalAuthService.Shared.VerifyResetOtpAsync(contact, otpCode);
-
-    public Task<PatientAuthActionResult> ResetPasswordAsync(string contact, string otpCode, string newPassword, string confirmPassword)
-        => PatientPortalAuthService.Shared.ResetPasswordAsync(contact, otpCode, newPassword, confirmPassword);
 #endif
+
+    private string? resetChallenge, resetToken, resetContact;
+    internal void ClearRecovery() => resetChallenge = resetToken = resetContact = null;
+
+    private async Task<ApiResult> RecoveryAsync(string action, HttpContent content)
+    {
+        var (status, body, _) = await SendAsync<ApiResult>(HttpMethod.Post, "api/patient/auth/recovery/" + action, content);
+        if (status == 429) return new(false, "Vui lòng đợi một phút trước khi thử lại.");
+        return status == 200 && body != null ? body : new(false, HospitalApiClient.Unavailable);
+    }
+
+    public async Task<PatientPasswordResetOtpResult> RequestPasswordResetAsync(string contact)
+    {
+        ClearRecovery();
+        var response = await RecoveryAsync("send", JsonContent.Create(new RecoveryRequest(contact)));
+        if (!response.Success || response.ChallengeId == null) return new(false, response.Message);
+        resetChallenge = response.ChallengeId;
+        resetContact = contact;
+        return new(true, response.Message);
+    }
+
+    public async Task<PatientAuthActionResult> VerifyResetOtpAsync(string contact, string otpCode)
+    {
+        if (contact != resetContact || resetChallenge == null) return new(false, "Hãy yêu cầu mã mới.");
+        var response = await RecoveryAsync("verify", JsonContent.Create(new OtpRequest(resetChallenge, otpCode, null)));
+        if (!response.Success || response.RecoveryToken == null) return new(false, response.Message);
+        resetToken = response.RecoveryToken;
+        resetChallenge = null;
+        return new(true, response.Message);
+    }
+
+    public async Task<PatientAuthActionResult> ResetPasswordAsync(string contact, string otpCode, string newPassword, string confirmPassword)
+    {
+        if (contact != resetContact || resetToken == null) return new(false, "Hãy xác minh lại email.");
+        var result = await RecoveryAsync("reset", JsonContent.Create(new PasswordResetRequest(resetToken, newPassword, confirmPassword)));
+        if (result.Success) ClearRecovery();
+        return new(result.Success, result.Message, SuggestedLoginIdentifier: result.LoginIdentifier);
+    }
 
     public Task<PatientProfile?> GetProfileAsync(string patientId) =>
         ReadProfileAsync(patientId, HttpMethod.Get, "api/patient/me");

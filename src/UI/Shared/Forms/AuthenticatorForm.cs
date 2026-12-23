@@ -179,6 +179,7 @@ public sealed class AuthenticatorForm : Form
         code.MaxLength = token ? 64 : 35;
         prompt.Text = token
             ? "Mã thiết lập một lần do quản trị viên cấp"
+            : challenge.OtpPurpose == "totp-mail-review" ? "Mã 6 chữ số gửi qua email"
             : challenge.OtpPurpose == "totp-recovery"
                 ? "Mã khôi phục đã lưu (không phải mã 6 chữ số)"
                 : setup

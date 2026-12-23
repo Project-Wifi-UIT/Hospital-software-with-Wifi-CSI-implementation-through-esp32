@@ -152,10 +152,10 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
 
     // Cac ham goi API xac thuc TOTP, thiet lap ung dung, khoi phuc mat khau va lay ho so /api/me.
     public Task<OperationResult> SendOtpAsync(string ticket, string email) => AuthRequestAsync("api/auth/otp/send", new OtpDeliveryRequest(ticket, email), false);
-    public Task<OperationResult> VerifyOtpAsync(string id, string code, string purpose) => AuthRequestAsync("api/auth/otp/verify", new OtpRequest(id, code, purpose), purpose is "login" or "totp-login");
+    public Task<OperationResult> VerifyOtpAsync(string id, string code, string purpose) => purpose == "totp-mail-review" ? VerifyMailAsync(id, code) : AuthRequestAsync("api/auth/otp/verify", new OtpRequest(id, code, purpose), purpose is "login" or "totp-login");
     public Task<OperationResult> BeginAuthenticatorSetupAsync(string id,string enrollmentToken) => AuthRequestAsync("api/auth/authenticator/setup",new AuthenticatorSetupRequest(id,enrollmentToken),false);
     public Task<OperationResult> ResendOtpAsync(string id) => AuthRequestAsync("api/auth/otp/resend", new ResendRequest(id), false);
-    public Task<OperationResult> BeginRecoveryAsync(string identifier) => AuthRequestAsync("api/auth/forgot-password", new RecoveryRequest(identifier), false);
+    public Task<OperationResult> BeginRecoveryAsync(string identifier) => AuthRequestAsync("api/auth/recovery/authenticator", new RecoveryRequest(identifier), false);
     public Task<OperationResult> ResetPasswordAsync(string ticket, string password, string confirmation) => AuthRequestAsync("api/auth/reset-password", new PasswordResetRequest(ticket, password, confirmation), false);
     public async Task<User?> GetProfileAsync()
     {

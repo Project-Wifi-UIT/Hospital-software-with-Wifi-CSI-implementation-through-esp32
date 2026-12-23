@@ -4,6 +4,8 @@ using HospitalUsers.Data;
 using HospitalUsers.Models;
 using HospitalUsers.Security;
 
+if (args is ["--recovery"]) { await RecoveryChecks.Run(); return; }
+
 if (args is ["--patient-assistant"])
 {
     await PatientAssistantChecks.Run();
@@ -123,6 +125,7 @@ try
         await OperationsChecks.Run();
         await CsiConsoleChecks.Run();
         await AuthenticatorChecks.Run();
+        await RecoveryChecks.Run();
         await ImagingImportChecks.Run();
         await PatientAssistantChecks.Run();
         int clinical = Array.IndexOf(args, "--clinical-tool");

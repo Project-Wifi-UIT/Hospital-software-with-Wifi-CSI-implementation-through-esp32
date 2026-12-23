@@ -1,10 +1,15 @@
 # Hospital software with WiFi CSI, FHIR R4, DICOM & ABAC/CP-ABE integration
 
-## Release 1.0.0
+## Release 1.0.1
 
-Hospital App 1.0.0 brings CSI monitoring into the Windows desktop app. Staff see the rooms and tools allowed by their active appointments.
+Hospital App 1.0.1 adds password recovery to the Patient and Worker apps. Staff see the rooms and tools allowed by their active appointments.
 
 ### What changed
+
+- **Patients** can request a one-time code at a verified email address linked to their profile. Demo profiles have no verified mailbox by default.
+- **Staff** can reset a password with a fresh Authenticator code or an unused recovery code. Eligible staff who verify their email instead need approval from the private admin dashboard. See [password recovery](docs/AUTHENTICATOR.md#mail-assisted-password-recovery).
+
+### CSI and patient services
 
 - **Nurses and attending doctors** can open **Bảng CSI** to review assigned rooms, recent readings and data freshness. Room access follows the current clinical scope and shift.
 - **ESP32 engineers** can monitor two receivers on the fleet dashboard. Each card shows live LAN packet totals, packets per second and signal strength separately from server uploads. A silent receiver loses its live reading after two seconds.
@@ -24,7 +29,7 @@ Download **one** Launcher for your account. Each file includes the app and .NET 
 2. Sign in with the matching account. Complete MFA when prompted. Clinical staff with eligible appointments can open **Bảng CSI**.
 3. Reopen **Hospital Patient** or **Hospital Worker** from the desktop to check for updates each time. If GitHub is unavailable, the Launcher uses its bundled or installed version. Sign-in still needs the Hospital API.
 
-If you previously used **Hospital App**, download the appropriate new Launcher once. The old shortcut remains separate. The executables are unsigned. Verify the SHA-256 against the [release](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/releases/tag/v1.0.0) before running.
+If you previously used **Hospital App**, download the appropriate new Launcher once. The old shortcut remains separate. The executables are unsigned. Verify the SHA-256 against the [release](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/releases/latest) before running.
 
 ### Engineers, administrators and other specialist roles
 
@@ -188,6 +193,7 @@ Lịch sử các thay đổi từ khi khởi tạo dự án đến hiện tại,
 | **v0.9.4** | 2026-12-12 | `release/0.9.4-observation-audit-evidence` | Triển khai kiểm toán truy cập Observation trên bản hiện tại, bản mới nhất và từng phiên bản đánh số ([ADR 0003](docs/adr/0003-require-a-receipt-for-every-observation-version.md)), hàng đợi từ chối rate-limit bền vững & tóm tắt tràn theo khoảng UTC ([ADR 0004](docs/adr/0004-summarize-overflow-rate-limit-rejections.md)), dịch vụ chứng thực độc lập `HospitalEvidence` (mTLS, HMAC-SHA256, CLI `verify`), cảnh báo vận hành giới hạn thời gian, migration `010`–`011`, nút sao chép mã hỗ trợ công khai WinForms, xóa `UI-Preview/` và dọn `.gitignore`/tài liệu cũ. |
 | **v0.9.5** | 2026-12-22 | `release/0.9.5` ([#22](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/22)) | Tái cấu trúc repository (`src/`, `tests/`, `infra/`, `scripts/`, trích xuất `src/Shared/Shared.csproj`), bổ sung module CSI (`docs/CSI.md`) và Patient Assistant kèm định tuyến khoa tiếng Việt; thiết kế lại giao diện `HospitalUsers` (`UiTheme`, `Hospital*` controls) và bộ xác thực cổng bệnh nhân (`PatientAuthSplitForm`, đăng nhập API-first + `IsSessionModified`, sửa điều kiện `$(ClientDistribution)` trong `src/UI/HospitalUsers.csproj`, chặn luồng mock/OTP trong bản `CLIENT_DISTRIBUTION`, thay màu xanh cứng trong `LoginForm` bằng `UiTheme.SuccessText`); cập nhật script đóng gói/chạy, `.gitignore` (`.scratch/`), đồng bộ README các thư mục và nâng version 5 package lên `0.9.5`. |
 | **v1.0.0** | 2026-12-23 | `defa37c` ([#25](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/25)) | Tích hợp Research Studio và bảng theo dõi CSI trực tiếp từ hai thiết bị ESP32 cho kỹ sư. Bổ sung giao diện CSI cho điều dưỡng và bác sĩ điều trị theo phạm vi phòng được phân công. Tách hai trình khởi chạy tự cài đặt và cập nhật cho bệnh nhân và nhân viên y tế. Kỹ sư và quản trị viên sử dụng ứng dụng riêng qua Tailscale. |
+| **v1.0.1** | 2026-12-24 | `feature/portal-staff-recovery` | Bổ sung khôi phục mật khẩu cho bệnh nhân và nhân viên, duyệt yêu cầu qua dashboard quản trị và cập nhật hai Launcher Windows. |
 
 #### Báo cáo và học tập
 

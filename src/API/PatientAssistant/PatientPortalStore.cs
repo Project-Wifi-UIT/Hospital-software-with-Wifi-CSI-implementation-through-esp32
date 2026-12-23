@@ -42,9 +42,11 @@ internal sealed class PatientPortalStore : IPatientPortalStore
     private readonly Dictionary<string, (int Attempts, DateTimeOffset LockedUntil)> lockouts = new(StringComparer.OrdinalIgnoreCase);
     private readonly object gate = new();
 
-    public PatientPortalStore(TimeProvider clock)
+    private readonly PatientPasswords? passwords;
+    public PatientPortalStore(TimeProvider clock, PatientPasswords? passwords = null)
     {
         this.clock = clock;
+        this.passwords = passwords;
         patientsById = CreateSeedPatients();
         foreach (var (patientId, entry) in patientsById)
         {
@@ -298,6 +300,16 @@ internal sealed class PatientPortalStore : IPatientPortalStore
     }
 
     // Xac thuc thong tin benh nhan mau va ap dung khoa tam thoi 5 phut sau 5 lan sai lien tiep (theo muc tieu canonical).
+    internal bool ChangePassword(string id, string version, (string Salt, string Hash) hash)
+    {
+        lock (gate)
+        {
+            if (!patientsById.ContainsKey(id) || passwords?.Save(id, version, hash) != true) return false;
+            lockouts.Remove(id);
+            return true;
+        }
+    }
+
     public PatientPortalLoginResult Login(string identifier, string password)
     {
         lock (gate)
@@ -314,7 +326,7 @@ internal sealed class PatientPortalStore : IPatientPortalStore
 
             if (loginAliasToPatientId.TryGetValue(trimmed, out string? patientId)
                 && patientsById.TryGetValue(patientId, out var entry)
-                && entry.Password == password)
+                && (passwords?.Matches(patientId, password ?? "", entry.Password) ?? entry.Password == password))
             {
                 lockouts.Remove(canonicalKey);
                 return new(true, "Đăng nhập cổng bệnh nhân thành công.", Patient: entry.Profile);
