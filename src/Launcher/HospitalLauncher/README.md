@@ -1,8 +1,17 @@
-# Hospital App launcher — 0.9.5
+# Hospital App launcher — 1.0.0
 
 `HospitalLauncher.exe` is a self-contained Windows x64 executable with a bundled client. It installs per user under `%LOCALAPPDATA%\HospitalApp`, creates a Desktop shortcut, and checks the configured repository's latest public GitHub Release each time it opens.
 
-An update requires a three-part version tag such as `v0.8.3`, an asset named `HospitalUsers.exe`, and a valid `sha256:` asset digest from GitHub. The launcher verifies the downloaded file before moving it into its version directory. Interrupted or invalid downloads leave existing installed files intact. If GitHub cannot be reached, the launcher uses an installed or bundled client when available. It does not update an already running client in place.
+Double-click `HospitalLauncher.exe` for standard sign-in. For private sign-in on an authorized Tailscale workstation, run the following in the Launcher folder.
+
+```powershell
+$serverIp = Read-Host 'Hospital server Tailscale IPv4'
+.\HospitalLauncher.exe --admin "http://${serverIp}:18082"
+```
+
+The private address applies to this launch only. The shortcut opens the standard client. Authentication, appointments and server authorization still apply. See [Research Studio setup](../../CSI/ResearchStudio/README.md) for live receivers and optional camera prerequisites.
+
+The Launcher downloads a client only when it is newer than both the installed and bundled versions. An update requires a three-part version tag such as `v1.0.0`, an asset named `HospitalUsers.exe`, and a valid `sha256:` asset digest from GitHub. The launcher verifies the downloaded file before moving it into its version directory. Interrupted or invalid downloads leave existing installed files intact. If GitHub cannot be reached, the launcher uses an installed or bundled client when available. It does not update an already running client in place.
 
 Build from the repository root with .NET 10 SDK on Windows:
 
