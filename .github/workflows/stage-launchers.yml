@@ -1,0 +1,53 @@
+name: Stage Windows Launchers 1.0.0
+on:
+  push:
+    branches: [build/stage-launchers-1.0.0]
+    paths: [.github/workflows/stage-launchers.yml]
+permissions:
+  contents: write
+jobs:
+  stage:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      SOURCE: 7accdaf98e42c8a7a471acc7eb7f30c6a383be96
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7accdaf98e42c8a7a471acc7eb7f30c6a383be96
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build the two public clients and verify embedded digests
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:SOURCE) { throw 'Unexpected checkout' }
+          ./scripts/Publish-Launcher.ps1
+      - name: Test role restrictions and update selection
+        shell: pwsh
+        run: |
+          if ([Environment]::Version.Major -lt 10) {
+            dotnet tool install PowerShell --version 7.6.0 --tool-path "$env:RUNNER_TEMP/shell"
+            if ($LASTEXITCODE) { throw 'PowerShell installation failed' }
+            & "$env:RUNNER_TEMP/shell/pwsh.exe" -NoProfile -File ./tests/Launcher/Test-Launcher.ps1
+          } else {
+            pwsh -NoProfile -File ./tests/Launcher/Test-Launcher.ps1
+          }
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+          foreach ($a in 'Patient','Worker') {
+            $file = "./artifacts/launcher/win-x64/Hospital${a}Launcher.exe"
+            $bundle = & $file --verify-bundle | ConvertFrom-Json
+            if ($bundle.Version -ne '1.0.0' -or $bundle.Audience -ne $a) { throw 'Unexpected bundle' }
+            $hash = (Get-FileHash $file).Hash
+            Write-Output "$a SHA256 $hash"
+          }
+      - name: Upload only to the matching draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = gh release view v1.0.0 --json isDraft,targetCommitish,assets | ConvertFrom-Json
+          if (!$release.isDraft -or $release.targetCommitish -ne $env:SOURCE -or $release.assets.Count -ne 0) { throw 'Unexpected release state' }
+          gh release upload v1.0.0 ./artifacts/launcher/win-x64/HospitalPatientLauncher.exe ./artifacts/launcher/win-x64/HospitalWorkerLauncher.exe
+          if ($LASTEXITCODE) { throw 'Draft upload failed' }
