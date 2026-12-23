@@ -11,34 +11,33 @@ Hospital App 1.0.0 brings CSI monitoring into the Windows desktop app. Staff see
 - **Research Studio** opens from the engineer dashboard in Synthetic mode. On a configured acquisition PC, use **Diagnostics → Live → Monitor** to plot both signal directions. The dashboard hands the UDP port to Studio automatically. Camera preview is opt-in.
 - **Patient Assistant** keeps the existing Vietnamese department guidance. Chatbot development continues separately.
 
-### Run Hospital App with the Launcher
+### Install Hospital App on Windows x64
 
-1. On **Windows x64**, get the **1.0.0** copy of `HospitalLauncher.exe` from your team's release package. If you only have the source, build it using the commands below. The Launcher includes the client and .NET runtime.
-2. Double-click `HospitalLauncher.exe`. It installs the client under `%LOCALAPPDATA%\HospitalApp`, creates a **Hospital App** desktop shortcut and opens the sign-in window. Use that shortcut for later sessions.
-3. Sign in with your hospital account and complete MFA. Nurses and attending doctors with eligible appointments can select **Bảng CSI** on the staff screen. A working Hospital API connection is required.
+Download **one** Launcher for your account. Each file includes the app and .NET runtime.
 
-**ESP32 engineers** on an authorized Tailscale workstation can open the private sign-in from PowerShell in the Launcher folder. Enter the server's Tailscale IPv4 address when prompted.
+| Account | Download | Opens |
+| --- | --- | --- |
+| Patient | [HospitalPatientLauncher.exe](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/releases/latest/download/HospitalPatientLauncher.exe) | Patient portal sign-in |
+| Approved doctor or nurse | [HospitalWorkerLauncher.exe](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/releases/latest/download/HospitalWorkerLauncher.exe) | Clinical staff sign-in |
+
+1. Double-click the downloaded file. It checks GitHub for updates, installs the app for your Windows account and opens sign-in.
+2. Sign in with the matching account. Complete MFA when prompted. Clinical staff with eligible appointments can open **Bảng CSI**.
+3. Reopen **Hospital Patient** or **Hospital Worker** from the desktop to check for updates each time. If GitHub is unavailable, the Launcher uses its bundled or installed version. Sign-in still needs the Hospital API.
+
+If you previously used **Hospital App**, download the appropriate new Launcher once. The old shortcut remains separate. The executables are unsigned. Verify the SHA-256 against the [release](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/releases/tag/v1.0.0) before running.
+
+### Engineers, administrators and other specialist roles
+
+Use the separately provisioned private client on an authorized workstation. Neither public Launcher accepts private sign-in arguments. For Tailscale access, open PowerShell in the folder containing the **private** `HospitalUsers.exe` and run the following commands.
 
 ```powershell
 $serverIp = Read-Host 'Hospital server Tailscale IPv4'
-.\HospitalLauncher.exe --admin "http://${serverIp}:18082"
+.\HospitalUsers.exe --admin "http://${serverIp}:18082"
 ```
 
-Sign in with the device technician appointment. Open **Thiết bị ESP32** and choose **Xem CSI trực tiếp** for the live cards or **Research Studio** for the charts. Live mode requires both receivers assigned to `WardA-101` and the [acquisition PC setup](src/CSI/ResearchStudio/README.md). The desktop shortcut always opens standard sign-in.
+Only authorized appointments can access private tools. ESP32 engineers can open **Thiết bị ESP32** and choose **Xem CSI trực tiếp** or **Research Studio**. Live mode requires both receivers assigned to `WardA-101` and the [acquisition PC setup](src/CSI/ResearchStudio/README.md).
 
-### Build the Launcher from source
-
-From the root of `release/1.0.0` on Windows with PowerShell and the .NET 10 SDK, run the following commands.
-
-```powershell
-.\scripts\Publish-Launcher.ps1
-.\artifacts\launcher\win-x64\HospitalLauncher.exe --verify-bundle
-.\artifacts\launcher\win-x64\HospitalLauncher.exe
-```
-
-The build compares the embedded client's version and SHA-256 with the published client. The verification command prints the bundle details without installing anything. Check that `Version` is `1.0.0` before running the last command.
-
-The Launcher checks public GitHub releases for newer clients. With a private repository, distribute a fresh Launcher for each update. See the [packaging guide](src/Launcher/HospitalLauncher/README.md) and [CSI access guide](docs/CSI.md).
+See the [packaging guide](src/Launcher/HospitalLauncher/README.md) for building both Launchers and the private client.
 
 ## Tổng quan dự án
 
@@ -188,6 +187,7 @@ Lịch sử các thay đổi từ khi khởi tạo dự án đến hiện tại,
 | **v0.9.3** | 2026-12-11 | `343ef0d` ([#19](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/19)) | Bổ sung cổng bệnh nhân HL7 FHIR R4 (`PatientPortalForm`, cập nhật `PatientLoginForm`, hợp đồng dùng chung `FHIR_R4/FhirPatientContracts.cs`) và cải thiện co giãn High-DPI với `SidebarCollapseWidth96`. |
 | **v0.9.4** | 2026-12-12 | `release/0.9.4-observation-audit-evidence` | Triển khai kiểm toán truy cập Observation trên bản hiện tại, bản mới nhất và từng phiên bản đánh số ([ADR 0003](docs/adr/0003-require-a-receipt-for-every-observation-version.md)), hàng đợi từ chối rate-limit bền vững & tóm tắt tràn theo khoảng UTC ([ADR 0004](docs/adr/0004-summarize-overflow-rate-limit-rejections.md)), dịch vụ chứng thực độc lập `HospitalEvidence` (mTLS, HMAC-SHA256, CLI `verify`), cảnh báo vận hành giới hạn thời gian, migration `010`–`011`, nút sao chép mã hỗ trợ công khai WinForms, xóa `UI-Preview/` và dọn `.gitignore`/tài liệu cũ. |
 | **v0.9.5** | 2026-12-22 | `release/0.9.5` ([#22](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/22)) | Tái cấu trúc repository (`src/`, `tests/`, `infra/`, `scripts/`, trích xuất `src/Shared/Shared.csproj`), bổ sung module CSI (`docs/CSI.md`) và Patient Assistant kèm định tuyến khoa tiếng Việt; thiết kế lại giao diện `HospitalUsers` (`UiTheme`, `Hospital*` controls) và bộ xác thực cổng bệnh nhân (`PatientAuthSplitForm`, đăng nhập API-first + `IsSessionModified`, sửa điều kiện `$(ClientDistribution)` trong `src/UI/HospitalUsers.csproj`, chặn luồng mock/OTP trong bản `CLIENT_DISTRIBUTION`, thay màu xanh cứng trong `LoginForm` bằng `UiTheme.SuccessText`); cập nhật script đóng gói/chạy, `.gitignore` (`.scratch/`), đồng bộ README các thư mục và nâng version 5 package lên `0.9.5`. |
+| **v1.0.0** | 2026-12-23 | `defa37c` ([#25](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/25)) | Tích hợp Research Studio và bảng theo dõi CSI trực tiếp từ hai thiết bị ESP32 cho kỹ sư. Bổ sung giao diện CSI cho điều dưỡng và bác sĩ điều trị theo phạm vi phòng được phân công. Tách hai trình khởi chạy tự cài đặt và cập nhật cho bệnh nhân và nhân viên y tế. Kỹ sư và quản trị viên sử dụng ứng dụng riêng qua Tailscale. |
 
 #### Báo cáo và học tập
 

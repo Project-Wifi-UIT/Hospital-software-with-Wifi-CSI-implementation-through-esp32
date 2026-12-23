@@ -1,22 +1,27 @@
 using System;
-using System.Net;
+using System.Diagnostics;
 
 internal static class LauncherPolicy
 {
     internal static bool IsUpgrade(Version candidate, Version? installed, Version? bundled) =>
         (installed is null || candidate > installed) && (bundled is null || candidate > bundled);
 
-    // Forward only the private sign-in command. The client and server still enforce access.
-    internal static bool ValidArguments(string[] args)
+    internal static bool Matches(string file, string product, Version version)
     {
-        if (args.Length == 0) return true;
-        if (args is not ["--admin", var address] ||
-            !Uri.TryCreate(address, UriKind.Absolute, out var uri) ||
-            uri.Scheme is not ("http" or "https") || uri.Port != 18082 ||
-            !IPAddress.TryParse(uri.Host, out var ip) ||
-            ip.GetAddressBytes() is not [100, >= 64 and <= 127, _, _]) return false;
+        if (!File.Exists(file)) return false;
+        var info = FileVersionInfo.GetVersionInfo(file);
+        return info.ProductName == product && info.FileMajorPart == version.Major &&
+            info.FileMinorPart == version.Minor && info.FileBuildPart == version.Build;
+    }
 
-        string origin = $"{uri.Scheme}://{ip}:18082";
-        return address == origin || address == origin + "/";
+    internal static Asset? SelectAsset(Release release, string repository, string name, Version version)
+    {
+        if (release.Tag != $"v{version}" || release.Assets is null) return null;
+        var matches = release.Assets.Where(item => item?.Name == name).ToArray();
+        if (matches.Length != 1) return null;
+        var asset = matches[0];
+        return asset.Url == $"https://github.com/{repository}/releases/download/{release.Tag}/{name}" &&
+            asset.Digest is { Length: 71 } digest && digest.StartsWith("sha256:", StringComparison.Ordinal) &&
+            digest[7..].All(Uri.IsHexDigit) ? asset : null;
     }
 }

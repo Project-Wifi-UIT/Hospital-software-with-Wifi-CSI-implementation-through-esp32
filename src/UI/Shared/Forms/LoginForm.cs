@@ -57,6 +57,12 @@ public partial class LoginForm : AppForm
             }
         };
         FormClosed += (_, _) => lockTimer.Dispose();
+#if Worker_CLIENT
+        Text = "Hospital App — Nhân viên y tế";
+        btnCongBenhNhan.Visible = btnCongBenhNhan.TabStop = false;
+#else
+        btnCongBenhNhan.Click += (_, _) => OpenPatientPortal();
+#endif
         if (adminOnly)
         {
             Text = "Hospital administration — Tailscale";
@@ -68,7 +74,6 @@ public partial class LoginForm : AppForm
         btnDangNhap.Click += async (_, _) => await SubmitAsync();
         btnThoat.Click += (_, _) => Close();
         btnDangKy.Click += (_, _) => OpenRegistration();
-        btnCongBenhNhan.Click += (_, _) => OpenPatientPortal();
         btnQuenMatKhau.Click += (_, _) =>
         {
             if (service is not IOtpAuthService otp) { lblThongBao.Text = "Khôi phục mật khẩu cần chế độ Internet API."; return; }
@@ -205,6 +210,16 @@ public partial class LoginForm : AppForm
         }
         txtMatKhau.Clear();
         chkHienMatKhau.Checked = false;
+#if Worker_CLIENT
+        if (!Program.CanOpenWorker(result.User))
+        {
+            SetBusy(true);
+            try { await service.LogoutAsync(); }
+            finally { SetBusy(false); }
+            lblThongBao.Text = "Chỉ dành cho tài khoản bác sĩ hoặc điều dưỡng đã được duyệt.";
+            return;
+        }
+#endif
         if (adminOnly && service is HospitalApiClient client && await CsiNavigation.FleetOnly(this, client))
         {
             await service.LogoutAsync();

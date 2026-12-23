@@ -240,7 +240,11 @@ public class PatientResetPasswordForm : PatientAuthSplitForm
         lnkBackToLogin = CreateActionLink("Quay lại đăng nhập bệnh nhân");
         btnBackToStaff = new HospitalButton
         {
+#if Patient_CLIENT
+            Text = "Thoát cổng bệnh nhân",
+#else
             Text = "Quay lại cổng nhân viên y tế",
+#endif
             Variant = HospitalButtonVariant.Ghost,
             IconKind = HospitalIconKind.ArrowLeft
         };

@@ -11,6 +11,10 @@
   <PropertyGroup Condition="'$(ClientDistribution)' == 'true'">
     <DefineConstants>$(DefineConstants);CLIENT_DISTRIBUTION</DefineConstants>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(LauncherAudience)' == 'Patient' or '$(LauncherAudience)' == 'Worker'">
+    <DefineConstants>$(DefineConstants);CLIENT_DISTRIBUTION;$(LauncherAudience)_CLIENT</DefineConstants>
+    <Product>Hospital $(LauncherAudience)</Product>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../CSI/HostedStudio/HostedStudio.csproj" />
     <ProjectReference Include="..\Shared\Shared.csproj" />
