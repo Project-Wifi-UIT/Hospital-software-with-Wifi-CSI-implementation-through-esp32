@@ -2,3 +2,6 @@
 *.png binary
 *.docx binary
 infra/orthanc/install-orthanc-private-proxy.sh text eol=lf
+# Keep the clinical regression's byte-level SHA256 inputs stable across checkouts.
+src/UI/CSI/Controls/*.cs text eol=crlf
+tests/CSI/Fixtures/synthetic-fixtures.v1.json text eol=lf

@@ -1,51 +1,46 @@
 # Hospital software with WiFi CSI, FHIR R4, DICOM & ABAC/CP-ABE integration
 
-## Release 0.9.5
+## Release 1.0.0
 
-This release completes the post-0.9.4 repository reorganization, adds the Wi-Fi CSI console/fleet module and Patient Assistant with Vietnamese department routing, ships the redesigned `HospitalUsers` desktop UI and hardened Patient Portal auth suite ([PR #22](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/22)), updates packaging/run scripts and `.gitignore`, aligns component READMEs, and bumps all solution packages to `0.9.5`.
+Hospital App 1.0.0 brings CSI monitoring into the Windows desktop app. Staff see the rooms and tools allowed by their active appointments.
 
-- **Repository reorganization (`src/`, `tests/`, `infra/`, `scripts/`):** Consolidates application projects under `src/` (`src/API/`, `src/UI/`, `src/Shared/`, `src/Audit_Evidence/`, `src/DICOM/`, `src/FHIR_R4/`, `src/ABAC_CP_ABE/`, `src/Launcher/`), extracts shared contracts/security/data code into `src/Shared/Shared.csproj` (replacing cross-project `<Compile Include>` links), groups `src/API/` into functional areas (`Admin`, `Auditing`, `Authentication`, `Authorization`, `Clinical`, `CSI`, `Devices`, `Infrastructure`, `PatientAssistant`), groups `src/UI/` into role-based pillars (`Admin`, `CSI`, `Patient`, `Shared`, `Worker`, `UI`, `Diagnostics`, `Policies`), and moves tests/infra/scripts to `tests/SmokeTest/`, `infra/`, and `scripts/`.
-- **CSI console & fleet module ([docs/CSI.md](docs/CSI.md)):** Adds `src/API/CSI/`, `src/Shared/CSI/`, `src/UI/CSI/` (`CsiForm`, `CsiClient`, `Navigation`), and `tests/SmokeTest/CSI/CsiConsoleChecks.cs`.
-- **Patient Assistant & Vietnamese department routing:** Adds `src/API/PatientAssistant/`, `src/Shared/Contracts/DepartmentCatalog.cs`, `src/Shared/Contracts/PatientAssistantContracts.cs`, `src/UI/Patient/Forms/PatientPortalForm.Guidance.cs`, `src/UI/Shared/Services/HospitalApiClient.Departments.cs`, `src/UI/Diagnostics/DepartmentWorkflowChecks.cs`, and smoke checks in `tests/SmokeTest/PatientAssistant/`.
-- **`HospitalUsers` UI redesign & Patient Portal auth hardening ([PR #22](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/22)):** Adds the centralized `HospitalUsers.UI` design system (`UiTheme`, `HospitalButton`, `HospitalTextBox`, `HospitalCardPanel`, `HospitalIcons`, `StatusBadge`), split-screen Patient Portal authentication (`PatientAuthSplitForm`, `PatientLoginForm`, `PatientRegisterForm`, `PatientResetPasswordForm`, `PatientPortalAuthService`), API-first patient login with `IsSessionModified` / `HasSessionModifiedAccount` session tracking so seeded IDs never bypass a reachable `HospitalApi` or drop `IPatientAssistantService`, `UiTheme.SuccessText` polish in `LoginForm`, the `$(ClientDistribution)` MSBuild condition fix in `src/UI/HospitalUsers.csproj`, and `CLIENT_DISTRIBUTION` gating of mock Register / Forgot Password / `DemoOtpCode` / demo hints.
-- **High-DPI tests, file management & documentation:** Caps UI test window widths/heights to the screen working area for CI, fixes post-reorg paths in `scripts/Publish-Client.ps1`, `scripts/Publish-Launcher.ps1`, and `scripts/Start-InternetApp.ps1`, ignores `.scratch/` in `.gitignore`, aligns root and component `README.md` guides to the `src/`/`tests/`/`infra/`/`scripts/` layout, and bumps `API`, `UI`, `Shared`, `Launcher`, and `Audit_Evidence/HospitalEvidence` to `0.9.5`.
+### What changed
 
-## Release 0.9.4
+- **Nurses and attending doctors** can open **Bảng CSI** to review assigned rooms, recent readings and data freshness. Room access follows the current clinical scope and shift.
+- **ESP32 engineers** can monitor two receivers on the fleet dashboard. Each card shows live LAN packet totals, packets per second and signal strength separately from server uploads. A silent receiver loses its live reading after two seconds.
+- **Research Studio** opens from the engineer dashboard in Synthetic mode. On a configured acquisition PC, use **Diagnostics → Live → Monitor** to plot both signal directions. The dashboard hands the UDP port to Studio automatically. Camera preview is opt-in.
+- **Patient Assistant** keeps the existing Vietnamese department guidance. Chatbot development continues separately.
 
-This release adds Observation access auditing, the independent `HospitalEvidence` service, durable rate-limit rejection summaries, operational alerts, and opaque public support details on top of 0.9.3, while removing the deprecated `UI-Preview` project and cleaning repository documentation and ignore rules.
+### Run Hospital App with the Launcher
 
-- **Versioned Observation receipts ([ADR 0003](docs/adr/0003-require-a-receipt-for-every-observation-version.md)):** Enforces independent evidence receipts across current (`/records/{id}`), head (`/records/{id}/head`), and numbered version (`/records/{id}/versions/{number}`) encrypted Observation reads when `Clinical:Enabled` and `Audit:Enabled` are turned on, cooperating safely with 22-role `ScopedAuthority` (`ScopedAuthority.LockAtRelease`) and emergency reads. Metadata-only version history (`/records/{id}/versions`) requires both `Read` and `ReadHistory` without a receipt. Decision and outcome events distinguish requested version, resolved clinical version, and encryption policy version; expired vs revoked scoped assignments classify accurately (`grant_expired` vs `permission_missing`); and missing or inaccessible `ImagingStudy` reads return consistent `404 ACCESS_UNVERIFIED` denials excluded from Observation audit events.
-- **Durable rate-limit rejection summaries ([ADR 0004](docs/adr/0004-summarize-overflow-rate-limit-rejections.md)):** Captures audited rate-limit rejections into a bounded individual queue (`Audit:RateLimit:MaxQueueDepth`, default `128`) and aggregates overflow counts by UTC interval without individual support IDs, returning `429 RATE_LIMITED` after durable local capture or `503 TEMPORARY_SERVICE_ERROR` on capture failure. Background evidence delivery runs with foreground-priority admission alongside authenticated `OpenProof` sealing, delivery checkpoints, renewable SQL owner leases (`dbo.RateLimitAuditOwners`), and fixed-size commit-slot reconciliation (`dbo.RateLimitCommitSlots`). Operational incident alerting (`Audit:Alerts:ObserveTimeoutMs`, default `250 ms`) remains separate from rate-limit summary accounting.
-- **Independent evidence authority & verifier (`Audit_Evidence/HospitalEvidence/`):** Runs as a standalone mTLS service pinning separate `Submitter` and `Auditor` client certificates, signing rotatable HMAC-SHA256 receipts into `Audit_Evidence/HospitalEvidence/database/001-evidence.sql`. The read-only `AuditVerifier` CLI (`verify <from:O> <until:O>`) validates explicit `decision`, `outcome`, and `rate_limit_summary` event types, compares exact UTC timestamps and path-prefixed evidence URLs, and verifies closed summary counts and intervals without expecting individual outcomes.
-- **SQL migrations & WinForms public support details:** Adds additive migrations `Database/010-clinical-record-access-events.sql` and `Database/011-rate-limit-rejection-audit.sql` with column-scoped `UPDATE` grants for `hospital_app`, local Docker SQL fixture scripts (`Initialize-AuditDevSql.ps1`, `Copy-AuditDevBaseline.ps1`, `Restore-AuditDevBaseline.ps1`), and opaque **Sao chép thông tin hỗ trợ** (`Code | RequestId | UTC`) dialogs across current and numbered Observation reads in `UI/`.
-- **Codebase cleanup & packaging:** Deletes `UI-Preview/` and its CI steps, expands `.gitignore` to exclude AI/agent documentation and untracks legacy AI task notes and root student report files, updates component documentation links, and bumps solution packages (`API`, `UI`, `Launcher`, `Audit_Evidence/HospitalEvidence`) to `0.9.4`.
+1. On **Windows x64**, get the **1.0.0** copy of `HospitalLauncher.exe` from your team's release package. If you only have the source, build it using the commands below. The Launcher includes the client and .NET runtime.
+2. Double-click `HospitalLauncher.exe`. It installs the client under `%LOCALAPPDATA%\HospitalApp`, creates a **Hospital App** desktop shortcut and opens the sign-in window. Use that shortcut for later sessions.
+3. Sign in with your hospital account and complete MFA. Nurses and attending doctors with eligible appointments can select **Bảng CSI** on the staff screen. A working Hospital API connection is required.
 
-## Release 0.9.3
+**ESP32 engineers** on an authorized Tailscale workstation can open the private sign-in from PowerShell in the Launcher folder. Enter the server's Tailscale IPv4 address when prompted.
 
-This release adds the Windows HL7 FHIR R4 Patient Portal dashboard and High-DPI responsive layout improvements from [PR #19](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/19) on top of the 0.9.2 authority hierarchy and server-backed account management.
+```powershell
+$serverIp = Read-Host 'Hospital server Tailscale IPv4'
+.\HospitalLauncher.exe --admin "http://${serverIp}:18082"
+```
 
-- Adds shared FHIR R4 `Patient` contracts and JSON serializer in `FHIR_R4/FhirPatientContracts.cs` (compiled into both `UI/HospitalUsers.csproj` and `API/HospitalApi.csproj`).
-- Adds `PatientPortalForm` and updates `PatientLoginForm` to display personal FHIR R4 patient demographics, treatment and room-sensor summaries, consent controls, access history, and FHIR R4 JSON export using synthetic demo data (`PatientPortalService`), kept separate from staff SQL/JWT login and admin screens.
-- Adds configurable `AppForm.SidebarCollapseWidth96` with `LogicalToDeviceUnits` scaling so forms collapse the sidebar cleanly on narrow windows and high-DPI displays.
-- No database schema changes or breaking API changes from 0.9.2.
+Sign in with the device technician appointment. Open **Thiết bị ESP32** and choose **Xem CSI trực tiếp** for the live cards or **Research Studio** for the charts. Live mode requires both receivers assigned to `WardA-101` and the [acquisition PC setup](src/CSI/ResearchStudio/README.md). The desktop shortcut always opens standard sign-in.
 
-## Release 0.9.2
+### Build the Launcher from source
 
-This release combines the 0.9.1 authority hierarchy with the Windows account-management dashboard. [PR #17](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/17) introduced the hierarchy. [PR #18](https://github.com/Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32/pull/18) integrates the dashboard and its server-backed account actions.
+From the root of `release/1.0.0` on Windows with PowerShell and the .NET 10 SDK, run the following commands.
 
-- Open the private admin client with `HospitalUsers.exe --admin http://<server-tailscale-ip>:18082`. With scoped authority enabled, select a current account-management appointment. Its scope must cover every verified unit of the affected account.
-- When upgrading scoped authority from 0.9.1, review existing hospital-wide appointments and confirm which holders should have a verified `*` scope in `ScopedAuthority:People`. A trusted root or verified Owner continuity record also establishes an existing Owner's authority. New bootstrap requests require `*`.
-- Suspending an approved staff account withdraws access temporarily. Deletion requires scoped authority, ends access permanently, and preserves identity and audit history. Apply the updated `Database/005-account-csi.sql` constraint before using deletion on an existing 0.9.1 database. See the [account deletion](docs/adr/0001-preserve-staff-account-history-on-deletion.md) and [appointment protection](docs/adr/0002-revoke-protected-appointments-before-account-deletion.md) decisions.
-- The live dashboard shows the signed-in administrator's recent account actions. In scoped mode it shows only actions recorded under the selected appointment. Apply the updated `Database/008-scoped-account-audit.sql` migration to enable this feed. The local `--admin-ui-preview` mode provides sample accounts and events. The Cloudflare branch preview serves a small HTTP Worker.
-- The role seed requires an explicitly marked development or staging database. See the [role seed instructions](docs/ROLE-ACCOUNTS.md).
+```powershell
+.\scripts\Publish-Launcher.ps1
+.\artifacts\launcher\win-x64\HospitalLauncher.exe --verify-bundle
+.\artifacts\launcher\win-x64\HospitalLauncher.exe
+```
 
-## 0.9.1: 22-role authority hierarchy, FHIR R4 / DICOM / ABAC_CP_ABE layout & dev role seed
+The build compares the embedded client's version and SHA-256 with the published client. The verification command prints the bundle details without installing anything. Check that `Version` is `1.0.0` before running the last command.
 
-Release **0.9.1** completes all 13 hospital authority hierarchy tickets (`ScopedAuthority:Enabled`, default `false`), reorganizes the repository into clean top-level component folders (`API/`, `UI/`, `FHIR_R4/`, `DICOM/`, `ABAC_CP_ABE/`, `Database/`, `Server/`, `Tunnel/`, `Launcher/`, `SmokeTest/`, `docs/`), adds append-only authority auditing (`Database/009-authority-audit.sql`), and provides a verified 23-account dev/staging seed covering all 22 roles ([docs/ROLE-ACCOUNTS.md](docs/ROLE-ACCOUNTS.md)).
+The Launcher checks public GitHub releases for newer clients. With a private repository, distribute a fresh Launcher for each update. See the [packaging guide](src/Launcher/HospitalLauncher/README.md) and [CSI access guide](docs/CSI.md).
 
-The Windows x64 `HospitalLauncher.exe` continues to bundle `HospitalUsers.exe`, install per user under `%LOCALAPPDATA%\HospitalApp`, create a Desktop shortcut, and verify SHA-256 digests (`.\scripts\Publish-Launcher.ps1`; see [src/Launcher/HospitalLauncher/README.md](src/Launcher/HospitalLauncher/README.md)). The login screen checks API `/health` every 15 seconds.
-
-> **Source-only release:** Because the repository is private, anonymous GitHub update checks cannot retrieve releases; build with an explicitly configured public release repository for live updates and never embed credentials in the launcher.
+## Tổng quan dự án
 
 Nhánh hiện tại chứa ứng dụng desktop Windows Forms (`src/UI/`), máy chủ ASP.NET Core API (`src/API/`), thư viện dùng chung (`src/Shared/`), dịch vụ chứng thực độc lập (`src/Audit_Evidence/`), các module chuyên biệt `src/FHIR_R4/`, `src/DICOM/`, `src/ABAC_CP_ABE/`, trình khởi chạy (`src/Launcher/`), bộ kiểm thử cô lập & LocalDB (`tests/SmokeTest/`), migration & seed SQL (`Database/`), cấu hình server/tunnel/orthanc (`infra/`), script đóng gói/chạy (`scripts/`), bảng thuật ngữ (`GLOSSARY.md`) và tài liệu kỹ thuật (`docs/`).
 
@@ -70,6 +65,7 @@ Nhóm: Nguyễn Đăng Khiêm (25520840),<br>
 | `src/FHIR_R4/` | Hợp đồng, bộ chuyển đổi và client FHIR R4 dùng chung (`FhirObservationContracts.cs`, `FhirPatientContracts.cs`, `FhirObservationService.cs`, `FhirClient.cs`) cho `Observation`, `Patient` và `ImagingStudy` |
 | `src/DICOM/` | Thư viện DICOM (`Hospital.Imaging/`), công cụ nhập ảnh (`HospitalImagingImporter/`) và cấu hình plugin Orthanc |
 | `src/ABAC_CP_ABE/` | Công cụ Go CP-ABE (`HospitalAbe/`) và lớp mã hóa phong bì AES-GCM/CP-ABE dùng chung (`ClinicalCryptography.cs`) |
+| `src/CSI/` | Research Studio, thư viện xử lý tín hiệu và cầu nối Python cho ESP32 |
 | `src/Launcher/` | Trình khởi chạy & tự cập nhật Windows x64 (`HospitalLauncher/`) |
 | `Database/` | Script cập nhật schema SQL Server (`002`–`011`, gồm `008-scoped-account-audit.sql`, `009-authority-audit.sql`, `010-clinical-record-access-events.sql` và `011-rate-limit-rejection-audit.sql`), công cụ Docker audit cục bộ (`Initialize-AuditDevSql.ps1`, `Copy-AuditDevBaseline.ps1`, `Restore-AuditDevBaseline.ps1`), seed tài khoản thử nghiệm 22 vai trò (`seed-role-accounts.sql`) và công cụ quản trị |
 | `infra/` | Cấu hình và script triển khai: `infra/server/` (Ubuntu API, systemd, SMTP, role seed), `infra/tunnel/` (Cloudflare bootstrap tunnel) và `infra/orthanc/` (Orthanc lưu trữ mã hóa & gateway mTLS) |
@@ -79,7 +75,7 @@ Nhóm: Nguyễn Đăng Khiêm (25520840),<br>
 
 Ứng dụng sử dụng **SQL Server** chạy trên Ubuntu làm kho lưu trữ tài khoản, xác thực và bản ghi CSI. Chức năng chuyển đổi **FHIR R4 `Observation`** xử lý chuẩn hóa JSON trực tiếp trên tầng dịch vụ/API nên **không cần thêm database FHIR riêng**. Tệp PostgreSQL trong `reports/` chỉ là tài liệu tham khảo chuyển đổi, không phải database đang vận hành.
 
-#### Chạy ứng dụng
+#### Chạy ứng dụng từ mã nguồn
 
 Cài .NET 10 SDK trên Windows. Nếu dùng Visual Studio, cài thêm workload **.NET desktop development**. Mở PowerShell tại thư mục gốc của nhánh hiện tại và chạy:
 
@@ -88,7 +84,7 @@ curl.exe --fail --show-error https://api.uitenglishclub.link/health
 .\scripts\Start-InternetApp.ps1 -ApiUrl 'https://api.uitenglishclub.link'
 ```
 
-Kết quả health cần có `"status":"ok"`. Script tự build và mở ứng dụng Windows Forms. Nếu không chỉ định URL, launcher dùng biến môi trường hoặc tệp `api-url.local.txt` nếu có, rồi mới dùng tên miền Cloudflare của nhóm. Đăng nhập bằng mã từ ứng dụng xác thực (Google/Microsoft Authenticator); xem [hợp đồng authenticator hiện tại](docs/AUTHENTICATOR.md). Các endpoint gửi/gửi lại email OTP cũ hiện trả về `410` và đã được thay bằng TOTP/recovery code.
+Kết quả health cần có `"status":"ok"`. Script tự build và mở ứng dụng Windows Forms. Nếu không chỉ định URL, script dùng biến môi trường hoặc tệp `api-url.local.txt` nếu có, rồi mới dùng tên miền Cloudflare của nhóm. Đăng nhập bằng mã từ ứng dụng xác thực (Google/Microsoft Authenticator); xem [hợp đồng authenticator hiện tại](docs/AUTHENTICATOR.md). Các endpoint gửi/gửi lại email OTP cũ hiện trả về `410` và đã được thay bằng TOTP/recovery code.
 
 - **Bản ZIP Windows x64** — Giải nén toàn bộ và chạy `HospitalUsers.exe`. Xem [hướng dẫn cho người dùng bản ZIP](docs/CLIENT-QUICKSTART.txt).
 - **Chế độ quản trị qua mạng riêng Tailscale** — `HospitalUsers.exe --admin http://<SERVER_TAILSCALE_IP>:18082`.

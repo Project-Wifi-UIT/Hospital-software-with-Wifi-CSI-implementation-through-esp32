@@ -15,7 +15,7 @@ $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($client)
 $clientVersion = "$($version.FileMajorPart).$($version.FileMinorPart).$($version.FileBuildPart)"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $repoRoot 'src/Launcher/HospitalLauncher/HospitalLauncher.csproj'
-dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false "-p:BundledClient=$client" "-p:Version=$clientVersion" "-p:ReleaseRepository=$ReleaseRepository" -o $OutputDirectory
+dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false "-p:BundledClient=$client" "-p:ReleaseRepository=$ReleaseRepository" -o $OutputDirectory
 if ($LASTEXITCODE -ne 0) { throw 'Launcher publish failed.' }
 $launcher = Join-Path $OutputDirectory 'HospitalLauncher.exe'
 # Doi chieu client nhung trong launcher voi client vua dong goi.

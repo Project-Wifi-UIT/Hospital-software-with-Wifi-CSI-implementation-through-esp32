@@ -21,7 +21,14 @@ if (args is ["--verify-bundle"])
     return 0;
 }
 Console.OutputEncoding = Encoding.UTF8;
-Console.Title = "Hospital App";
+var launcherVersion = typeof(Release).Assembly.GetName().Version!.ToString(3);
+if (!LauncherPolicy.ValidArguments(args))
+{
+    Console.Error.WriteLine("HospitalLauncher.exe [--admin http://SERVER_TAILSCALE_IPV4:18082] | --verify-bundle");
+    return 2;
+}
+Console.Title = $"Hospital App {launcherVersion}";
+Console.WriteLine($"Hospital Launcher {launcherVersion}");
 
 string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HospitalApp");
 string versions = Path.Combine(root, "versions");
@@ -40,8 +47,11 @@ try
         .OrderByDescending(entry => entry.Version).FirstOrDefault();
     Console.WriteLine($"Phiên bản đã cài: {installed.Version?.ToString() ?? "chưa cài"}");
 
+    using var bundled = typeof(Release).Assembly.GetManifestResourceStream(ClientName);
+    Version? bundledVersion = bundled == null ? null : Version.Parse(launcherVersion);
+
     using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-    http.DefaultRequestHeaders.UserAgent.ParseAdd("HospitalLauncher/1.0");
+    http.DefaultRequestHeaders.UserAgent.ParseAdd($"HospitalLauncher/{launcherVersion}");
     string releaseRepository = typeof(Release).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
         .Single(attribute => attribute.Key == "ReleaseRepository").Value!;
     try
@@ -55,7 +65,7 @@ try
             var release = await response.Content.ReadFromJsonAsync<Release>();
             var version = ParseVersion(release?.Tag);
             Console.WriteLine($"Phiên bản trên GitHub: {release?.Tag ?? "không rõ"}");
-            if (version is not null && (installed.Version is null || version > installed.Version))
+            if (version is not null && LauncherPolicy.IsUpgrade(version, installed.Version, bundledVersion))
             {
                 var asset = release?.Assets?.SingleOrDefault(item => item.Name == ClientName);
                 if (asset?.Digest is not { Length: 71 } digest || !digest.StartsWith("sha256:", StringComparison.Ordinal) ||
@@ -78,10 +88,8 @@ try
         Console.WriteLine($"Chưa cập nhật được từ GitHub. {ex.Message}");
     }
 
-    using var bundled = typeof(Release).Assembly.GetManifestResourceStream(ClientName);
-    var assemblyVersion = typeof(Release).Assembly.GetName().Version ?? throw new InvalidOperationException();
-    var bundledVersion = new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build);
-    if (bundled is not null && (installed.Version is null || bundledVersion > installed.Version))
+    if (bundled is not null && bundledVersion is not null &&
+        (installed.Version is null || bundledVersion > installed.Version))
     {
         string target = Path.Combine(versions, bundledVersion.ToString(), ClientName);
         Console.WriteLine($"Đang cài bản đi kèm {bundledVersion}…");
@@ -97,11 +105,13 @@ try
         await Task.Delay(1500);
     }
     Console.WriteLine($"Đang mở Hospital App {installed.Version}…");
-    Process.Start(new ProcessStartInfo(installed.File)
+    var start = new ProcessStartInfo(installed.File)
     {
         UseShellExecute = true,
         WorkingDirectory = Path.GetDirectoryName(installed.File)!
-    });
+    };
+    foreach (string argument in args) start.ArgumentList.Add(argument);
+    Process.Start(start);
     return 0;
 }
 catch (Exception ex)
