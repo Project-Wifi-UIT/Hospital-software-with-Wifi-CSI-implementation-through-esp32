@@ -18,7 +18,6 @@ partial class PatientPortalForm
     private Label lblPortalSubtitle = null!;
     private FlowLayoutPanel flpHeaderActions = null!;
     private Button btnLamMoi = null!;
-    private Button btnXemFhirJson = null!;
     private Button btnDangXuat = null!;
     private Panel pnlHeaderDivider = null!;
 
@@ -164,7 +163,7 @@ partial class PatientPortalForm
             AutoSize = true,
             Font = new Font("Segoe UI", 9.5F, FontStyle.Regular),
             ForeColor = Muted,
-            Text = "Cổng thông tin bệnh nhân chuẩn HL7 FHIR R4 • Tra cứu hồ sơ, đồng thuận & lịch sử truy cập",
+            Text = "Cổng thông tin bệnh nhân • Tra cứu hồ sơ, đồng thuận & lịch sử truy cập",
             UseMnemonic = false,
             Padding = new Padding(0, 2, 0, 0)
         };
@@ -204,26 +203,6 @@ partial class PatientPortalForm
         btnDangXuat.FlatAppearance.BorderSize = 1;
         btnDangXuat.FlatAppearance.BorderColor = Color.FromArgb(236, 196, 200);
 
-        btnXemFhirJson = new Button
-        {
-            Name = "btnXemFhirJson",
-            Text = "Xem JSON chuẩn FHIR R4",
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(234, 244, 255),
-            ForeColor = Blue,
-            Cursor = Cursors.Hand,
-            UseVisualStyleBackColor = false,
-            UseMnemonic = false,
-            Padding = new Padding(12, 6, 12, 6),
-            Margin = new Padding(6, 4, 6, 4),
-            TabIndex = 1
-        };
-        btnXemFhirJson.FlatAppearance.BorderSize = 1;
-        btnXemFhirJson.FlatAppearance.BorderColor = CardBorder;
-
         btnLamMoi = new Button
         {
             Name = "btnLamMoi",
@@ -244,7 +223,7 @@ partial class PatientPortalForm
         btnLamMoi.FlatAppearance.BorderSize = 0;
 
         // RightToLeft: add theo thu tu tu phai sang trai.
-        flpHeaderActions.Controls.AddRange([btnDangXuat, btnXemFhirJson, btnLamMoi]);
+        flpHeaderActions.Controls.AddRange([btnDangXuat, btnLamMoi]);
 
         tblHeader.Controls.Add(pnlHeaderLeft, 0, 0);
         tblHeader.Controls.Add(flpHeaderActions, 1, 0);
@@ -280,7 +259,7 @@ partial class PatientPortalForm
             Margin = new Padding(0)
         };
 
-        btnTabProfile = CreateNavButton("btnTabProfile", "1. Thông tin cá nhân (FHIR R4)", 3);
+        btnTabProfile = CreateNavButton("btnTabProfile", "1. Thông tin cá nhân", 3);
         btnTabCare = CreateNavButton("btnTabCare", "2. Hồ sơ điều trị & Lịch tái khám", 4);
         btnTabPrivacy = CreateNavButton("btnTabPrivacy", "3. Quyền đồng thuận & Lịch sử truy cập", 5);
         btnTabAssistant = CreateNavButton("btnTabAssistant", "4. Trợ lý hướng dẫn", 6);
@@ -321,7 +300,7 @@ partial class PatientPortalForm
             AutoSize = true,
             Font = new Font("Segoe UI", 9F, FontStyle.Regular),
             ForeColor = Muted,
-            Text = "Cổng thông tin bệnh nhân (dữ liệu giả lập minh họa chuẩn HL7 FHIR R4, độc lập với phân hệ nhân viên/quản trị).",
+            Text = "Cổng thông tin bệnh nhân (dữ liệu giả lập minh họa, độc lập với phân hệ nhân viên/quản trị).",
             UseMnemonic = false,
             Padding = new Padding(0, 6, 0, 0)
         };
@@ -466,7 +445,7 @@ partial class PatientPortalForm
 
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "Cổng thông tin bệnh nhân (HL7 FHIR R4) | Hệ thống quản lý bệnh viện";
+        Text = "Cổng thông tin bệnh nhân | Hệ thống quản lý bệnh viện";
         Name = "PatientPortalForm";
 
         Content.ResumeLayout(false);

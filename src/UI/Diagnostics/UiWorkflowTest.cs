@@ -25,9 +25,13 @@ internal static partial class UiWorkflowTest
         };
         Application.Run(host);
     }
-    private sealed class DashboardReader : IAdminLogReader, IPatientAssistantAuditReader
+    private sealed class DashboardReader : IAdminLogReader, IPatientAssistantAuditReader, ISessionAuditReader
     {
         public Guid Id { get; } = Guid.NewGuid();
+        public Task<Models.SessionAuditEntry[]> GetSessionAuditAsync() =>
+            Task.FromResult(new[] { new Models.SessionAuditEntry(Guid.NewGuid(), DateTimeOffset.UnixEpoch, true, true),
+                new Models.SessionAuditEntry(Guid.NewGuid(), DateTimeOffset.UnixEpoch.AddSeconds(1), false, false) });
+
         public Guid? Inspected { get; private set; }
 
         public Task<IReadOnlyList<Models.AdminSystemLogEntry>> GetLogsAsync(Models.User admin,
@@ -165,9 +169,12 @@ internal static partial class UiWorkflowTest
             if (grid.Rows.Count != count)
                 throw new InvalidOperationException($"Expected {count} logs, got {grid.Rows.Count}.");
         }
-        Expect(2);
+        Expect(4);
         source.SelectedIndex = 1;
-        Expect(1);
+        Expect(3);
+        if (grid.Rows[1].Cells[3].Value?.ToString() != "Đăng xuất" ||
+            grid.Rows[2].Cells[3].Value?.ToString() != "Đăng nhập")
+            throw new InvalidOperationException("Session actions not displayed.");
         if (grid.Rows[0].Tag is not Models.AdminSystemLogEntry { LogId: "account" })
             throw new InvalidOperationException("Account filter failed.");
         source.SelectedIndex = 2;
@@ -191,19 +198,27 @@ internal static partial class UiWorkflowTest
         {
             using var detail = Application.OpenForms.OfType<LogDetailForm>().SingleOrDefault();
             if (detail is null) return;
-            payload = C<TextBoxBase>(detail, "txtPayload").Text;
+            if (C<Label>(detail, "lblVal7").Text == reader.Id.ToString("D") &&
+                C<Label>(detail, "lblVal5").Text == "200" &&
+                C<Label>(detail, "lblVal1").Text == "Hướng dẫn cấp cứu")
+                payload = C<TextBoxBase>(detail, "txtPayload").Text;
             detail.Close();
         });
         C<Button>(form, "btnKiemTraLog").PerformClick();
         if (reader.Inspected != reader.Id || payload is null)
             throw new InvalidOperationException("Assistant detail routing failed.");
-        using var document = System.Text.Json.JsonDocument.Parse(payload);
-        var json = document.RootElement;
-        if (json.GetProperty("requestId").GetGuid() != reader.Id ||
-            json.GetProperty("storageMode").GetString() != "memory" ||
-            json.GetProperty("decision").GetProperty("stage").GetString() != "guard" ||
-            json.GetProperty("outcome").GetProperty("httpStatus").GetInt32() != 200)
-            throw new InvalidOperationException("Invalid assistant detail payload.");
+        if (!payload.Contains("Đầy đủ") || payload.Contains('{') || payload.Contains("JSON"))
+            throw new InvalidOperationException("Unexpected audit detail format.");
+        var sample = reader.GetPatientAssistantAuditAsync(admin).Result.Entries.Single();
+        var routed = sample with { PromptTopicClass = "symptoms", GuardVerdict = "allowed",
+            Outcome = sample.Outcome! with { RouteKind = "department", DepartmentCode = "DA_LIEU", ElapsedMs = 42 } };
+        var mapped = AdminDashboardForm.MapAssistantLog("memory", routed);
+        if (!mapped.Action.Contains("Da liễu") || !mapped.Action.StartsWith("Gợi ý"))
+            throw new InvalidOperationException("Department missing from action.");
+        using var routeDetail = new LogDetailForm(mapped, AssistantLogDisplay.From(routed), false);
+        if (C<Label>(routeDetail, "lblVal6").Text != "42 ms" ||
+            !C<Label>(routeDetail, "lblVal2").Text.Contains("Da liễu"))
+            throw new InvalidOperationException("Missing elapsed time or department.");
     }
 
     internal static void CheckDashboardLogs()

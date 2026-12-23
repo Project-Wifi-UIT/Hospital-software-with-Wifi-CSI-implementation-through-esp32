@@ -22,7 +22,8 @@ internal sealed record PatientAssistantOutcome(
     string PatientId,
     DepartmentGuidanceCard? GuidanceCard = null,
     AssistantClarification? Clarification = null,
-    IReadOnlyList<AssistantQuickAction>? QuickActions = null);
+    IReadOnlyList<AssistantQuickAction>? QuickActions = null,
+    string? RouteKind = null);
 
 internal sealed class PatientAssistantAuditState
 {
@@ -176,7 +177,7 @@ internal sealed class PatientAssistantService(
             reason, "not_evaluated", requestId, patientId);
 
     // Stage E: ghi "outcome" sau khi phan hoi da hoan tat; best-effort, chi ghi ten loi khi that bai.
-    public async Task RecordOutcomeAsync(PatientAssistantOutcome outcome, CancellationToken cancellationToken, bool faulted = false)
+    public async Task RecordOutcomeAsync(PatientAssistantOutcome outcome, CancellationToken cancellationToken, bool faulted = false, int? elapsedMs = null)
     {
         if (!auditSink.IsAuditEnabled) return;
         try
@@ -185,8 +186,14 @@ internal sealed class PatientAssistantService(
                 : outcome.HttpStatus == StatusCodes.Status200OK ? "response_finished"
                 : outcome.Reason is "mistral_unavailable" or "audit_decision_rejected" ? outcome.Reason
                 : "error_response_finished";
-            await auditSink.RecordOutcomeAsync(
-                BuildContext(outcome, "response", reason, null, outcome.ResponseId, outcome.HttpStatus), cancellationToken);
+            bool delivered = reason == "response_finished" && outcome.GuardVerdict == PatientAssistantVerdicts.Allowed;
+            var context = BuildContext(outcome, "response", reason, null, outcome.ResponseId, outcome.HttpStatus);
+            await auditSink.RecordOutcomeAsync(context with
+            {
+                RouteKind = delivered ? outcome.RouteKind : null,
+                DepartmentCode = delivered ? outcome.GuidanceCard?.DepartmentCode : null,
+                ElapsedMs = elapsedMs
+            }, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {

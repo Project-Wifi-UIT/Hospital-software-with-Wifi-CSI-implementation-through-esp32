@@ -55,10 +55,12 @@ public sealed class SessionStore(TimeProvider clock, JwtTokenManager jwt)
         }
     }
     // Xoa phien theo token khi nguoi dung bam dang xuat.
-    public void Revoke(string? token)
+    public void Revoke(string? token) => TryRevoke(token);
+
+    internal bool TryRevoke(string? token)
     {
-        if (token is null || token.Length > 2048) return;
-        lock (gate) sessions.Remove(Digest(token));
+        if (string.IsNullOrEmpty(token) || token.Length > 2048) return false;
+        lock (gate) return sessions.Remove(Digest(token), out var session) && session.ExpiresAt > clock.GetUtcNow();
     }
     // Thu hoi toan bo phien cua mot nhan vien (dung khi doi mat khau, reset MFA hoac khoa tai khoan).
     public void RevokeUser(string staffId)

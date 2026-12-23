@@ -8,12 +8,17 @@ using HospitalUsers.Models;
 
 namespace HospitalUsers.Services;
 
+public interface ISessionAuditReader
+{
+    Task<SessionAuditEntry[]> GetSessionAuditAsync();
+}
+
 public interface IPatientAssistantAuditReader
 {
     Task<PatientAssistantAdminAuditResponse> GetPatientAssistantAuditAsync(User admin, Guid? requestId = null);
 }
 
-public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IUserManagementService, IAdminLogReader, IPatientAssistantAuditReader, IDoctorObservationService, IDisposable
+public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdminService, IUserManagementService, IAdminLogReader, ISessionAuditReader, IPatientAssistantAuditReader, IDoctorObservationService, IDisposable
 {
     public const string Unavailable = "Không thể kết nối máy chủ bệnh viện. Hãy kiểm tra Internet và thử lại.";
     private readonly HttpClient http;
@@ -51,6 +56,14 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
         if (!response.IsSuccessStatusCode) throw new InvalidOperationException(ErrorFor(response.StatusCode));
         var audit = await response.Content.ReadFromJsonAsync<PatientAssistantAdminAuditResponse>();
         return audit?.Entries is not null ? audit : throw new InvalidOperationException(Unavailable);
+    }
+
+    public async Task<SessionAuditEntry[]> GetSessionAuditAsync()
+    {
+        using var response = await SendAsync(HttpMethod.Get, "api/admin/session-audit");
+        if (response.StatusCode == HttpStatusCode.NotFound) return []; // Older server.
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<SessionAuditEntry[]>() ?? throw new InvalidOperationException(Unavailable);
     }
 
     private async Task<AdminSystemLogEntry[]> ReadAccountActivityAsync(string query)
@@ -473,6 +486,7 @@ public sealed partial class HospitalApiClient : IAuthenticatorAuthService, IAdmi
             request.Headers.Add("X-Hospital-Client-Version", typeof(HospitalApiClient).Assembly.GetName().Version!.ToString(3));
             if (AccountAppointmentId is Guid id &&
                 (path.StartsWith("api/admin/users", StringComparison.Ordinal) ||
+                 path == "api/admin/session-audit" ||
                  path.StartsWith("api/admin/patient-assistant/audit", StringComparison.Ordinal)))
                 request.Headers.Add("X-Authority-Appointment", id.ToString("N"));
         }

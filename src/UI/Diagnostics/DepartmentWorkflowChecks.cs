@@ -202,6 +202,8 @@ internal static partial class UiWorkflowTest
         var patient = Task.Run(() => portal.GetProfileAsync("BN-202601")).GetAwaiter().GetResult()!;
         var assistant = new Assistant();
         using var form = new PatientPortalForm(patient, portal, assistant) { ShowInTaskbar = false, Opacity = 0 };
+        if (form.Controls.Find("btnXemFhirJson", true).Length != 0 || form.Text.Contains("FHIR"))
+            throw new InvalidOperationException("Unexpected technical patient controls.");
         form.Show();
         Application.DoEvents();
         C<Button>(form, "btnTabAssistant").PerformClick();

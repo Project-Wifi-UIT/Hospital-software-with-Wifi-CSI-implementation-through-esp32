@@ -15,7 +15,7 @@ internal static class PatientAssistantEndpoints
     public static void Map(WebApplication app)
     {
         // Dang nhap cong benh nhan: anonymous, gioi han "auth" 12/phut theo IP.
-        app.MapPost("/api/patient/auth/login", async (HttpContext ctx, IPatientPortalStore store, PatientSessionStore sessions) =>
+        app.MapPost("/api/patient/auth/login", async (HttpContext ctx, IPatientPortalStore store, PatientSessionStore sessions, SessionAudit audit) =>
         {
             PatientLoginRequest? request;
             try
@@ -62,13 +62,20 @@ internal static class PatientAssistantEndpoints
                     new PatientLoginResponse(false, "Máy chủ đang bận. Vui lòng thử lại."));
                 return;
             }
+            audit.Record(patient: true, login: true);
             await WriteAsync(ctx, StatusCodes.Status200OK, new PatientLoginResponse(true, result.Message,
                 session.Value.Token, session.Value.ExpiresAt, result.Patient));
         }).RequireRateLimiting("auth");
 
-        app.MapPost("/api/patient/auth/logout", (HttpContext ctx, PatientSessionStore sessions, PatientAssistantService assistant) =>
+        app.MapPost("/api/patient/auth/logout", (HttpContext ctx, PatientSessionStore sessions, PatientAssistantService assistant, SessionAudit audit) =>
         {
-            if (sessions.Revoke(Token(ctx)) is { } patientId) assistant.ClearPatient(patientId);
+            var token = Token(ctx);
+            var active = sessions.Find(token);
+            if (sessions.Revoke(token) is { } patientId)
+            {
+                assistant.ClearPatient(patientId);
+                if (active is not null) audit.Record(patient: true, login: false);
+            }
             return Results.Ok(new PatientLoginResponse(true, "Đã đăng xuất."));
         });
 
@@ -126,6 +133,7 @@ internal static class PatientAssistantEndpoints
         // Tro ly chi doc: mot request -> mot JSON duy nhat, khong streaming; gioi han "patient-assistant" 20/phut/IP.
         app.MapPost("/api/patient-assistant", async (HttpContext ctx, PatientSessionStore sessions, PatientAssistantService assistant) =>
         {
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var requestId = Guid.NewGuid();
             ctx.Response.Headers["X-Request-ID"] = requestId.ToString("D");
             var ct = ctx.RequestAborted;
@@ -196,7 +204,8 @@ internal static class PatientAssistantEndpoints
                         ? StatusCodes.Status503ServiceUnavailable
                         : latestOutcome.HttpStatus;
                     await assistant.RecordOutcomeAsync(latestOutcome with { HttpStatus = effectiveStatus },
-                        CancellationToken.None, faulted || ct.IsCancellationRequested);
+                        CancellationToken.None, faulted || ct.IsCancellationRequested,
+                        (int)Math.Min(int.MaxValue, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds));
                 }
             }
         }).RequireRateLimiting("patient-assistant");
@@ -207,17 +216,25 @@ internal static class PatientAssistantEndpoints
     // Che do pham vi: ActorAsync phai co ManageAccounts HOAC AuditAccess, neu khong -> 403.
     public static void MapAdmin(RouteGroupBuilder admin, bool scopedEnabled)
     {
+        async Task<bool> CanRead(HttpContext ctx, ScopedAuthority authority, CancellationToken ct)
+        {
+            if (!scopedEnabled) return true; // The parent group already checks IsAdmin.
+            var actor = await authority.ActorAsync(ctx, await authority.ReadAsync(ct));
+            return actor is not null && (actor.Has(AuthorityPower.ManageAccounts) || actor.Has(AuthorityPower.AuditAccess));
+        }
+
+        admin.MapGet("/session-audit", async (HttpContext ctx, ScopedAuthority authority,
+            SessionAudit audit, CancellationToken ct) =>
+        {
+            if (!await CanRead(ctx, authority, ct)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            return Results.Ok(audit.Read());
+        });
+
         admin.MapGet("/patient-assistant/audit", async (HttpContext ctx, ScopedAuthority authority,
             PatientAssistantAuditStore store, ILoggerFactory loggerFactory, CancellationToken cancellationToken) =>
         {
             var logger = loggerFactory.CreateLogger("HospitalApi.PatientAssistantEndpoints");
-            if (scopedEnabled)
-            {
-                var ledger = await authority.ReadAsync(cancellationToken);
-                var actor = await authority.ActorAsync(ctx, ledger);
-                if (actor is null || (!actor.Has(AuthorityPower.ManageAccounts) && !actor.Has(AuthorityPower.AuditAccess)))
-                    return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
+            if (!await CanRead(ctx, authority, cancellationToken)) return Results.StatusCode(StatusCodes.Status403Forbidden);
 
             // requestId tuy chon: sai dinh dang hoac GUID rong -> 400; khong ton tai -> 404.
             Guid? requestId = null;

@@ -111,4 +111,9 @@ public sealed record PatientAssistantAdminAuditEvent(
     int? HttpStatus,
     string? ResponseId,
     bool EvidenceAcknowledged,
-    bool? ReplayProofValid);
+    bool? ReplayProofValid,
+    string? RouteKind = null,
+    string? DepartmentCode = null,
+    int? ElapsedMs = null);
+
+public sealed record SessionAuditEntry(Guid EventId, DateTimeOffset RecordedAtUtc, bool Patient, bool Login);

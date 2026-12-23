@@ -217,7 +217,12 @@ internal static class AuditEventFactory
             promptTopicClass = context.PromptTopicClass,
             guardVerdict = context.GuardVerdict,
             responseId = MistralPatientAssistantClient.NormalizeResponseId(responseId),
-            httpStatus
+            httpStatus,
+            routeKind = context.RouteKind is "department" or "reception" or "clarification" or "landmark"
+                ? context.RouteKind : null,
+            departmentCode = context.RouteKind == "department"
+                ? HospitalUsers.Models.DepartmentCatalog.Find(context.DepartmentCode)?.Card?.DepartmentCode : null,
+            elapsedMs = context.ElapsedMs
         };
         var eventJson = JsonSerializer.Serialize(payload, JsonSerializerOptions.Web);
         if (Encoding.UTF8.GetByteCount(eventJson) > 32768)

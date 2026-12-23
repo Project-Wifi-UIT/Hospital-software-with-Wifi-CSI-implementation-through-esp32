@@ -381,7 +381,9 @@ partial class AdminDashboardForm
         colActor.FillWeight = 115;
         colAction.Name = "colAction";
         colAction.HeaderText = "Hành động";
-        colAction.FillWeight = 135;
+        colAction.FillWeight = 178;
+        colAction.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        grdLogs.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;
         colSeverity.Name = "colSeverity";
         colSeverity.HeaderText = "Mức độ";
         colSeverity.FillWeight = 76;

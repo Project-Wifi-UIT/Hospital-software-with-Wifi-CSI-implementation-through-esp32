@@ -11,6 +11,8 @@ public partial class AdminDashboardForm : AppForm
     private readonly User admin;
     private readonly IAdminService? adminService;
     private readonly IAdminLogReader? logService;
+    private readonly ISessionAuditReader? sessionReader;
+    private readonly HashSet<AdminSystemLogEntry> sessionLogs = new(ReferenceEqualityComparer.Instance);
     private readonly IPatientAssistantAuditReader? assistantReader;
     private bool HasLogs => logService is not null || assistantReader is not null;
     private readonly Dictionary<AdminSystemLogEntry, Guid> assistantRequests = new(ReferenceEqualityComparer.Instance);
@@ -83,6 +85,7 @@ public partial class AdminDashboardForm : AppForm
         bool auditOnly = adminService is HospitalApiClient { AuditOnly: true };
         this.adminService = auditOnly ? null : adminService;
         this.logService = auditOnly ? null : logService ?? adminService as IAdminLogReader;
+        sessionReader = this.logService as ISessionAuditReader ?? adminService as ISessionAuditReader;
         assistantReader = this.logService as IPatientAssistantAuditReader ?? adminService as IPatientAssistantAuditReader;
         this.userManagementService = auditOnly ? null : userManagementService ?? adminService as IUserManagementService;
         this.standaloneSession = standaloneSession;
@@ -93,8 +96,8 @@ public partial class AdminDashboardForm : AppForm
 
         tblLogFilters.Visible = grdLogs.Visible = btnKiemTraLog.Visible = HasLogs;
         btnLamMoiLog.Enabled = HasLogs;
-        cboNguonLog.Enabled = assistantReader is not null && this.logService is not null;
-        if (this.logService is null && assistantReader is not null) cboNguonLog.SelectedIndex = 2;
+        cboNguonLog.Enabled = assistantReader is not null && (this.logService is not null || sessionReader is not null);
+        if (this.logService is null && sessionReader is null && assistantReader is not null) cboNguonLog.SelectedIndex = 2;
         btnDuyetTaiKhoan.Enabled = !auditOnly;
         btnQuanLyTaiKhoan.Enabled = this.userManagementService is not null;
         BindAdminProfile();
@@ -148,8 +151,20 @@ public partial class AdminDashboardForm : AppForm
             : "Nhật ký thao tác, phê duyệt nhân sự và quản lý tài khoản.";
     }
 
-    private static AdminSystemLogEntry MapAssistantLog(string storageMode, PatientAssistantAdminAuditEntry entry)
+    private static AdminSystemLogEntry MapSessionLog(SessionAuditEntry entry)
     {
+        string role = entry.Patient ? "Bệnh nhân" : "Nhân viên";
+        string action = entry.Login ? "Đăng nhập" : "Đăng xuất";
+        string path = entry.Patient ? "/api/patient/auth/" : "/api/auth/";
+        return new(entry.EventId.ToString("D"), entry.RecordedAtUtc, entry.Patient ? "BN" : "NV",
+            role, "Hệ thống", action, "INFO", "SUCCESS", null,
+            "POST " + path + (entry.Login ? entry.Patient ? "login" : "otp/verify" : "logout"),
+            $"{role} • {action}", "", entry.Login ? "Đã mở phiên" : "Đã kết thúc phiên");
+    }
+
+    internal static AdminSystemLogEntry MapAssistantLog(string storageMode, PatientAssistantAdminAuditEntry entry)
+    {
+        var display = AssistantLogDisplay.From(entry);
         var payload = JsonSerializer.Serialize(new
         {
             storageMode, entry.RequestId, entry.RecordedAtUtc, entry.ResourceId, entry.PromptTopicClass,
@@ -157,10 +172,9 @@ public partial class AdminDashboardForm : AppForm
             entry.ReplayProofValid, entry.Severity, entry.Status, entry.Decision, entry.Outcome
         }, DetailJson);
         return new AdminSystemLogEntry(entry.RequestId.ToString("D"), entry.RecordedAtUtc,
-            "PA", "Trợ lý bệnh nhân", "Hệ thống", entry.GuardVerdict ?? "Trợ lý bệnh nhân",
+            "PA", "Trợ lý bệnh nhân", "Hệ thống", display.Action,
             entry.Severity, entry.Status, null, "GET /api/admin/patient-assistant/audit",
-            $"Trợ lý bệnh nhân • {entry.PromptTopicClass} • {entry.GuardVerdict}", payload,
-            entry.Outcome?.Reason ?? entry.Decision?.Reason ?? entry.Status);
+            display.Topic, payload, display.Reason);
     }
 
     private static async Task<T?> TryReadAsync<T>(Func<Task<T>> read) where T : class
@@ -200,8 +214,10 @@ public partial class AdminDashboardForm : AppForm
             do
             {
                 reloadLogsRequested = false;
+                var sessionsTask = sessionReader is null ? null : TryReadAsync(sessionReader.GetSessionAuditAsync);
                 var accountsTask = logService is null ? null : TryReadAsync(() => logService.GetLogsAsync(admin));
                 var assistantTask = assistantReader is null ? null : TryReadAsync(() => assistantReader.GetPatientAssistantAuditAsync(admin));
+                var sessions = sessionsTask is null ? null : await sessionsTask;
                 var accounts = accountsTask is null ? null : await accountsTask;
                 var audit = assistantTask is null ? null : await assistantTask;
                 if (IsDisposed) return;
@@ -215,7 +231,9 @@ public partial class AdminDashboardForm : AppForm
                     foreach (var entry in audit.Entries)
                         assistantRequests.Add(MapAssistantLog(audit.StorageMode, entry), entry.RequestId);
                 }
-                allLogs = (accounts ?? []).Concat(assistantRequests.Keys).OrderByDescending(log => log.Timestamp).ToArray();
+                sessionLogs.Clear();
+                foreach (var session in sessions ?? []) sessionLogs.Add(MapSessionLog(session));
+                allLogs = (accounts ?? []).Concat(sessionLogs).Concat(assistantRequests.Keys).OrderByDescending(log => log.Timestamp).ToArray();
                 storageSummary = audit?.StorageMode switch
                 {
                     "sql" => "Trợ lý: sql",
@@ -225,7 +243,7 @@ public partial class AdminDashboardForm : AppForm
                     _ => "Trợ lý: không xác định"
                 };
                 ApplyFilter();
-                bool accountsFailed = accountsTask is not null && accounts is null;
+                bool accountsFailed = (accountsTask is not null && accounts is null) || (sessionsTask is not null && sessions is null);
                 bool assistantFailed = assistantTask is not null && audit is null;
                 if (accountsFailed || assistantFailed)
                     ShowStatus(accountsFailed && assistantFailed ? refreshFailure :
@@ -307,6 +325,7 @@ public partial class AdminDashboardForm : AppForm
 
             var row = grdLogs.Rows[rowIndex];
             row.Height = grdLogs.RowTemplate.Height;
+            row.Cells[colAction.Index].ToolTipText = log.Action;
             row.Tag = log;
 
             bool critical = string.Equals(log.Severity, "CRITICAL", StringComparison.OrdinalIgnoreCase);
@@ -370,12 +389,19 @@ public partial class AdminDashboardForm : AppForm
         try
         {
             AdminSystemLogEntry? latest = null;
+            AssistantLogDisplay? display = null;
             if (assistantRequests.TryGetValue(selected, out var requestId))
             {
                 var audit = await assistantReader!.GetPatientAssistantAuditAsync(admin, requestId);
                 var entry = audit.Entries.SingleOrDefault(item => item.RequestId == requestId);
-                if (entry is not null) latest = MapAssistantLog(audit.StorageMode, entry);
+                if (entry is not null)
+                {
+                    latest = MapAssistantLog(audit.StorageMode, entry);
+                    display = AssistantLogDisplay.From(entry);
+                }
             }
+            else if (sessionLogs.Contains(selected))
+                latest = selected;
             else if (logService is not null)
                 latest = await logService.GetLogByIdAsync(admin, selected.LogId);
             if (!IsCurrent()) return;
@@ -384,7 +410,7 @@ public partial class AdminDashboardForm : AppForm
                 ShowStatus(LogDetailsUnavailable, isError: true);
                 return;
             }
-            using var detailForm = new LogDetailForm(latest);
+            using var detailForm = new LogDetailForm(latest, display, sessionLogs.Contains(selected));
             detailForm.ShowDialog(this);
         }
         catch (Exception ex)

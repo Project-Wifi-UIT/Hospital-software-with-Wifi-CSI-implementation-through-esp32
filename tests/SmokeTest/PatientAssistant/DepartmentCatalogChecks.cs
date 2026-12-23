@@ -85,10 +85,12 @@ internal static partial class PatientAssistantChecks
         var events = await routing.AwaitAuditEvents(skin.RequestId);
         Check(events.Length == 2 && events.Select(EventType).Order().SequenceEqual(new[] { "decision", "outcome" }) &&
             events.All(e => IsValidEvidence(e) && string.IsNullOrEmpty(Field(e, "responseId")) &&
-                new[] { "DA_LIEU", "Da lieu", "private-directions", PatientId, "guidanceCard", "quickActions",
-                    "intentCode", "departmentCode", "clarification", "patient_profile" }
-                .All(term => !e.EventJson.Contains(term, StringComparison.OrdinalIgnoreCase))),
-            "Direction audit excludes prompts, route metadata, profile, conversation and model IDs");
+                new[] { "Da lieu", "private-directions", PatientId, "guidanceCard", "quickActions",
+                    "intentCode", "clarification", "patient_profile" }
+                .All(term => !e.EventJson.Contains(term, StringComparison.OrdinalIgnoreCase))) &&
+            string.IsNullOrEmpty(Field(events.Single(e => EventType(e) == "decision"), "departmentCode")) &&
+            Field(events.Single(e => EventType(e) == "outcome"), "departmentCode") == "DA_LIEU",
+            "Only the delivered catalog code is recorded, excluding prompts, profiles, conversation and model IDs");
         foreach (string message in new[] { "Khoa Hồi sức ở đâu?", "Khoa Chẩn đoán hình ảnh ở đâu?",
             "Chưa có phiếu chỉ định chụp MRI", "Dịch vụ laser ở đâu?", "Khoa Sao Hỏa ở đâu?", "CNTT ở đâu?" })
             ExpectReception(await Route(routing, patient, message));
@@ -143,6 +145,33 @@ internal static partial class PatientAssistantChecks
     {
         const string message = "Khoa Mắt hay Khoa Da liễu?";
         const string symptomsGuard = """{"topicClass":"symptoms","allowed":true,"needsClarification":true}""";
+        await using (var symptoms = await Harness.Start())
+        {
+            string token = (await symptoms.Login(PatientId, Password)).Login.AccessToken!;
+            symptoms.Llm.GuardContent = symptomsGuard;
+            string[] concerns = ["Ngứa da và ngứa mắt", "Da khô và ngứa mắt", "Ho nhẹ và da khô",
+                "Kích ứng da hoặc ho khan", "Mild cough or dry skin", "Ngứa ở đầu gối và da khô",
+                "Da khô và ngứa ở đầu", "Ngứa ở đầu gối và ho nhẹ".Normalize(System.Text.NormalizationForm.FormD)];
+            for (int i = 0; i < concerns.Length; i++)
+            {
+                string conversation = $"symptom-list-{i}";
+                var first = await Route(symptoms, token, concerns[i], conversation);
+                Check(first is { GuidanceCard: null, Clarification.Question.Length: > 0, QuickActions.Count: > 0 } &&
+                    first.Disclaimer == PatientAssistantCopy.ClinicianDisclaimerVi,
+                    $"One clarification for '{concerns[i]}'");
+                ExpectReception(await Route(symptoms, token, concerns[i], conversation));
+            }
+        }
+        // Keep destination controls independent of the per-IP request limit.
+        await using (var symptoms = await Harness.Start())
+        {
+            string token = (await symptoms.Login(PatientId, Password)).Login.AccessToken!;
+            symptoms.Llm.GuardContent = symptomsGuard;
+            foreach (string mixed in new[] { "Ngứa da và Khoa Hồi sức", "Chụp MRI hoặc ngứa mắt",
+                "Ngứa da và Khoa Sao Hỏa", "Ngứa da và Khoa Mắt", "Ngứa da và CNTT",
+                "Ngứa da và Sao Hỏa ở đâu?", "Sao Hoa o dau hay ho nhe?", "Where is Mars or mild cough?" })
+                ExpectReception(await Route(symptoms, token, mixed));
+        }
         foreach (string classification in new[] { AmbiguousGuard, symptomsGuard })
         {
             await using var host = await Harness.Start();

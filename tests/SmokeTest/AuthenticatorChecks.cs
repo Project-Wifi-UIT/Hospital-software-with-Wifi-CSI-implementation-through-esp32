@@ -103,7 +103,10 @@ internal static class AuthenticatorChecks
         Check(!(await Post("/api/auth/otp/verify",new OtpRequest(setup.ChallengeId,Code(setup.AuthenticatorSecret!),setup.OtpPurpose))).Result.Success,"Setup challenge cannot be replayed");
         var sameStep=(await Post("/api/auth/login",new LoginRequest("BV-A999",MemoryRepository.AdminPassword))).Result;
         Check(!(await Post("/api/auth/otp/verify",new OtpRequest(sameStep.ChallengeId,Code(setup.AuthenticatorSecret!),sameStep.OtpPurpose))).Result.Success,"Enrollment code cannot be reused for login");
+        var sessionLog = app.Services.GetRequiredService<SessionAudit>();
+        Check(sessionLog.Read().Length == 0, "Enrollment and unsuccessful attempts do not log a completed sign-in");
         var adminLogin=await Login("BV-A999",MemoryRepository.AdminPassword);
+        Check(sessionLog.Read() is [{ Patient: false, Login: true }], "Staff sign-in logged once after MFA");
         string adminToken=adminLogin.AccessToken!;
         Check(adminLogin.Success&&adminToken?.Split('.').Length==5,"Password plus TOTP issues an encrypted administrator session token");
         Check(await Get("/api/me",adminToken)==HttpStatusCode.OK,"Administrator session authenticates profile request");
@@ -215,6 +218,7 @@ internal static class AuthenticatorChecks
         Check(logoutSession.Success&&logoutToken?.Split('.').Length==5&&await Get("/api/me",logoutToken)==HttpStatusCode.OK,
             "Captured logout token authenticates profile before revocation");
         var logoutResponse=await Post("/api/auth/logout",new {},logoutToken);
+        Check(sessionLog.Read().First() is { Patient: false, Login: false }, "Explicit staff logout recorded");
         Check(logoutResponse.Status==HttpStatusCode.OK&&logoutResponse.Result.Success,"Server acknowledges authenticated logout");
         Check(await Get("/api/me",logoutToken)==HttpStatusCode.Unauthorized,"Server rejects the same bearer token after logout");
         var active=await Login(r.StaffId,newPassword);

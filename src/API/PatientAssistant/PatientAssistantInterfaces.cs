@@ -14,7 +14,10 @@ internal sealed record PatientAssistantAuditContext(
     string Reason,
     string? PolicyDecision,
     string? ResponseId,
-    int? HttpStatus);
+    int? HttpStatus,
+    string? RouteKind = null,
+    string? DepartmentCode = null,
+    int? ElapsedMs = null);
 
 internal interface IPatientAssistantAuditSink
 {

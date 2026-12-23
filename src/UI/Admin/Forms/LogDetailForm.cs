@@ -13,13 +13,40 @@ public partial class LogDetailForm : AppForm
 
     protected override bool StretchContent => true;
 
-    public LogDetailForm(AdminSystemLogEntry entry)
+    public LogDetailForm(AdminSystemLogEntry entry) : this(entry, null, false) { }
+
+    internal LogDetailForm(AdminSystemLogEntry entry, AssistantLogDisplay? display, bool session)
     {
         this.entry = entry ?? throw new ArgumentNullException(nameof(entry));
         InitializeComponent();
         initialized = true;
 
         BindEntry();
+        if (display is not null)
+        {
+            string[] titles = ["Loại yêu cầu", "Hành động", "Khoa / Điểm đến", "Kiểm duyệt", "Lý do xử lý",
+                "Mã HTTP", "Thời gian xử lý", "Mã yêu cầu", "Mã phản hồi Mistral"];
+            Label[] keys = [lblKey0, lblKey1, lblKey2, lblKey3, lblKey4, lblKey5, lblKey6, lblKey7, lblKey8];
+            Label[] values = [lblVal0, lblVal1, lblVal2, lblVal3, lblVal4, lblVal5, lblVal6, lblVal7, lblVal8];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                keys[i].Text = titles[i];
+                values[i].Text = display.Values[i];
+            }
+            lblPayloadTitle.Text = "Xác thực nhật ký";
+            txtPayload.Text = display.Verification;
+        }
+        if (session)
+        {
+            lblPayloadTitle.Text = "Thông tin phiên";
+            txtPayload.Text = "Chỉ lưu trong bộ nhớ máy chủ. Không lưu thông tin định danh hoặc mã phiên.";
+        }
+        if (session || display is not null)
+        {
+            txtPayload.WordWrap = true;
+            txtPayload.ScrollBars = ScrollBars.Vertical;
+            txtPayload.Font = lblVal0.Font;
+        }
         btnSaoChep.Click += (_, _) => CopyDetails();
         btnDong.Click += (_, _) => Close();
     }
@@ -240,20 +267,13 @@ public partial class LogDetailForm : AppForm
     private void CopyDetails()
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"Mã Log: {entry.LogId}");
-        sb.AppendLine($"Thời gian: {entry.Timestamp.LocalDateTime:dd/MM/yyyy HH:mm:ss.fff}");
-        sb.AppendLine($"Người thực hiện: {entry.ActorName} ({entry.ActorStaffId}) - {FormatActorRole(entry.ActorRole)}");
-        sb.AppendLine($"Hành động: {entry.Action}");
-        sb.AppendLine($"Mức độ: {FormatSeverity(entry.Severity)} | Trạng thái: {FormatStatus(entry.Status)}");
-        sb.AppendLine($"Địa chỉ IP: {FormatIpAddress(entry.IpAddress)}");
-        sb.AppendLine($"Endpoint: {entry.Endpoint}");
-        sb.AppendLine($"Tóm tắt: {entry.Summary}");
-        sb.AppendLine($"Kết quả thực thi: {entry.ExecutionResult}");
-        if (!string.IsNullOrWhiteSpace(entry.DetailPayload))
-        {
-            sb.AppendLine("Payload:");
-            sb.AppendLine(txtPayload.Text);
-        }
+        Label[] keys = [lblKey0, lblKey1, lblKey2, lblKey3, lblKey4, lblKey5, lblKey6, lblKey7, lblKey8];
+        Label[] values = [lblVal0, lblVal1, lblVal2, lblVal3, lblVal4, lblVal5, lblVal6, lblVal7, lblVal8];
+        sb.AppendLine(lblSeverityBadge.Text + " • " + lblStatusBadge.Text);
+        for (int i = 0; i < keys.Length; i++)
+            sb.AppendLine($"{keys[i].Text.TrimEnd(':')}: {values[i].Text}");
+        sb.AppendLine(lblPayloadTitle.Text);
+        sb.AppendLine(txtPayload.Text);
 
         try
         {

@@ -48,7 +48,7 @@ internal static partial class PatientAssistantChecks
             RedFlagEscalationAndDiacriticSafety, GuardRefusalAndFailClosed, ServiceRejectsInvalidAnswerIds,
             AllowedClassesAndConversationIsolation, AssistantResourceIdPrivacyAndHistoricalProjection,
             MemoryAuditOutcomesAndEviction, AuditStoreSyntheticCases, AdminAuditMalformedSqlRows,
-            AdminAuditAuthorization, AdminAuditQueryValidation, ReceiptServiceLoopback, AuditFailClosed,
+            AdminAuditAuthorization, SessionAndRouteAudit, AdminAuditQueryValidation, ReceiptServiceLoopback, AuditFailClosed,
             MissingMistralKeyAndUpstreamFailures, DecisionAuditRejected, AdminAuditSqlCandidateSelection,
             DecisionOutcomeOnAnswerFault, RateLimit, ClientLoopback, ClientFallbackOnNotFound,
             DepartmentChecks, ClarificationLifecycle
@@ -613,7 +613,7 @@ internal static partial class PatientAssistantChecks
         var completeOutcome = AuditEventFactory.CreateAssistantOutcome(
             new PatientAssistantAuditContext(completeRequest, PatientId, PatientAssistantPromptTopics.Symptoms,
                 PatientAssistantVerdicts.Allowed, "response", "response_finished", null,
-                "chatcmpl-Synthetic01", 200),
+                "chatcmpl-Synthetic01", 200, "department", "DA_LIEU", 123),
             DateTimeOffset.UtcNow.AddSeconds(1));
         var completeRows = new[]
         {
@@ -625,7 +625,8 @@ internal static partial class PatientAssistantChecks
         var complete = store.MapEntries(completeRows, requireProof: true, 200);
         Check(complete.Count == 1 && complete[0].Paired &&
             complete[0].ReplayProofValid == true && complete[0].Severity == "INFO" &&
-            complete[0].Status == "SUCCESS",
+            complete[0].Status == "SUCCESS" &&
+            complete[0].Outcome is { DepartmentCode: "DA_LIEU", ElapsedMs: 123 },
             "Synthetic SQL store maps a complete pair to INFO/SUCCESS");
 
         Guid decisionRequest = Guid.NewGuid();
@@ -931,6 +932,38 @@ internal static partial class PatientAssistantChecks
             Check(missing.StatusCode == HttpStatusCode.NotFound,
                 $"SQL audit lookup returns 404 for unrelated {category} events");
         }
+    }
+
+    private static async Task SessionAndRouteAudit()
+    {
+        const string url = "/api/admin/session-audit";
+        await using var host = await Harness.Start();
+        var admin = host.CreateStaffToken();
+        var staff = host.CreateStaffToken(100);
+        var patient = (await host.Login(PatientId, Password)).Login.AccessToken!;
+        using var denied = await host.Send(HttpMethod.Get, url, token: staff);
+        using var isolated = await host.Send(HttpMethod.Get, url, token: patient);
+        Check(denied.StatusCode == HttpStatusCode.Forbidden && isolated.StatusCode == HttpStatusCode.Unauthorized,
+            "Only admins can read session events");
+        host.Llm.GuardContent = WayfindingGuard;
+        var card = await Route(host, patient, "Khoa Da liễu ở đâu?");
+        host.Llm.GuardContent = AmbiguousGuard;
+        var ask = await Route(host, patient, "Khoa Mắt hay Khoa Da liễu?", ConversationId);
+        var fallback = await Route(host, patient, "Khoa Mắt hay Khoa Da liễu?", ConversationId);
+        using var logout = await host.Send(HttpMethod.Post, "/api/patient/auth/logout", "{}", patient);
+        using var duplicate = await host.Send(HttpMethod.Post, "/api/patient/auth/logout", "{}", patient);
+        using var staffLogout = await host.Send(HttpMethod.Post, "/api/auth/logout", "{}", staff);
+        using var listing = await host.Send(HttpMethod.Get, url, token: admin);
+        var sessions = await listing.Content.ReadFromJsonAsync<SessionAuditEntry[]>();
+        Check(sessions is [{ Patient: false, Login: false }, { Patient: true, Login: false }, { Patient: true, Login: true }] &&
+            !(await listing.Content.ReadAsStringAsync()).Contains(PatientId), "Anonymous session events, no repeated logout");
+        using var audit = await host.Send(HttpMethod.Get, "/api/admin/patient-assistant/audit", token: admin);
+        var entries = (await audit.Content.ReadFromJsonAsync<PatientAssistantAdminAuditResponse>())!.Entries;
+        Check(entries.Count == 3 && entries.Single(e => e.RequestId == card.RequestId).Outcome is
+            { DepartmentCode: "DA_LIEU", RouteKind: "department", ElapsedMs: >= 0 } &&
+            entries.Single(e => e.RequestId == ask.RequestId).Outcome is { RouteKind: "clarification", DepartmentCode: null } &&
+            entries.Single(e => e.RequestId == fallback.RequestId).Outcome is { RouteKind: "reception", DepartmentCode: null },
+            "Assistant audit distinguishes recommendations, clarification and reception, excluding sessions");
     }
 
     private static async Task AdminAuditAuthorization()

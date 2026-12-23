@@ -39,6 +39,22 @@ internal static class DepartmentRoutingEngine
         return string.IsNullOrWhiteSpace(rest);
     }
 
+    private static bool NamesDestination(string part)
+    {
+        string text = Tokens(part);
+        return NamedDepartment(text) != null ||
+            DepartmentCatalog.Landmarks.Any(place => Names(text, place.Name)) ||
+            text.Contains(" where is ", StringComparison.Ordinal);
+    }
+
+    private static bool AsksWhere(string message)
+    {
+        // Folding accents here would turn anatomical phrases such as "ở đầu gối" into "ở đâu".
+        string words = PatientAssistantGuard.NormalizeDiacriticTokens(message);
+        return words.Contains(" ở đâu ", StringComparison.Ordinal) ||
+            words.Contains(" o dau ", StringComparison.Ordinal);
+    }
+
     private static bool HasOrder(string text) =>
         (text.Contains(" da co phieu chi dinh ") || text.Contains(" bac si da chi dinh ")) &&
         !text.Contains(" chua ") && !text.Contains(" khong ");
@@ -74,6 +90,7 @@ internal static class DepartmentRoutingEngine
 
         PatientAssistantOutcome At(DepartmentCatalog.Landmark place) => outcome with
         {
+            RouteKind = place == DepartmentCatalog.Reception ? "reception" : "landmark",
             Message = $"{Demo} — {place.Name}\n{place.Location}\n{place.Hours}\n{place.Directions}"
         };
         PatientAssistantOutcome Fallback() => At(DepartmentCatalog.Reception);
@@ -84,6 +101,7 @@ internal static class DepartmentRoutingEngine
             return outcome with
             {
                 Message = $"{Demo} — {Question}\n{string.Join(" • ", actions.Select(c => c.Label))}",
+                RouteKind = "clarification",
                 Clarification = new(Question),
                 QuickActions = actions
             };
@@ -95,9 +113,10 @@ internal static class DepartmentRoutingEngine
 
         if (guard.NeedsClarification)
         {
-            // Every alternative must independently name a permitted destination.
+            // A conjunction alone does not turn a symptom list into a choice of destinations.
+            // Unnamed concerns still pass through the restricted-service checks below.
             var alternatives = text.Split([" hay ", " hoac ", " va ", " or "], StringSplitOptions.None);
-            if (alternatives.Length > 1)
+            if (alternatives.Length > 1 && (!symptoms || AsksWhere(message) || alternatives.Any(NamesDestination)))
             {
                 var codes = new HashSet<string>();
                 foreach (var alternative in alternatives)
@@ -165,6 +184,7 @@ internal static class DepartmentRoutingEngine
 
         return outcome with
         {
+            RouteKind = "department",
             GuidanceCard = card,
             Message = $"{Demo} — {card.DepartmentName}\n{card.Location}\n{card.Hours}\n" +
                 $"{string.Join(" • ", card.Services)}\n{card.Directions}\n{card.Note}"

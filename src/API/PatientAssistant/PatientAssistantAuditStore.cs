@@ -268,7 +268,10 @@ internal sealed class PatientAssistantAuditStore(
             expose ? payload!.HttpStatus : null,
             expose ? MistralPatientAssistantClient.NormalizeResponseId(payload!.ResponseId) : null,
             mapped.Row.EvidenceAcknowledged,
-            mapped.Proof);
+            mapped.Proof,
+            expose ? payload!.RouteKind : null,
+            expose ? payload!.DepartmentCode : null,
+            expose ? payload!.ElapsedMs : null);
     }
 
     private static string SeverityOf(IReadOnlyList<PatientAssistantAdminAuditEvent> events, bool paired)
@@ -305,7 +308,8 @@ internal sealed class PatientAssistantAuditStore(
 
     // Chi cac truong metadata duoc phep xuat; moi truong khac trong payload khong bao gio duoc sao chep.
     private sealed record AssistantEventPayload(string EventType, Guid ResourceId, string Stage, string Reason,
-        string? PolicyDecision, string PromptTopicClass, string GuardVerdict, int? HttpStatus, string? ResponseId)
+        string? PolicyDecision, string PromptTopicClass, string GuardVerdict, int? HttpStatus, string? ResponseId,
+        string? RouteKind, string? DepartmentCode, int? ElapsedMs)
     {
         public static AssistantEventPayload? TryParse(PatientAssistantAuditEventRow row, out string? slot)
         {
@@ -336,8 +340,14 @@ internal sealed class PatientAssistantAuditStore(
                 if (!TryGetOptionalString(root, "policyDecision", out var policyDecision)) return null;
                 if (!TryGetOptionalString(root, "responseId", out var responseId)) return null;
                 if (!TryGetOptionalInt(root, "httpStatus", out var httpStatus)) return null;
+                if (!TryGetOptionalString(root, "routeKind", out var route) ||
+                    !TryGetOptionalString(root, "departmentCode", out var department) ||
+                    !TryGetOptionalInt(root, "elapsedMs", out var elapsed) || elapsed < 0 ||
+                    route is not (null or "department" or "reception" or "clarification" or "landmark") ||
+                    (department is not null && (route != "department" || DepartmentCatalog.Find(department)?.Card is null)))
+                    return null;
                 return new(eventType, parsedResourceId, stage, reason,
-                    policyDecision, topic, verdict, httpStatus, responseId);
+                    policyDecision, topic, verdict, httpStatus, responseId, route, department, elapsed);
             }
             catch (JsonException)
             {

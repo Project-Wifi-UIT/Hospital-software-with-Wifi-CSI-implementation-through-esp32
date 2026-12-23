@@ -66,6 +66,7 @@ public static class ApiHost
             () => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
         var jwt = JwtTokenManager.FromConfiguration(builder.Configuration, clock ?? TimeProvider.System);
         builder.Services.AddSingleton(jwt);
+        builder.Services.AddSingleton<SessionAudit>();
         builder.Services.AddSingleton(new SessionStore(clock ?? TimeProvider.System, jwt));
         builder.Services.AddSingleton(new DeviceApiKeyValidator(builder.Configuration));
         builder.Services.AddScoped<IOperationsRepository>(_ => new SqlOperationsRepository(() => builder.Configuration["HOSPITAL_DB_CONNECTION"] ?? ""));
@@ -265,11 +266,20 @@ public static class ApiHost
         app.MapPost("/api/auth/forgot-password", async (RecoveryRequest input, AuthenticatorService auth) => Reply(await auth.Recovery(input))).RequireRateLimiting("auth");
         app.MapPost("/api/auth/authenticator/setup", async (AuthenticatorSetupRequest input, AuthenticatorService auth) => Reply(await auth.Setup(input))).RequireRateLimiting("auth");
         app.MapPost("/api/auth/otp/send", () => Results.Json(new ApiResult(false,"Email OTP đã được thay bằng ứng dụng xác thực. Hãy cập nhật ứng dụng."),statusCode:410)).RequireRateLimiting("auth");
-        app.MapPost("/api/auth/otp/verify", async (OtpRequest input, AuthenticatorService auth) => Reply(await auth.Verify(input))).RequireRateLimiting("auth");
+        app.MapPost("/api/auth/otp/verify", async (OtpRequest input, AuthenticatorService auth, SessionAudit audit) =>
+        {
+            var result = await auth.Verify(input);
+            if (result.Item1 is { Success: true, AccessToken.Length: > 0 })
+                audit.Record(patient: false, login: true);
+            return Reply(result);
+        }).RequireRateLimiting("auth");
         app.MapPost("/api/auth/otp/resend", () => Results.Json(new ApiResult(false,"Mở ứng dụng xác thực để lấy mã mới."),statusCode:410)).RequireRateLimiting("auth");
         app.MapPost("/api/auth/reset-password", async (PasswordResetRequest input, AuthenticatorService auth) => Reply(await auth.Reset(input))).RequireRateLimiting("auth");
-        app.MapPost("/api/auth/logout", (HttpContext ctx, SessionStore store) =>
-        { store.Revoke(Token(ctx)); return Results.Ok(new ApiResult(true, "Đã đăng xuất.")); });
+        app.MapPost("/api/auth/logout", (HttpContext ctx, SessionStore store, SessionAudit audit) =>
+        {
+            if (store.TryRevoke(Token(ctx))) audit.Record(patient: false, login: false);
+            return Results.Ok(new ApiResult(true, "Đã đăng xuất."));
+        });
 
         // Nhom /api yeu cau JWT con hieu luc, tai khoan chua bi khoa va khop phien ban thong tin moi nhat.
         var authenticated = app.MapGroup("/api");

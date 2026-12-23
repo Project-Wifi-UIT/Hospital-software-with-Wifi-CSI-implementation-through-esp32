@@ -73,7 +73,6 @@ public partial class PatientPortalForm : AppForm
         SetBusy(false);
 
         btnLamMoi.Click += async (_, _) => await RefreshPatientDataAsync();
-        btnXemFhirJson.Click += (_, _) => ShowFhirJsonPopup();
         btnDangXuat.Click += (_, _) => ConfirmAndLogout();
 
         pnlSecAssistant.SizeChanged += (_, _) => UpdateAssistantViewport();
@@ -147,7 +146,7 @@ public partial class PatientPortalForm : AppForm
         BuildPrivacySection(patient);
 
         lblStatusInfo.Text =
-            $"Đã đồng bộ lúc {DateTime.Now:HH:mm:ss} • Chuẩn tài nguyên: HL7 FHIR R4 Patient • Dữ liệu giả lập minh họa.";
+            $"Đã đồng bộ lúc {DateTime.Now:HH:mm:ss} • Dữ liệu giả lập minh họa.";
 
         ApplyResponsiveLayout();
     }
@@ -172,8 +171,8 @@ public partial class PatientPortalForm : AppForm
             ("Ngôn ngữ giao tiếp (Communication)", $"{patient.Communication.LanguageDisplay} ({patient.Communication.LanguageCode})")
         ]);
 
-        var header = CreateCardTitle("Thông tin cá nhân chuẩn HL7 FHIR R4 (Patient)",
-            "Các trường định danh, liên hệ và nhân khẩu học đồng bộ theo chuẩn FHIR R4.");
+        var header = CreateCardTitle("Thông tin cá nhân",
+            "Thông tin định danh và liên hệ của bạn.");
         pnlFhirCoreCard.Controls.Add(tblRows);
         pnlFhirCoreCard.Controls.Add(header);
         pnlFhirCoreCard.ResumeLayout(true);
@@ -186,7 +185,7 @@ public partial class PatientPortalForm : AppForm
         pnlEmergencyCard.Controls.Clear();
 
         var badge = CreateBadgeLabel("lblEmergencyTag", Red, Color.White);
-        badge.Text = "LIÊN HỆ KHẨN CẤP (FHIR Patient.contact)";
+        badge.Text = "LIÊN HỆ KHẨN CẤP";
         badge.Dock = DockStyle.Top;
         badge.Margin = new Padding(0, 0, 0, 8);
 
@@ -591,7 +590,7 @@ public partial class PatientPortalForm : AppForm
                 return;
             }
             BindPatient(latest);
-            lblStatusInfo.Text = $"Đã làm mới dữ liệu lúc {DateTime.Now:HH:mm:ss} • Nguồn: Cổng bệnh nhân (mô phỏng HL7 FHIR R4).";
+            lblStatusInfo.Text = $"Đã làm mới dữ liệu lúc {DateTime.Now:HH:mm:ss} • Nguồn: Cổng bệnh nhân (dữ liệu minh họa).";
         }
         finally
         {
@@ -634,111 +633,6 @@ public partial class PatientPortalForm : AppForm
         }
     }
 
-    // Mo popup chi doc hien thi JSON chuan HL7 FHIR R4 Patient cua ho so hien tai.
-    private void ShowFhirJsonPopup()
-    {
-        string json = FhirPatientJsonSerializer.ToFhirR4Json(currentPatient);
-
-        using var dialog = new Form
-        {
-            Text = $"Tài nguyên HL7 FHIR R4 Patient — {currentPatient.PatientId}",
-            AutoScaleDimensions = new SizeF(96F, 96F),
-            AutoScaleMode = AutoScaleMode.Dpi,
-            StartPosition = FormStartPosition.CenterParent,
-            BackColor = Color.White,
-            Font = new Font("Segoe UI", 10F, FontStyle.Regular),
-            MinimizeBox = false,
-            MaximizeBox = true
-        };
-
-        var lblHeader = new Label
-        {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
-            ForeColor = Navy,
-            Text = $"Cấu trúc JSON chuẩn HL7 FHIR R4 (Patient/{currentPatient.PatientId}) — Chế độ chỉ đọc:",
-            Padding = new Padding(16, 14, 16, 8),
-            UseMnemonic = false
-        };
-
-        var txtJson = new TextBox
-        {
-            Dock = DockStyle.Fill,
-            Multiline = true,
-            ReadOnly = true,
-            ScrollBars = ScrollBars.Both,
-            WordWrap = false,
-            Font = new Font("Consolas", 10F, FontStyle.Regular),
-            BackColor = Color.FromArgb(248, 251, 255),
-            ForeColor = Navy,
-            BorderStyle = BorderStyle.FixedSingle,
-            Text = json
-        };
-
-        var pnlBody = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(16, 4, 16, 8)
-        };
-        pnlBody.Controls.Add(txtJson);
-
-        var pnlButtons = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Bottom,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(16, 8, 16, 14)
-        };
-
-        var btnClose = new Button
-        {
-            Text = "Đóng",
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.White,
-            ForeColor = Navy,
-            Padding = new Padding(14, 6, 14, 6),
-            Cursor = Cursors.Hand
-        };
-        btnClose.FlatAppearance.BorderSize = 1;
-        btnClose.FlatAppearance.BorderColor = CardBorder;
-        btnClose.Click += (_, _) => dialog.Close();
-
-        var btnCopy = new Button
-        {
-            Text = "Sao chép JSON",
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Blue,
-            ForeColor = Color.White,
-            Padding = new Padding(14, 6, 14, 6),
-            Margin = new Padding(0, 0, 8, 0),
-            Cursor = Cursors.Hand
-        };
-        btnCopy.FlatAppearance.BorderSize = 0;
-        btnCopy.Click += (_, _) =>
-        {
-            Clipboard.SetText(json);
-            MessageBox.Show(dialog, "Đã sao chép chuỗi JSON FHIR R4 vào clipboard.", "Thông báo",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
-        };
-
-        pnlButtons.Controls.AddRange([btnClose, btnCopy]);
-        dialog.Controls.Add(pnlBody);
-        dialog.Controls.Add(pnlButtons);
-        dialog.Controls.Add(lblHeader);
-        dialog.CancelButton = btnClose;
-
-        dialog.Load += (_, _) => FitToWorkingArea(dialog, 820, 660, 520, 420, enlargeOnHiRes: true);
-        dialog.ShowDialog(this);
-    }
-
     // Xac nhan truoc khi dang xuat ve PatientLoginForm.
     private void ConfirmAndLogout()
     {
@@ -759,7 +653,6 @@ public partial class PatientPortalForm : AppForm
         busy = value;
         if (activeAssistantActions is not null) activeAssistantActions.Enabled = !value;
         btnLamMoi.Enabled = !value;
-        btnXemFhirJson.Enabled = !value;
         btnDangXuat.Enabled = !value;
         btnTabProfile.Enabled = !value;
         btnTabCare.Enabled = !value;
