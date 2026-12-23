@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Csi.Research.CombinedCameraChecks</AssemblyName>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(Studio)/../ResearchCore/ResearchCore.csproj" />
+    <!-- Compile both page implementations together for their internal polling and pixel probes.
+         Exclude the Studio entry point, settings startup and host composition. -->
+    <Compile Include="$(Studio)/Camera/CameraPage*.cs;$(Studio)/Camera/CameraPreviewAdapter.cs;$(Studio)/Camera/PreviewBox.cs" />
+    <Compile Include="$(Studio)/Wizard/CalibrationPage*.cs;$(Studio)/Wizard/CalibrationAdapter.cs" />
+    <Compile Include="$(Studio)/IStudioPage.cs;$(Studio)/StudioSettings.cs;$(Studio)/StudioSession.cs" />
+    <Compile Include="$(Studio)/Shell/StudioPalette.cs;$(Studio)/Shell/DisabledCaptions.cs;$(Studio)/Shell/StudioText.cs;$(Studio)/Shell/BadgeLabel.cs" />
+  </ItemGroup>
+</Project>

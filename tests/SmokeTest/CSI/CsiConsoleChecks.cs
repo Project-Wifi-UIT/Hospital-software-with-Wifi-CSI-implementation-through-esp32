@@ -99,6 +99,8 @@ internal static class CsiConsoleChecks
         Grant(21, PrivacyAlternate, 1, scope: "*");
         Grant(22, AccessAuditor, 1, scope: "*");
         Grant(23, QualityAnalyst, 1, scope: "*");
+        var restricted = Grant(24, DeviceTechnician, 1);
+        grants[restricted] = grants[restricted] with { Powers = AuthorityPower.None };
         var second = Grant(7, StaffNurse, 4, 5);
         var dual = Grant(7, DeviceTechnician, 1);
         await using var app = ApiHost.Build([.. settings], users, clock, credentials,
@@ -177,14 +179,28 @@ internal static class CsiConsoleChecks
             await Call(fleet, id, 403);
             await Call(command + "rotate", id, 403, new { });
         }
-        foreach (int id in new[] { 11, 12, 13, 14 })
+        var engineers = JsonSerializer.Deserialize<ConsoleAccess[]>(await Call(fleetAccess, 11, 200), JsonSerializerOptions.Web)!;
+        if (engineers.Single() is not { Fleet: true, Manage: true, Role: "DeviceTechnician" } ||
+            engineers[0].Appointment != ids[11]) throw new Exception("Incorrect engineer capabilities");
+        await Call(fleet, 11, 200);
+        await Call(summary, 11, 403);
+        await Call(access, 11, 403);
+        await Call(fleetAccess, 11, 404, privateIp: false);
+        await Call(fleetAccess, 16, 403);
+        await Call(fleet, 7, 403, appointment: ids[7]);
+        var authority = app.Services.GetRequiredService<ScopedAuthority>();
+        // ManageDevices is the only technician power. The ledger must reject a zero-power appointment.
+        if (ScopedAuthority.ValidTerms(grants[restricted]) ||
+            await authority.ResolveAsync(restricted, await authority.ReadAsync(default)) is not null)
+            throw new Exception("A technician appointment without management power must be ineffective");
+        foreach (int id in new[] { 12, 13, 14, 24 })
         {
-            var choices = JsonSerializer.Deserialize<ConsoleAccess[]>(await Call(fleetAccess, id, 200), JsonSerializerOptions.Web)!;
-            if (choices.Single().Manage != (id == 11)) throw new Exception("Incorrect technical capabilities");
-            await Call(fleet, id, 200);
+            await Call(fleetAccess, id, 403);
+            await Call(fleet, id, 403);
+            await Call(fleet, id, 403, appointment: ids[11]);
             await Call(summary, id, 403);
             await Call(access, id, 403);
-            if (id != 11) await Call(command + "rotate", id, 403, new { });
+            await Call(command + "rotate", id, 403, new { });
         }
 
         using var fixture = new StreamReader(typeof(CsiConsoleChecks).Assembly.GetManifestResourceStream("room-a.json")!);

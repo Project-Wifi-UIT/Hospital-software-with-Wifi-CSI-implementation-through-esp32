@@ -1,6 +1,6 @@
 # Bảng CSI cho hai phòng trình diễn
 
-Mã nguồn được liên kết từ ba dự án hiện có. Dùng HospitalUsers ở chế độ API cho phòng trực. Dùng chế độ `--admin` trên mạng quản trị riêng để quản lý thiết bị. Người chỉ có quyền kỹ thuật vào thẳng bảng thiết bị sau khi xác thực. Người có quyền quản lý tài khoản có thể mở **Bảng CSI** từ màn hình quản trị. Nút chỉ xuất hiện khi máy chủ trả về ít nhất một bổ nhiệm phù hợp.
+Mã nguồn được liên kết từ ba dự án hiện có. Dùng HospitalUsers ở chế độ API cho phòng trực. Dùng chế độ `--admin` trên mạng quản trị riêng để quản lý thiết bị. Kỹ thuật viên ESP32 có bổ nhiệm DeviceTechnician còn hiệu lực, quyền ManageDevices và phòng thuộc phạm vi được cấp có thể vào thẳng bảng thiết bị sau khi xác thực nếu không có bổ nhiệm quản lý tài khoản. Khi chỉ có lựa chọn quản lý thiết bị, nút mở bảng có tên **Thiết bị ESP32**. Người có quyền quản lý tài khoản có thể mở **Bảng CSI** từ màn hình quản trị. Nút chỉ xuất hiện khi máy chủ trả về ít nhất một bổ nhiệm phù hợp.
 
 ## Cấu hình
 
@@ -33,7 +33,7 @@ Dùng Bearer phiên người dùng. `GET /api/csi/access` và `GET /api/admin/de
 | StaffNurse | Đúng ca ReadCsi đã kích hoạt cho phòng và bổ nhiệm, tính cả thời điểm bàn giao. Nếu trùng ca, lấy ca đang hoạt động bắt đầu muộn nhất. |
 | DirectorOfNursing, WardNurseManager, ChargeNurse, AttendingDoctor | Chỉ đọc trong đơn vị của bổ nhiệm. Dùng hai ca trình diễn 07–19 giờ và 19–07 giờ Việt Nam, giới hạn thêm theo hiệu lực bổ nhiệm. Ủy quyền phê duyệt ca không cấp quyền đọc phòng. |
 | DeviceTechnician có ManageDevices | Đọc chẩn đoán, gán thiết bị mới, đổi khóa API và đề xuất chuyển phòng trong phạm vi. |
-| ItManager, ServerAdministrator, DatabaseAdministrator | Xem chẩn đoán trong phạm vi với quyền kỹ thuật tương ứng. Không cấp thêm ManageDevices. |
+| ItManager, ServerAdministrator, DatabaseAdministrator | Không được xem bảng thiết bị CSI hoặc gọi hai tuyến access và fleet của bảng này bằng các vai trò trên. Quyền lâm sàng và xác nhận chuyển phòng theo bổ nhiệm riêng vẫn giữ nguyên. |
 | Các vai trò còn lại | Không có bảng CSI. Quy trình xác nhận chuyển phòng độc lập vẫn dùng quyền hiện có. |
 
 * `GET /api/csi/rooms/{room}?summary=true&limit=20` trả room, fromUtc, untilUtc, serverUtc và history gồm effectiveUtc và state, mới nhất trước. Giới hạn 1–100, khoảng thời gian bao gồm đầu ca và loại trừ cuối ca. Bỏ tham số summary sẽ đi theo tuyến CSI cũ, kể cả truy cập khẩn cấp. Bảng mới luôn yêu cầu summary.
