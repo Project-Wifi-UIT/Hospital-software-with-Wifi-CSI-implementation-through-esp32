@@ -170,7 +170,11 @@ public partial class PatientLoginForm : PatientAuthSplitForm
 
         btnBackToStaff = new HospitalButton
         {
+#if Patient_CLIENT
+            Text = "Thoát cổng bệnh nhân",
+#else
             Text = "Quay lại cổng nhân viên y tế",
+#endif
             Variant = HospitalButtonVariant.Secondary,
             IconKind = HospitalIconKind.ArrowLeft,
             TabIndex = 6

@@ -11,11 +11,34 @@ internal static class Program
 {
     internal const string StableApiUrl = "https://api.uitenglishclub.link";
 
-    // Diem vao giao dien Windows: chon che do quan tri, kiem thu tu dong, API Internet hoac SQL truc tiep.
+    // Only approved clinical workers can enter the public staff client.
+    internal static bool CanOpenWorker(User? user) =>
+        user is { IsAdmin: false, ApprovalStatus: "APPROVED", ApprovedRole: "Doctor" or "Nurse" };
+
     [STAThread]
     private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+#if Patient_CLIENT || Worker_CLIENT
+        // The public clients have fixed entry points, including when run without their launcher.
+        if (args.Length != 0) return;
+        Application.ThreadException += (_, _) => MessageBox.Show("Không thể hoàn tất thao tác. Vui lòng thử lại.", "Hospital App");
+#if Patient_CLIENT
+        using var patientApi = new PatientPortalApiService(StableApiUrl);
+        using var login = new PatientLoginForm(patientApi);
+        login.OnLoginSucceededAsync = (patient, service) =>
+        {
+            using var portal = new PatientPortalForm(patient, service as IPatientPortalService ?? PatientPortalAuthService.Shared,
+                ReferenceEquals(service, patientApi) ? patientApi : null);
+            portal.ShowDialog(login);
+            return Task.CompletedTask;
+        };
+        Application.Run(login);
+#else
+        using var workerApi = new HospitalApiClient(StableApiUrl);
+        Application.Run(new LoginForm(workerApi));
+#endif
+#else
         // Che do --admin ket noi thang toi IP Tailscale cong 18082 va mo thang luong quan tri.
         if (args.Length > 0 && args[0] == "--admin")
         {
@@ -116,5 +139,6 @@ internal static class Program
             // v0.9.0 - Cap nhat thong bao dia chi may chu khong hop le
             MessageBox.Show("Dia chi may chu khong hop le. Hay kiem tra hospital-client.json (ApiUrl) hoac HOSPITAL_API_URL (yeu cau HTTPS). Su dung Start-InternetApp.ps1 de chay ung dung.", "Cau hinh may chu");
         }
+#endif
     }
 }

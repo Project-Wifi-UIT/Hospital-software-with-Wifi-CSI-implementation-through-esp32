@@ -6,112 +6,116 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 
-const string ClientName = "HospitalUsers.exe";
+string audience = typeof(Release).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+    .Single(attribute => attribute.Key == "Audience").Value!;
+if (audience is not ("Patient" or "Worker")) return 2;
+string launcherName = $"Hospital{audience}Launcher.exe";
+string clientName = $"Hospital{audience}.exe";
 // Kiem tra goi phat hanh ma khong cai dat, tao shortcut hay mo ung dung.
 if (args is ["--verify-bundle"])
 {
-    using var client = typeof(Release).Assembly.GetManifestResourceStream(ClientName);
+    using var client = typeof(Release).Assembly.GetManifestResourceStream("HospitalUsers.exe");
     if (client is null) { Console.Error.WriteLine("Khong tim thay client di kem."); return 1; }
     string hash = Convert.ToHexString(await SHA256.HashDataAsync(client));
     Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
     {
         Version = typeof(Release).Assembly.GetName().Version?.ToString(3),
-        Sha256 = hash
+        Audience = audience, Sha256 = hash
     }));
     return 0;
 }
 Console.OutputEncoding = Encoding.UTF8;
 var launcherVersion = typeof(Release).Assembly.GetName().Version!.ToString(3);
-if (!LauncherPolicy.ValidArguments(args))
-{
-    Console.Error.WriteLine("HospitalLauncher.exe [--admin http://SERVER_TAILSCALE_IPV4:18082] | --verify-bundle");
-    return 2;
-}
-Console.Title = $"Hospital App {launcherVersion}";
-Console.WriteLine($"Hospital Launcher {launcherVersion}");
+if (args.Length != 0) return 2;
+Console.Title = $"Hospital {audience} {launcherVersion}";
+Console.WriteLine($"Hospital {audience} {launcherVersion}");
 
-string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HospitalApp");
+string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HospitalApp", audience);
 string versions = Path.Combine(root, "versions");
 try
 {
     Directory.CreateDirectory(versions);
     using var installLock = new FileStream(Path.Combine(root, "install.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-    string launcher = Path.Combine(root, "HospitalLauncher.exe");
+    var current = Version.Parse(launcherVersion);
+    string launcher = Path.Combine(versions, launcherVersion, launcherName);
     string source = Environment.ProcessPath ?? throw new InvalidOperationException("Không tìm thấy file launcher.");
-    if (!string.Equals(launcher, source, StringComparison.OrdinalIgnoreCase))
+    bool MatchesLauncher(string path, Version v) => LauncherPolicy.Matches(path, $"Hospital {audience} Launcher", v);
+    if (!string.Equals(launcher, source, StringComparison.OrdinalIgnoreCase) && !MatchesLauncher(launcher, current))
         await SaveAsync(launcher, File.OpenRead(source));
 
+    // Even a previously downloaded launcher should open the latest installed version.
     var installed = Directory.EnumerateDirectories(versions)
-        .Select(folder => (Version: ParseVersion(Path.GetFileName(folder)), File: Path.Combine(folder, ClientName)))
-        .Where(entry => entry.Version is not null && File.Exists(entry.File))
+        .Select(folder => (Version: ParseVersion(Path.GetFileName(folder)), File: Path.Combine(folder, launcherName)))
+        .Where(entry => entry.Version > current && MatchesLauncher(entry.File, entry.Version!))
         .OrderByDescending(entry => entry.Version).FirstOrDefault();
-    Console.WriteLine($"Phiên bản đã cài: {installed.Version?.ToString() ?? "chưa cài"}");
-
-    using var bundled = typeof(Release).Assembly.GetManifestResourceStream(ClientName);
-    Version? bundledVersion = bundled == null ? null : Version.Parse(launcherVersion);
-
     using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
     http.DefaultRequestHeaders.UserAgent.ParseAdd($"HospitalLauncher/{launcherVersion}");
     string releaseRepository = typeof(Release).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
         .Single(attribute => attribute.Key == "ReleaseRepository").Value!;
-    try
+    if (installed.Version is null)
     {
-        using var response = await http.GetAsync($"https://api.github.com/repos/{releaseRepository}/releases/latest");
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-            Console.WriteLine("Không tìm thấy bản phát hành công khai trên GitHub.");
-        else
+        try
         {
-            response.EnsureSuccessStatusCode();
-            var release = await response.Content.ReadFromJsonAsync<Release>();
-            var version = ParseVersion(release?.Tag);
-            Console.WriteLine($"Phiên bản trên GitHub: {release?.Tag ?? "không rõ"}");
-            if (version is not null && LauncherPolicy.IsUpgrade(version, installed.Version, bundledVersion))
+            using var response = await http.GetAsync($"https://api.github.com/repos/{releaseRepository}/releases/latest");
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                Console.WriteLine("Không tìm thấy bản phát hành công khai trên GitHub.");
+            else
             {
-                var asset = release?.Assets?.SingleOrDefault(item => item.Name == ClientName);
-                if (asset?.Digest is not { Length: 71 } digest || !digest.StartsWith("sha256:", StringComparison.Ordinal) ||
-                    !Uri.TryCreate(asset.Url, UriKind.Absolute, out var url) || url.Scheme != "https" ||
-                    url.Host != "github.com" || !url.AbsolutePath.StartsWith($"/{releaseRepository}/releases/download/", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Release thiếu HospitalUsers.exe hoặc SHA-256 hợp lệ.");
-
-                string target = Path.Combine(versions, version.ToString(), ClientName);
-                Console.WriteLine($"Đang tải Hospital App {version}…");
-                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-                using var download = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-                download.EnsureSuccessStatusCode();
-                await SaveAsync(target, await download.Content.ReadAsStreamAsync(timeout.Token), digest[7..], timeout.Token);
-                installed = (version, target);
+                response.EnsureSuccessStatusCode();
+                var release = await response.Content.ReadFromJsonAsync<Release>();
+                var version = ParseVersion(release?.Tag);
+                Console.WriteLine($"Phiên bản trên GitHub: {release?.Tag ?? "không rõ"}");
+                if (version is not null && LauncherPolicy.IsUpgrade(version, installed.Version, current))
+                {
+                    var asset = LauncherPolicy.SelectAsset(release!, releaseRepository, launcherName, version)
+                        ?? throw new InvalidDataException("Không có bản cập nhật phù hợp.");
+                    string target = Path.Combine(versions, version.ToString(), launcherName);
+                    Console.WriteLine($"Đang tải Hospital App {version}…");
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+                    using var download = await http.GetAsync(asset.Url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                    download.EnsureSuccessStatusCode();
+                    string staged = target + ".pending";
+                    await SaveAsync(staged, await download.Content.ReadAsStreamAsync(timeout.Token), asset.Digest![7..], timeout.Token);
+                    try
+                    {
+                        if (!MatchesLauncher(staged, version)) throw new InvalidDataException("Sai phiên bản hoặc loại ứng dụng.");
+                        File.Move(staged, target, overwrite: true);
+                    }
+                    finally { File.Delete(staged); }
+                    installed = (version, target);
+                }
             }
         }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or OperationCanceledException or System.Text.Json.JsonException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Console.WriteLine($"Chưa cập nhật được từ GitHub. {ex.Message}");
+        }
     }
-    catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or OperationCanceledException or System.Text.Json.JsonException)
+    using var bundled = typeof(Release).Assembly.GetManifestResourceStream("HospitalUsers.exe")
+        ?? throw new InvalidOperationException("Missing client bundle.");
+    string start = installed.File;
+    if (installed.Version is null)
     {
-        Console.WriteLine($"Chưa cập nhật được từ GitHub. {ex.Message}");
+        start = Path.Combine(versions, launcherVersion, clientName);
+        if (!LauncherPolicy.Matches(start, $"Hospital {audience}", current))
+        {
+            Console.WriteLine($"Đang cài Hospital {audience} {current}…");
+            await SaveAsync(start, bundled);
+        }
+        try { CreateShortcut(launcher, audience); }
+        catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"Chưa tạo được shortcut Desktop. {ex.Message}");
+        }
     }
-
-    if (bundled is not null && bundledVersion is not null &&
-        (installed.Version is null || bundledVersion > installed.Version))
+    // A newer launcher installs its own embedded client, using this same lock.
+    installLock.Dispose();
+    Console.WriteLine($"Đang mở Hospital {audience}…");
+    Process.Start(new ProcessStartInfo(start)
     {
-        string target = Path.Combine(versions, bundledVersion.ToString(), ClientName);
-        Console.WriteLine($"Đang cài bản đi kèm {bundledVersion}…");
-        await SaveAsync(target, bundled);
-        installed = (bundledVersion, target);
-    }
-
-    if (installed.File is null) throw new InvalidOperationException("Chưa có bản Hospital App để mở.");
-    try { CreateShortcut(launcher); }
-    catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException)
-    {
-        Console.WriteLine($"Chưa tạo được shortcut Desktop. {ex.Message}");
-        await Task.Delay(1500);
-    }
-    Console.WriteLine($"Đang mở Hospital App {installed.Version}…");
-    var start = new ProcessStartInfo(installed.File)
-    {
-        UseShellExecute = true,
-        WorkingDirectory = Path.GetDirectoryName(installed.File)!
-    };
-    foreach (string argument in args) start.ArgumentList.Add(argument);
-    Process.Start(start);
+        UseShellExecute = false,
+        WorkingDirectory = Path.GetDirectoryName(start)!
+    });
     return 0;
 }
 catch (Exception ex)
@@ -155,16 +159,16 @@ static async Task SaveAsync(string path, Stream source, string? sha256 = null, C
     }
 }
 
-static void CreateShortcut(string launcher)
+static void CreateShortcut(string launcher, string audience)
 {
     string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     if (string.IsNullOrWhiteSpace(desktop)) return;
     Type type = Type.GetTypeFromProgID("WScript.Shell", throwOnError: true)!;
     dynamic shell = Activator.CreateInstance(type)!;
-    dynamic shortcut = shell.CreateShortcut(Path.Combine(desktop, "Hospital App.lnk"));
+    dynamic shortcut = shell.CreateShortcut(Path.Combine(desktop, $"Hospital {audience}.lnk"));
     shortcut.TargetPath = launcher;
     shortcut.WorkingDirectory = Path.GetDirectoryName(launcher);
-    shortcut.Description = "Mở và cập nhật Hospital App";
+    shortcut.Description = $"Mở và cập nhật Hospital {audience}";
     shortcut.Save();
 }
 

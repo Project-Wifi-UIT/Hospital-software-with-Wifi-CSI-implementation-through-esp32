@@ -16,6 +16,10 @@ public sealed partial class HospitalApiClient
 
     internal async Task<ConsoleAccess[]> ConsoleAccessAsync(bool fleet, CancellationToken ct)
     {
+#if Worker_CLIENT
+        // Both appointment discovery and every dashboard refresh use this path.
+        if (fleet) return [];
+#endif
         using var response = await SendAsync(HttpMethod.Get, fleet ? "api/admin/devices/access" : "api/csi/access",
             cancellationToken: ct);
         if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) return [];

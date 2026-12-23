@@ -563,6 +563,13 @@ public partial class MainForm : AppForm
             var result = await authService.RefreshProfileAsync(currentUser);
             if (result.Success && result.User is not null)
             {
+#if Worker_CLIENT
+                if (!Program.CanOpenWorker(result.User))
+                {
+                    Close();
+                    return;
+                }
+#endif
                 BindUser(result.User);
                 if (IsAuthorized(result.User))
                     await LoadEventsAsync();

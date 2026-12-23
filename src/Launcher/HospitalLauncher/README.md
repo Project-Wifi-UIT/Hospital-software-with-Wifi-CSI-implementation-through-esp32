@@ -1,29 +1,26 @@
-# Hospital App launcher — 1.0.0
+# Hospital App Launchers 1.0.0
 
-`HospitalLauncher.exe` is a self-contained Windows x64 executable with a bundled client. It installs per user under `%LOCALAPPDATA%\HospitalApp`, creates a Desktop shortcut, and checks the configured repository's latest public GitHub Release each time it opens.
+See the [Windows download links](../../../README.md#install-hospital-app-on-windows-x64). The two public clients have fixed sign-in screens. Patient opens the patient portal. Worker accepts approved, non-admin doctor and nurse accounts. The API remains responsible for authentication and permissions.
 
-Double-click `HospitalLauncher.exe` for standard sign-in. For private sign-in on an authorized Tailscale workstation, run the following in the Launcher folder.
+## Build and verify
 
-```powershell
-$serverIp = Read-Host 'Hospital server Tailscale IPv4'
-.\HospitalLauncher.exe --admin "http://${serverIp}:18082"
-```
-
-The private address applies to this launch only. The shortcut opens the standard client. Authentication, appointments and server authorization still apply. See [Research Studio setup](../../CSI/ResearchStudio/README.md) for live receivers and optional camera prerequisites.
-
-The Launcher downloads a client only when it is newer than both the installed and bundled versions. An update requires a three-part version tag such as `v1.0.0`, an asset named `HospitalUsers.exe`, and a valid `sha256:` asset digest from GitHub. The launcher verifies the downloaded file before moving it into its version directory. Interrupted or invalid downloads leave existing installed files intact. If GitHub cannot be reached, the launcher uses an installed or bundled client when available. It does not update an already running client in place.
-
-Build from the repository root with .NET 10 SDK on Windows:
+From the repository root on Windows x64 with the .NET 10 SDK and PowerShell 7.6 or later, run
 
 ```powershell
-./scripts/Publish-Launcher.ps1
+.\scripts\Publish-Launcher.ps1
+pwsh -NoProfile -File .\tests\Launcher\Test-Launcher.ps1
+.\artifacts\launcher\win-x64\HospitalPatientLauncher.exe --verify-bundle
+.\artifacts\launcher\win-x64\HospitalWorkerLauncher.exe --verify-bundle
 ```
 
-The script publishes the client and launcher, embeds the client, and verifies its version and SHA-256 through `HospitalLauncher.exe --verify-bundle`. The verification command does not install files, create shortcuts, contact GitHub, or start the client. Output files are under `artifacts/launcher/win-x64/`:
+The script checks the product, version and embedded client SHA-256. Verification does not install or run the client. Publish only the two named Launcher executables from this directory. Keep intermediate build files private.
 
-- `HospitalLauncher.exe`: the download for users installing or reopening the app.
-- `client/HospitalUsers.exe`: upload this as the release asset named `HospitalUsers.exe` so installed launchers can update.
+For the separately distributed private client, run `.\scripts\Publish-Client.ps1 -Audience Private`. Provision `artifacts/client-download/win-x64/HospitalUsers.exe` through the authorized internal channel. See [private access](../../../README.md#engineers-administrators-and-other-specialist-roles).
 
-The default release repository is `Project-Wifi-UIT/Hospital-software-with-Wifi-CSI-implementation-through-esp32`; override it with `-ReleaseRepository owner/repo` when building. That repository's releases must be publicly readable: the launcher does not embed GitHub credentials.
+## Update behavior
 
-The launcher uses HTTPS and release asset hashes. The hashes do not replace publisher code signing; these executables are unsigned. Cross-machine installation and live update behavior require separate validation. The client connection indicator checks API `/health`, not SQL or hardware health.
+Each app has its own desktop shortcut and version directories under `%LOCALAPPDATA%\HospitalApp\Patient` or `%LOCALAPPDATA%\HospitalApp\Worker`. An old download hands off to a newer installed launcher. The latest installed launcher checks the public GitHub release before opening its client. A failed update check leaves the local app available. The legacy Hospital App shortcut is separate.
+
+For future updates, increment the three-part version in both client and Launcher projects and publish a stable GitHub release tagged `vX.Y.Z`. Keep the asset names unchanged. The Launcher checks the matching release URL, GitHub SHA-256 digest, Windows product and version before starting a new Launcher. Each new Launcher installs the client it contains. To roll back, publish a corrected build with a higher version.
+
+Use `-ReleaseRepository owner/repo` at build time to target a different publicly readable release repository. No GitHub credentials are embedded. These binaries are unsigned. Digest checks do not establish publisher identity.
